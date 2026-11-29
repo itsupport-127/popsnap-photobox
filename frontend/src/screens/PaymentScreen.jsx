@@ -75,7 +75,7 @@ export default function PaymentScreen({ session, dispatch }) {
   useEffect(() => {
     if (session.paymentStatus !== "expired") return;
     if (pollIntervalRef.current) { clearInterval(pollIntervalRef.current); pollIntervalRef.current = null; } // pembayaran sudah kedaluwarsa: hentikan pengecekan QRIS
-    const t = setTimeout(goBack, 30000);
+    const t = setTimeout(goBack, (appConfig.timers.paymentExpired || 30) * 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.paymentStatus]);

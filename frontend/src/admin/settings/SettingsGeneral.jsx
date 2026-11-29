@@ -84,7 +84,7 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         {g.consent.enabled && (<>
           <Row label="Judul"><input className={inputCls} maxLength={40} value={g.consent.title} onChange={(e) => set(["general", "consent", "title"], e.target.value)} /></Row>
           <Row label="Pertanyaan"><input className={inputCls} maxLength={200} value={g.consent.text} onChange={(e) => set(["general", "consent", "text"], e.target.value)} /></Row>
-          <Row label="Batas waktu (detik)" hint="5–120. Lewat batas dianggap Tidak."><div className="w-28"><NumInput value={g.consent.seconds} min={5} onCommit={(v) => set(["general", "consent", "seconds"], Math.round(v))} /></div></Row>
+          <Row label="Izin Foto: batas waktu (detik)" hint="5–120. Lewat batas dianggap Tidak."><div className="w-28"><NumInput value={g.consent.seconds} min={5} onCommit={(v) => set(["general", "consent", "seconds"], Math.round(v))} /></div></Row>
         </>)}
       </Card>)}
 
@@ -130,11 +130,28 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Filter pada foto mentah" hint="Mati (disarankan): file mentah tetap polos sebagai cadangan 'foto asli'; filter hanya di hasil template. Hidup: filter pilihan tamu ikut dipasang ke file mentah (tamu tidak punya versi asli)."><Check checked={!!g.rawFilter} onChange={(v) => set(["general", "rawFilter"], v)} /></Row>
         <Row label="Jumlah foto per sesi"><div className="w-28"><NumInput value={s.session.totalShots} min={1} onCommit={(v) => set(["session", "totalShots"], Math.round(v))} /></div></Row>
         <Row label="Batas retake per sesi"><div className="w-28"><NumInput value={s.session.maxRetakes} min={0} onCommit={(v) => set(["session", "maxRetakes"], Math.round(v))} /></div></Row>
-        <p className="text-[12px] text-[#6B7684] mt-3 mb-1 pl-[226px]">Batas waktu (detik)</p>
-        {[["payment", "Pembayaran"], ["photoSession", "Sesi foto (saat memotret)"], ["photoSessionExtend", "Tambahan waktu sesi foto"], ["review", "Check your photos & Retake (setelah semua foto diambil)"], ["editor", "Editor (pilih foto → filter → stiker)"]].map(([k, l]) => (
-          <Row key={k} label={l}><div className="w-28"><NumInput value={s.session.timers[k]} min={1} onCommit={(v) => set(["session", "timers", k], Math.round(v))} /></div></Row>
-        ))}
       </Card>)}
+
+      {vis("BATAS WAKTU SETIAP LAYAR") && (() => {
+        const T = (label, hint, path, value, min, max) => (
+          <Row label={label} hint={hint}><div className="w-28"><NumInput value={value} min={min} onCommit={(v) => set(path, Math.max(min, Math.min(max, Math.round(v))))} /></div></Row>);
+        const tm = s.session.timers, rs = s.result || {}, rm = s.display.reminder, cap = s.display.capture;
+        return (
+        <Card title="BATAS WAKTU SETIAP LAYAR" hint="Semua waktu dalam detik, urut sesuai layar yang dilihat tamu. 60 detik = 1 menit, 300 detik = 5 menit.">
+          {T("1. Layar Bayar", "Hitung mundur QRIS / voucher. Habis = layar \"Waktu pembayaran habis\".", ["session", "timers", "payment"], tm.payment, 10, 600)}
+          {T("↳ Setelah \"Waktu pembayaran habis\"", "Detik layar itu tampil sebelum kembali otomatis.", ["session", "timers", "paymentExpired"], tm.paymentExpired ?? 30, 5, 300)}
+          {T("2. Izin Foto (sosmed)", "Lewat batas dianggap Tidak. Hanya tampil kalau Izin Foto aktif.", ["general", "consent", "seconds"], g.consent.seconds, 5, 120)}
+          {T("3. Layar Pengingat", "Habis = sesi foto mulai otomatis. Hanya tampil kalau Pengingat aktif.", ["display", "reminder", "seconds"], rm.seconds, 2, 60)}
+          {T("4. Sesi Foto (saat memotret)", "Waktu total memotret. Habis = muncul pertanyaan tambah waktu.", ["session", "timers", "photoSession"], tm.photoSession, 30, 3600)}
+          {T("↳ Tambah waktu Sesi Foto", "Tambahan kalau tamu menekan \"Ya, tambah waktu\" (hanya sekali per sesi).", ["session", "timers", "photoSessionExtend"], tm.photoSessionExtend, 10, 600)}
+          {T("↳ Foto tampil setelah diambil", "Detik foto terlihat tepat setelah jepret.", ["display", "capture", "displayPhotoSeconds"], cap.displayPhotoSeconds, 0, 30)}
+          {T("5. Check your photos & Retake", "Layar setelah semua foto diambil (tombol Retake & NEXT). Habis = lanjut ke Editor.", ["session", "timers", "review"], tm.review ?? 300, 10, 1800)}
+          {T("6. Editor", "Pilih foto ke bingkai, filter, stiker. Habis = foto terisi otomatis lalu lanjut.", ["session", "timers", "editor"], tm.editor, 30, 1800)}
+          {T("7. Layar tunggu hasil (minimal)", "Supaya layar tidak berkedip kalau hasil sudah siap cepat. 0-15.", ["result", "loadingMinSec"], rs.loadingMinSec ?? 3, 0, 15)}
+          {T("↳ Layar tunggu hasil (maksimal)", "Lewat batas ini hasil tetap tampil. 5-90.", ["result", "loadingMaxSec"], rs.loadingMaxSec ?? 20, 5, 90)}
+          {T("8. Layar Hasil / QR", "Habis = kembali ke layar Start. 0 = tidak otomatis.", ["session", "timers", "downloadQr"], tm.downloadQr, 0, 900)}
+        </Card>);
+      })()}
 
       {vis("EVENT") && (
       <Card title="EVENT">

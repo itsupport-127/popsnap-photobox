@@ -22,6 +22,8 @@ const GROUPS = [
     items: [["display", ["LOGO & NAMA APLIKASI", "LAYAR PENUH & WARNA", "START SCREEN"]]] },
   { id: "pengingat", label: "Pengingat & Izin", icon: "ticket", desc: "Disclaimer, izin foto, dan layar pengingat sebelum sesi foto.",
     items: [["general", ["DISCLAIMER", "IZIN FOTO (SOSMED & DIPAJANG DI TOKO)"]], ["display", ["REMINDER SCREEN"]]] },
+  { id: "waktu", label: "Batas Waktu", icon: "history", desc: "Semua batas waktu layar tamu di satu tempat: bayar, pengingat, sesi foto, retake, editor, hasil.",
+    items: [["general", ["BATAS WAKTU SETIAP LAYAR"]]] },
   { id: "sesi", label: "Sesi Foto", icon: "camera", desc: "Jumlah foto, retake, hitung mundur, mode ketuk, dan tampilan layar jepret.",
     items: [["general", ["ATURAN SESI FOTO"]], ["display", ["CAPTURE SCREEN"]]] },
   { id: "kamera", label: "Kamera & Live View", icon: "eye", desc: "Sumber kamera, DSLR, live view, dan profil warna.",

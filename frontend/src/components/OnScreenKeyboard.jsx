@@ -22,12 +22,25 @@ export default function OnScreenKeyboard({ value, onChange, maxLength = 20, nume
   const S = (n) => `calc(var(--u) * ${n})`;
   const [sym, setSym] = React.useState(false);
   const rows = numeric ? NUMERIC : extended ? (sym ? EXT_SYMBOL : EXT_ALPHA) : ALNUM;
+  // Tombol ⌫: ketuk = hapus satu huruf; TAHAN (~0,7 detik) = hapus semuanya.
+  const holdTimer = React.useRef(null);
+  const held = React.useRef(false);
+  const stopHold = () => { if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null; } };
+  const latestChange = React.useRef(onChange); latestChange.current = onChange;
+  React.useEffect(() => stopHold, []);
+  function startHold(k) {
+    held.current = false; stopHold();
+    if (k !== "⌫") return;
+    holdTimer.current = setTimeout(() => { held.current = true; holdTimer.current = null; latestChange.current(""); }, 700);
+  }
   function press(k) {
+    if (k === "⌫" && held.current) { held.current = false; return; } // tahan sudah menghapus semua; lepas jari jangan hapus lagi
+
     if (k === "#+=") return setSym(true);
     if (k === "ABC") return setSym(false);
     if (k === "␣") k = " ";
     if (k === "⌫") return onChange(value.slice(0, -1));
-    if (k === "C") return onChange("");
+    if (k === "C" && numeric) return onChange(""); // "C" = hapus semua HANYA di keyboard angka (PIN); di keyboard huruf "C" adalah huruf biasa
     if (value.length < maxLength) onChange(value + k);
   }
   return (
@@ -38,7 +51,8 @@ export default function OnScreenKeyboard({ value, onChange, maxLength = 20, nume
             <button
               key={k}
               type="button"
-              onPointerDown={(e) => e.preventDefault()}
+              onPointerDown={(e) => { e.preventDefault(); startHold(k); }}
+              onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold}
               onClick={() => press(k)}
               style={scaled ? { width: S(numeric ? 120 : keyW), height: S(keyH), fontSize: S(keyFs), borderRadius: S(keyR) } : undefined}
               className={`${scaled ? "" : numeric ? "w-16 h-14 sm:w-20 sm:h-16 text-2xl" : "w-8 h-10 sm:w-12 sm:h-12 text-base sm:text-xl"} ${scaled ? "" : "rounded-xl"} border font-bold ${light ? "bg-[#F4F7FA] hover:bg-[#E3EAF1] active:bg-[#D5DCE4] border-black/10 text-pop-dark" : "bg-white/40 hover:bg-white/50 active:bg-white/65 border-white/70 text-white shadow-[0_2px_0_rgba(0,0,0,.25)] [text-shadow:0_1px_2px_rgba(0,0,0,.55)]"}`}

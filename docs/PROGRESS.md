@@ -36,6 +36,12 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 29 Nov 2026: perbaikan keyboard layar voucher: huruf "C" tidak lagi menghapus semua
+Tombol "C" di keyboard layar berfungsi sebagai "hapus semua" (dibuat untuk keyboard angka PIN) tapi ikut berlaku di keyboard huruf voucher, sehingga mengetik huruf C menghapus seluruh kode. Sekarang "hapus semua" hanya di keyboard angka (PIN). Di keyboard huruf, tombol ⌫: ketuk = hapus satu huruf, TAHAN ±0,7 detik = hapus semuanya. File: `components/OnScreenKeyboard.jsx`.
+
+### 29 Nov 2026: semua batas waktu layar di satu tempat (Pengaturan > Batas Waktu)
+Kartu baru "BATAS WAKTU SETIAP LAYAR" (Admin > Pengaturan > tab Batas Waktu): bayar, setelah "Waktu pembayaran habis" (baru, `session.timers.paymentExpired`, bawaan 30 dtk; sebelumnya terkunci), izin foto, pengingat, sesi foto (+tambah waktu, foto tampil), Check your photos & Retake, editor, layar tunggu hasil, layar hasil/QR; urut sesuai layar tamu. Mengubah nilai yang sama dengan kartu lama (bukan salinan). Perlu klik Save.
+
 ### 29 Nov 2026: waktu halaman "Check your photos" (retake) bisa diatur, bawaan 5 menit
 Sebelumnya terkunci 20 detik di kode. Sekarang `session.timers.review` (bawaan 300 dtk, rentang 10-1800), diatur di Admin > Umum > Aturan Sesi Foto. Istilah di pengaturan disamakan dengan yang dilihat tamu: "Sesi foto (saat memotret)", "Check your photos & Retake", "Editor (pilih foto → filter → stiker)". Belum ada di Remote (spec Remote tidak diubah).
 
