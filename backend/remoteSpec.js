@@ -139,11 +139,13 @@ const SECTIONS = [
       E("display.capture.thumbnailLocation", "Posisi thumbnail", [["bottom", "Bawah"], ["top", "Atas"], ["left", "Kiri"], ["right", "Kanan"]], { when: "display.capture.showThumbnails" }),
     ] },
     { id: "timers", title: "Batas waktu layar", hint: "Setelah waktu habis, booth kembali ke layar awal.", fields: [
-      I("session.timers.payment", "Layar bayar", 10, 600, { unit: "detik" }),
-      I("session.timers.photoSession", "Sesi foto", 30, 3600, { unit: "detik" }),
-      I("session.timers.photoSessionExtend", "Perpanjangan sesi foto", 10, 600, { unit: "detik" }),
-      I("session.timers.editor", "Editor", 30, 1800, { unit: "detik" }),
-      I("session.timers.downloadQr", "Layar hasil / QR (0 = tidak otomatis)", 0, 900, { unit: "detik" }),
+      I("session.timers.payment", "Layar Bayar", 10, 600, { unit: "detik" }),
+      I("session.timers.paymentExpired", "Layar \"Waktu pembayaran habis\" (tampil sebelum kembali)", 5, 300, { unit: "detik" }),
+      I("session.timers.photoSession", "Sesi Foto (saat memotret)", 30, 3600, { unit: "detik" }),
+      I("session.timers.photoSessionExtend", "Tambah waktu Sesi Foto", 10, 600, { unit: "detik" }),
+      I("session.timers.review", "Check your photos & Retake (setelah semua foto diambil)", 10, 1800, { unit: "detik" }),
+      I("session.timers.editor", "Editor (pilih foto → filter → stiker)", 30, 1800, { unit: "detik" }),
+      I("session.timers.downloadQr", "Layar Hasil / QR (0 = tidak otomatis)", 0, 900, { unit: "detik" }),
     ] },
   ] },
 

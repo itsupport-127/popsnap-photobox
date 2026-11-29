@@ -36,6 +36,9 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 30 Nov 2026: batas waktu di Remote
+Batas waktu Remote (`session.timers.*`) kini sama dengan Admin: ditambah "Waktu pembayaran habis" dan "Check your photos & Retake", label disamakan dengan istilah layar tamu. `backend/remoteSpec.js` tetap salinan persis `popsnap-remote/src/spec.js`.
+
 ### 30 Nov 2026: QRIS "kedaluwarsa" dicek ulang (pengaman uang masuk)
 QRIS yang ditandai expired (24 jam terakhir, maks 20) dicek ulang ke gateway tiap 10 menit; kalau ternyata lunas, status jadi paid + peringatan di log + aktivitas `payment.qris.recovered`. Kasir sudah menerima expired -> paid (RANK di PhotoboxSyncController). Tombol keyboard layar: menu klik-kanan & gestur sentuh dimatikan supaya tahan ⌫ di layar sentuh Windows tidak terputus (belum dites di layar sentuh asli).
 
