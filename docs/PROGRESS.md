@@ -36,6 +36,9 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 30 Nov 2026: QRIS "kedaluwarsa" dicek ulang (pengaman uang masuk)
+QRIS yang ditandai expired (24 jam terakhir, maks 20) dicek ulang ke gateway tiap 10 menit; kalau ternyata lunas, status jadi paid + peringatan di log + aktivitas `payment.qris.recovered`. Kasir sudah menerima expired -> paid (RANK di PhotoboxSyncController). Tombol keyboard layar: menu klik-kanan & gestur sentuh dimatikan supaya tahan ⌫ di layar sentuh Windows tidak terputus (belum dites di layar sentuh asli).
+
 ### 30 Nov 2026: jalan otomatis saat Windows menyala
 Kotak centang "Jalan otomatis saat Windows menyala" di Admin > Alat > Aplikasi Desktop (Electron `app.setLoginItemSettings`, IPC `app:get-autostart` / `app:set-autostart`, hanya Windows dan hanya aplikasi terpasang, bukan dev). Belum dites di Windows asli.
 

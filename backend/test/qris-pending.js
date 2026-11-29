@@ -45,6 +45,15 @@ const db = require("../db");
   const fresh = cloud.create({ method: "qris", amount: 1000, status: "pending" });
   const stale = cloud.stalePendingQris(2).map((x) => x.order_no);
   assert(stale.includes(old) && !stale.includes(fresh), "hanya yang sudah lewat batas umur");
+  // pengaman: yang kedaluwarsa dalam 24 jam dicek ulang, dan expired -> paid diizinkan (paid -> expired tidak)
+  const exp1 = cloud.create({ method: "qris", amount: 1000, status: "pending" }); cloud.setStatus(exp1, "expired");
+  const exp2 = cloud.create({ method: "qris", amount: 1000, status: "pending" }); cloud.setStatus(exp2, "expired");
+  db.prepare("UPDATE tx_log SET created_at = ? WHERE order_no = ?").run(new Date(Date.now() - 30 * 3600000).toISOString(), exp2);
+  const re = cloud.recentExpiredQris(24).map((x) => x.order_no);
+  assert(re.includes(exp1) && !re.includes(exp2) && !re.includes(old), "hanya kedaluwarsa < 24 jam");
+  cloud.setStatus(exp1, "paid");
+  assert.strictEqual(db.prepare("SELECT status FROM tx_log WHERE order_no = ?").get(exp1).status, "paid", "expired bisa diperbaiki jadi lunas");
+  assert(!cloud.recentExpiredQris(24).map((x) => x.order_no).includes(exp1), "sesudah lunas tidak dicek lagi");
   console.log("ok  QRIS menunggu / kedaluwarsa terkirim ke kasir, status naik tanpa mundur, kandidat pelunasan benar");
   srv.close(); process.exit(0);
 })().catch((e) => { console.error("GAGAL:", e.message); process.exit(1); });

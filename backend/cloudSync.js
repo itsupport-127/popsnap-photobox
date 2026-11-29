@@ -340,6 +340,12 @@ function stalePendingQris(minAgeMin, limit = 20) {
   return db.prepare("SELECT order_no, created_at FROM tx_log WHERE method = 'qris' AND status = 'pending' AND created_at < ? ORDER BY created_at LIMIT ?").all(cutoff, limit);
 }
 
+/** QRIS yang sudah ditandai "expired" dalam `withinHours` jam terakhir: dicek ulang ke gateway kalau-kalau ternyata sudah dibayar (jawaban gateway pernah tidak terbaca). */
+function recentExpiredQris(withinHours = 24, limit = 20) {
+  const since = new Date(Date.now() - withinHours * 3600000).toISOString();
+  return db.prepare("SELECT order_no, created_at FROM tx_log WHERE method = 'qris' AND status = 'expired' AND created_at > ? ORDER BY created_at DESC LIMIT ?").all(since, limit);
+}
+
 let timer = null;
 function start() {
   if (timer) return;
@@ -356,4 +362,4 @@ async function quoteDiscount(amount, code) {
 }
 function discountEnabled() { return !!cfg().discountEnabled && ready(); }
 
-module.exports = { stalePendingQris, quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };
+module.exports = { stalePendingQris, recentExpiredQris, quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };

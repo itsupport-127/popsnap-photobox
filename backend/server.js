@@ -2199,6 +2199,32 @@ async function reconcilePendingQris() {
   } catch (e) { console.warn("[qris] pelunasan gagal:", e.message); }
   finally { reconciling = false; }
 }
+// Pengaman: QRIS yang ditandai "expired" (mis. karena jawaban gateway tidak terbaca) dicek ulang tiap 10 menit selama 24 jam.
+// Kalau gateway ternyata menjawab lunas, status diperbaiki jadi "paid" (dan dicatat peringatan). Gateway yang menjawab batal/gagal: tetap expired.
+let recheckingExpired = false;
+async function recheckExpiredQris() {
+  if (recheckingExpired) return;
+  recheckingExpired = true;
+  try {
+    const q = settingsStore.load().payment.qris, mt = getMidtrans();
+    if (q.simulate) return;
+    for (const { order_no: orderId } of cloud.recentExpiredQris(24, 20)) {
+      let st = null;
+      try {
+        if (q.provider === "doku" && doku.configured()) st = await doku.queryStatus({ orderNo: orderId, referenceNo: db.prepare("SELECT gateway_ref FROM payments WHERE order_id = ?").get(orderId)?.gateway_ref });
+        else if (mt) st = mapMidtransStatus(await mt.transaction.status(orderId));
+      } catch { st = null; }
+      if (st !== "paid") continue;
+      db.prepare("UPDATE payments SET status = 'paid' WHERE order_id = ? AND status IN ('pending','expired')").run(orderId);
+      cloud.setStatus(orderId, "paid");
+      console.warn(`[qris] ${orderId} tadinya kedaluwarsa tetapi ternyata LUNAS di gateway: status diperbaiki jadi lunas (cek apakah tamu sudah mendapat foto).`);
+      try { logActivity("payment", "payment.qris.recovered", orderId, {}, null); } catch { /* log aktivitas opsional */ }
+    }
+  } catch (e) { console.warn("[qris] cek ulang kedaluwarsa gagal:", e.message); }
+  finally { recheckingExpired = false; }
+}
+setInterval(recheckExpiredQris, 10 * 60 * 1000).unref?.();
+setTimeout(recheckExpiredQris, 90 * 1000).unref?.();
 setInterval(reconcilePendingQris, 60 * 1000).unref?.();
 setTimeout(reconcilePendingQris, 20 * 1000).unref?.();
 

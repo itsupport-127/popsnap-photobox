@@ -53,8 +53,9 @@ export default function OnScreenKeyboard({ value, onChange, maxLength = 20, nume
               type="button"
               onPointerDown={(e) => { e.preventDefault(); startHold(k); }}
               onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold}
+              onContextMenu={(e) => e.preventDefault()} /* tahan lama di layar sentuh Windows memicu menu klik-kanan */
               onClick={() => press(k)}
-              style={scaled ? { width: S(numeric ? 120 : keyW), height: S(keyH), fontSize: S(keyFs), borderRadius: S(keyR) } : undefined}
+              style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none", ...(scaled ? { width: S(numeric ? 120 : keyW), height: S(keyH), fontSize: S(keyFs), borderRadius: S(keyR) } : {}) }}
               className={`${scaled ? "" : numeric ? "w-16 h-14 sm:w-20 sm:h-16 text-2xl" : "w-8 h-10 sm:w-12 sm:h-12 text-base sm:text-xl"} ${scaled ? "" : "rounded-xl"} border font-bold ${light ? "bg-[#F4F7FA] hover:bg-[#E3EAF1] active:bg-[#D5DCE4] border-black/10 text-pop-dark" : "bg-white/40 hover:bg-white/50 active:bg-white/65 border-white/70 text-white shadow-[0_2px_0_rgba(0,0,0,.25)] [text-shadow:0_1px_2px_rgba(0,0,0,.55)]"}`}
             >
               {k}
