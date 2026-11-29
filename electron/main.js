@@ -335,6 +335,16 @@ ipcMain.handle("kiosk:show-touch-keyboard", () => {
     return false;
   }
 });
+// Jalan otomatis saat Windows menyala / login (hanya di aplikasi terpasang; saat dev akan mendaftarkan electron.exe, jadi dimatikan).
+ipcMain.handle("app:get-autostart", () => {
+  if (isDev || process.platform !== "win32") return { supported: false, enabled: false };
+  try { return { supported: true, enabled: !!app.getLoginItemSettings().openAtLogin }; } catch { return { supported: false, enabled: false }; }
+});
+ipcMain.handle("app:set-autostart", (_e, on) => {
+  if (isDev || process.platform !== "win32") return { supported: false, enabled: false };
+  try { app.setLoginItemSettings({ openAtLogin: !!on, path: process.execPath }); return { supported: true, enabled: !!app.getLoginItemSettings().openAtLogin }; }
+  catch (e) { return { supported: true, enabled: false, error: String(e.message || e) }; }
+});
 ipcMain.handle("kiosk:quit", () => {
   allowClose = true;
   app.quit();

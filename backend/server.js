@@ -2127,6 +2127,7 @@ function mapMidtransStatus({ transaction_status, fraud_status }) {
 // Dicek berkala oleh frontend (polling tiap 2 detik).
 // PC booth ada di balik WiFi/router sehingga webhook Midtrans TIDAK bisa masuk —
 // jadi kalau masih pending, backend yang bertanya langsung ke Midtrans (dibatasi 1x/1.5 detik per order).
+const dokuQueryErr = new Map();
 const lastMidtransCheck = new Map();
 setInterval(() => { const t = Date.now() - 10 * 60 * 1000; for (const [k, v] of lastMidtransCheck) if (v < t) lastMidtransCheck.delete(k); }, 10 * 60 * 1000).unref?.(); // order yang tidak pernah selesai tidak menumpuk di memori
 app.get("/api/payment/status/:orderId", async (req, res) => {
@@ -2144,7 +2145,9 @@ app.get("/api/payment/status/:orderId", async (req, res) => {
         row = { status: st };
         lastMidtransCheck.delete(orderId);
       }
-    } catch { /* internet putus sesaat: coba lagi di polling berikutnya */ }
+    } catch (e) { // internet putus sesaat: coba lagi di polling berikutnya. Pesan dicatat sekali per pesan baru supaya penyebab (token/tanda tangan/jaringan) kelihatan di log.
+      if (dokuQueryErr.get(orderId) !== e.message) { dokuQueryErr.set(orderId, e.message); if (dokuQueryErr.size > 200) dokuQueryErr.delete(dokuQueryErr.keys().next().value); console.warn(`[doku] cek status ${orderId} gagal: ${e.message}`); }
+    }
     return res.json({ status: row?.status || "pending" });
   }
 

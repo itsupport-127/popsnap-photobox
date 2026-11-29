@@ -99,10 +99,18 @@ async function generate({ orderNo, amount, minutes = 15 }) {
 }
 
 /** Status transaksi: "paid" | "expired" (gagal/dibatalkan) | "pending". */
+const lastLogged = new Map();
 async function queryStatus({ orderNo, referenceNo }) {
   const d = cfg();
   const r = await call(PATH.query, { originalReferenceNo: referenceNo || "", originalPartnerReferenceNo: orderNo, serviceCode: "47", merchantId: d.merchantId });
   const s = String(r.json.latestTransactionStatus ?? "");
+  // Catat jawaban mentah DOKU setiap kali berubah (per order) supaya kalau "sudah dibayar di DOKU tapi di aplikasi pending" kelihatan DOKU membalas apa.
+  const sig = `${r.status}|${r.json.responseCode ?? ""}|${s}|${r.json.transactionStatusDesc ?? ""}|${r.json.paidTime ? "paidTime" : ""}`;
+  if (lastLogged.get(orderNo) !== sig) {
+    lastLogged.set(orderNo, sig);
+    if (lastLogged.size > 200) lastLogged.delete(lastLogged.keys().next().value);
+    console.log(`[doku] query ${orderNo}: HTTP ${r.status} responseCode=${r.json.responseCode ?? "-"} status=${s || "-"} (${r.json.transactionStatusDesc ?? "-"})${r.json.paidTime ? ` paidTime=${r.json.paidTime}` : ""}${!r.json.responseCode ? ` isi=${String(r.text || "").slice(0, 160)}` : ""}`);
+  }
   if (s === "00") return "paid";               // sukses
   if (s === "05" || s === "06") return "expired"; // dibatalkan / gagal
   return "pending";                             // 01 initiated, 02 paying, 03 pending, 07 belum ada, dll

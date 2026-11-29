@@ -36,6 +36,12 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 30 Nov 2026: jalan otomatis saat Windows menyala
+Kotak centang "Jalan otomatis saat Windows menyala" di Admin > Alat > Aplikasi Desktop (Electron `app.setLoginItemSettings`, IPC `app:get-autostart` / `app:set-autostart`, hanya Windows dan hanya aplikasi terpasang, bukan dev). Belum dites di Windows asli.
+
+### 29 Nov 2026: log diagnosa DOKU (kasus "sudah dibayar di DOKU tapi di aplikasi pending")
+`doku.queryStatus` mencatat jawaban mentah DOKU (HTTP, responseCode, latestTransactionStatus, transactionStatusDesc, paidTime) setiap kali berubah per order; kegagalan cek status (token/tanda tangan/jaringan) yang tadinya ditelan diam-diam sekarang dicatat. Belum ada perbaikan perilaku: tunggu log kejadian nyata. Aplikasi memang tidak memakai webhook DOKU (polling `qr-mpm-query`).
+
 ### 29 Nov 2026: perbaikan keyboard layar voucher: huruf "C" tidak lagi menghapus semua
 Tombol "C" di keyboard layar berfungsi sebagai "hapus semua" (dibuat untuk keyboard angka PIN) tapi ikut berlaku di keyboard huruf voucher, sehingga mengetik huruf C menghapus seluruh kode. Sekarang "hapus semua" hanya di keyboard angka (PIN). Di keyboard huruf, tombol ⌫: ketuk = hapus satu huruf, TAHAN ±0,7 detik = hapus semuanya. File: `components/OnScreenKeyboard.jsx`.
 

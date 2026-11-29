@@ -12,6 +12,9 @@ export default function ToolsPage() {
   const sys = overview?.system;
   const [cleanMsg, setCleanMsg] = useState(null);
   const kiosk = useKiosk();
+  const [auto, setAuto] = useState(null); // { supported, enabled } dari Electron; null = belum diketahui
+  useEffect(() => { window.electronAPI?.autostart?.get().then(setAuto).catch(() => {}); }, []);
+  async function toggleAuto(on) { try { setAuto(await window.electronAPI.autostart.set(on)); } catch { /* biarkan */ } }
   // Tutup aplikasi selalu lewat PIN (walau sudah login admin); tanpa PIN terpasang cukup konfirmasi
   function quitApp() {
     if (appConfig.settings?.general?.pinSet) kiosk.requestUnlock(() => window.electronAPI.kiosk.quit(), "PIN untuk menutup aplikasi");
@@ -55,6 +58,13 @@ export default function ToolsPage() {
 
       {window.electronAPI?.kiosk && (
         <Card title="APLIKASI DESKTOP" hint="Di aplikasi desktop, tombol tutup jendela dan Alt+F4 dikunci supaya tamu tidak bisa menutup booth. Keluar lewat sini.">
+          {auto?.supported && (
+            <label className="flex items-start gap-2 mb-3 text-[13px] text-[#181B23] cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!auto.enabled} onChange={(e) => toggleAuto(e.target.checked)} />
+              <span><b>Jalan otomatis saat Windows menyala</b><br /><span className="text-[#55606E]">POPSNAP terbuka sendiri setiap PC booth login ke Windows. Supaya langsung tanpa klik, atur juga login otomatis Windows (netplwiz) dan matikan sleep.</span></span>
+            </label>
+          )}
+          {auto && !auto.supported && <p className="mb-3 text-[12px] text-[#55606E]">Jalan otomatis saat Windows menyala hanya tersedia di aplikasi terpasang (bukan mode pengembangan).</p>}
           <Btn variant="danger" onClick={quitApp}>Keluar dari Aplikasi</Btn>
         </Card>
       )}

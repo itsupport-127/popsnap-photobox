@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
       return () => ipcRenderer.removeListener("dslr:preview-frame", handler);
     },
   },
+  // Jalan otomatis saat Windows menyala (Admin > Alat > Aplikasi Desktop)
+  autostart: {
+    get: () => ipcRenderer.invoke("app:get-autostart"),
+    set: (on) => ipcRenderer.invoke("app:set-autostart", !!on),
+  },
   // Layar penuh / kunci kiosk (lihat frontend/src/hooks/useKiosk.jsx)
   kiosk: {
     isFullscreen: () => ipcRenderer.invoke("kiosk:is-fullscreen"),
