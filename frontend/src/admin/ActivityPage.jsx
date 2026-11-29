@@ -21,6 +21,8 @@ const ACTIONS = {
   "template.update": ["Simpan template", ""],
   "template.price.bulk": ["Ubah harga template (menu Harga)", "warn"],
   "template.price.undo": ["Batalkan perubahan harga", "warn"],
+  "test.run.start": ["Mulai uji coba alur penuh", "info"],
+  "test.run.finish": ["Uji coba alur penuh selesai", "info"],
   "template.delete": ["Hapus template", "bad"],
   "template.import": ["Impor template", "ok"],
   "template.export": ["Ekspor template", ""],

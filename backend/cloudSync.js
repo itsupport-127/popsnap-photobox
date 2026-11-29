@@ -90,7 +90,7 @@ function setStatus(orderNo, status) {
   if (!row || row.status === status || (row.status === "paid" && status !== "paid")) return;
   const at = nowIso();
   db.prepare("UPDATE tx_log SET status = ?, paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ? WHERE order_no = ?").run(status, status, at, at, orderNo);
-  if (status === "paid") nudge();
+  nudge(); // semua perubahan status (menunggu / lunas / kedaluwarsa / gagal) dikirim ke kasir
 }
 
 /**
@@ -170,8 +170,10 @@ async function post(path, body, method = "POST", timeoutMs = 15000) {
   } finally { clearTimeout(timer); }
 }
 
+// Semua status dikirim ke kasir (kasir menampilkan Menunggu / Lunas / Kedaluwarsa / Gagal dan hanya menghitung "paid" sebagai pendapatan)
+const SYNC_STATUSES = "('paid','pending','expired','failed')";
 function pendingRows(limit = BATCH) {
-  return db.prepare(`SELECT * FROM tx_log WHERE status = 'paid' AND kasir_deleted_at IS NULL AND (synced_at IS NULL OR updated_at > synced_at) ORDER BY created_at LIMIT ?`).all(limit);
+  return db.prepare(`SELECT * FROM tx_log WHERE status IN ${SYNC_STATUSES} AND kasir_deleted_at IS NULL AND (synced_at IS NULL OR updated_at > synced_at) ORDER BY created_at LIMIT ?`).all(limit);
 }
 
 /** Kirim semua yang belum terkirim. force = abaikan jeda ulang setelah gagal (tombol "Kirim sekarang"). */
@@ -320,7 +322,7 @@ function status() {
   const count = (sql) => db.prepare(sql).get().n;
   return {
     enabled: !!c.enabled, configured: !!(baseUrl() && c.token), studioCode: c.studioCode || null,
-    pending: count("SELECT COUNT(*) n FROM tx_log WHERE status = 'paid' AND kasir_deleted_at IS NULL AND (synced_at IS NULL OR updated_at > synced_at)"),
+    pending: count("SELECT COUNT(*) n FROM tx_log WHERE status IN ('paid','pending','expired','failed') AND kasir_deleted_at IS NULL AND (synced_at IS NULL OR updated_at > synced_at)"),
     errors: count("SELECT COUNT(*) n FROM tx_log WHERE sync_error IS NOT NULL AND updated_at <= synced_at"),
     changesAppliedCount: pullState.applied, changesLastOkAt: pullState.lastOkAt, changesError: pullState.lastError,
     lastTryAt: state.lastTryAt, lastOkAt: state.lastOkAt || db.prepare("SELECT MAX(synced_at) v FROM tx_log").get().v || null, lastError: state.lastError,
@@ -330,6 +332,12 @@ function status() {
 function recent(limit = 30) {
   return db.prepare("SELECT * FROM tx_log ORDER BY created_at DESC, order_no DESC LIMIT ?").all(Math.min(200, limit))
     .map((r) => ({ ...r, is_test: !!r.is_test, synced: !!r.synced_at && r.synced_at >= r.updated_at && !r.sync_error }));
+}
+
+/** QRIS yang masih "pending" dan sudah lewat `minAgeMin` menit (kandidat dicek ulang ke gateway / dikedaluwarsakan). */
+function stalePendingQris(minAgeMin, limit = 20) {
+  const cutoff = new Date(Date.now() - minAgeMin * 60000).toISOString();
+  return db.prepare("SELECT order_no, created_at FROM tx_log WHERE method = 'qris' AND status = 'pending' AND created_at < ? ORDER BY created_at LIMIT ?").all(cutoff, limit);
 }
 
 let timer = null;
@@ -348,4 +356,4 @@ async function quoteDiscount(amount, code) {
 }
 function discountEnabled() { return !!cfg().discountEnabled && ready(); }
 
-module.exports = { quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };
+module.exports = { stalePendingQris, quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };

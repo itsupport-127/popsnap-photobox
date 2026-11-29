@@ -16,6 +16,8 @@ import ConsentScreen from "./screens/ConsentScreen";
 import DisclaimerScreen from "./screens/DisclaimerScreen";
 import MediaCaptureScreen from "./screens/MediaCaptureScreen";
 import KioskLock from "./components/KioskLock";
+import TestRunBanner from "./components/TestRunBanner";
+import useTestRun from "./hooks/useTestRun";
 import RemoteLockScreen from "./components/RemoteLockScreen";
 import useRemoteLink from "./hooks/useRemoteLink";
 import Backdrop from "./components/Backdrop";
@@ -112,6 +114,8 @@ function KioskApp() {
     }
   }, [session.state]);
 
+  const testRun = useTestRun({ session, dispatch, visibleTemplates, singleTemplate });
+
   return (
     <div className="kiosk-root h-screen w-screen overflow-hidden">
       <Backdrop />
@@ -145,6 +149,8 @@ function KioskApp() {
       {session.state === STATES.RESULT && (
         <ResultScreen session={session} dispatch={dispatch} />
       )}
+
+      <TestRunBanner tr={testRun} />
 
       {remote.locked === "on" && <RemoteLockScreen message={remote.lockMessage} />}
 

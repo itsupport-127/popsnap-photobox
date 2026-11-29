@@ -165,7 +165,7 @@ const DEFAULTS = {
 
   session: {
     // downloadQr = "Final Screen Timeout": lama layar hasil/QR tampil sebelum kembali ke awal. 0 = tidak otomatis.
-    timers: { payment: 45, photoSession: 240, photoSessionExtend: 60, editor: 180, downloadQr: 120 },
+    timers: { payment: 45, photoSession: 240, photoSessionExtend: 60, review: 300, editor: 180, downloadQr: 120 },
     totalShots: 8,
     maxRetakes: 5,
   },
@@ -506,6 +506,7 @@ function update(patch) {
       payment: num(t.payment, 10, 600, ct.payment),
       photoSession: num(t.photoSession, 30, 3600, ct.photoSession),
       photoSessionExtend: num(t.photoSessionExtend, 10, 600, ct.photoSessionExtend),
+      review: num(t.review, 10, 1800, ct.review ?? 300),
       editor: num(t.editor, 30, 1800, ct.editor),
       downloadQr: num(t.downloadQr, 0, 900, ct.downloadQr),
     };

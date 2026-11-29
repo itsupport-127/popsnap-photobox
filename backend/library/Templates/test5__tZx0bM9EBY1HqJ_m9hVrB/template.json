@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-11-28T10:47:19.341Z",
+  "row": {
+    "id": "tZx0bM9EBY1HqJ_m9hVrB",
+    "name": "test5",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1200,
+    "canvas_height": 1800,
+    "slots": "[]",
+    "created_at": "2026-11-28 08:34:59",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"visible\":true,\"locked\":false,\"id\":\"3edd4ea9-6588-45ba-b260-9d0b33af97ee\",\"xPct\":0,\"yPct\":2.688888888888889,\"widthPct\":50.63443708609271,\"heightPct\":24.62222222222222,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":1,\"name\":\"Photo 1\"},{\"visible\":true,\"locked\":false,\"id\":\"6f31f464-132d-422b-8eaf-6035bb6871db\",\"xPct\":49.36556291390728,\"yPct\":2.688888888888889,\"widthPct\":50.63443708609272,\"heightPct\":24.62222222222222,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":1,\"name\":\"Photo 1\"},{\"visible\":true,\"locked\":false,\"id\":\"43014a5f-f93d-4dd6-be61-9b9e9867db32\",\"xPct\":0,\"yPct\":27.799999999999997,\"widthPct\":50.63443708609271,\"heightPct\":24.62222222222222,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":2,\"name\":\"Photo 2\"},{\"visible\":true,\"locked\":false,\"id\":\"6dcb3b3f-d72a-4a7e-925c-38be78e3fc77\",\"xPct\":49.36556291390728,\"yPct\":27.799999999999997,\"widthPct\":50.63443708609272,\"heightPct\":24.62222222222222,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":2,\"name\":\"Photo 2\"},{\"visible\":true,\"locked\":false,\"id\":\"ca5397b2-3962-4572-8273-f156cb35952d\",\"xPct\":0,\"yPct\":52.91111111111112,\"widthPct\":50.63443708609271,\"heightPct\":24.622222222222213,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":3,\"name\":\"Photo 3\"},{\"visible\":true,\"locked\":false,\"id\":\"dc2636ba-7ea3-456c-ab16-0b1cc36b7d60\",\"xPct\":49.36556291390728,\"yPct\":52.91111111111112,\"widthPct\":50.63443708609272,\"heightPct\":24.622222222222213,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":3,\"name\":\"Photo 3\"},{\"visible\":true,\"locked\":true,\"id\":\"hciPWr5Ahp9gl_jv7Tq_n\",\"type\":\"image\",\"name\":\"Background\",\"imageUrl\":\"/uploads/6bb8d11a60be2667837160464365b616.png\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0}]",
+    "background_color": "#ffffff",
+    "paper_size": "4x6",
+    "orientation": "portrait",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

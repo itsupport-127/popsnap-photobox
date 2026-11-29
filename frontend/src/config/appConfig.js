@@ -10,6 +10,7 @@ const appConfig = {
     payment: 45,          // batas waktu pembayaran (QRIS/voucher)
     photoSession: 240,     // 4 menit sesi foto
     photoSessionExtend: 60, // tambahan waktu saat "waktu habis"
+    review: 300,           // 5 menit lihat hasil & retake setelah semua foto selesai
     editor: 180,           // 3 menit di halaman editor/template
     downloadQr: 120,        // 2 menit tampil barcode download
   },

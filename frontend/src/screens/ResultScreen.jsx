@@ -68,7 +68,11 @@ export default function ResultScreen({ session, dispatch }) {
     const r = await printFinal({ dataUrl: finalImage, sessionId: session.sessionId, copies, template: session.selectedTemplate });
     setPrintMsg({ t: r.ok ? `Dikirim ke printer (${copies}x) ✓` : r.error, err: !r.ok });
     setTimeout(() => setPrintMsg(null), 5000);
+    window.dispatchEvent(new CustomEvent("popsnap:print-done", { detail: { ok: !!r.ok, error: r.error || "" } })); // dibaca Uji coba alur penuh
   }
+  // Uji coba alur penuh meminta cetak 1 salinan (hanya didengar di layar ini)
+  const testPrintRef = useRef(null); testPrintRef.current = () => { if (finalImage && canPrint) doPrint(1); else window.dispatchEvent(new CustomEvent("popsnap:print-done", { detail: { ok: false, error: canPrint ? "Hasil belum siap dicetak." : "Cetak belum diaktifkan." } })); };
+  useEffect(() => { const h = () => testPrintRef.current?.(); window.addEventListener("popsnap:test-print", h); return () => window.removeEventListener("popsnap:test-print", h); }, []);
   // Add Print: gratis -> langsung cetak; berbayar -> QRIS dulu (dibayar di layar ini), lunas -> cetak otomatis
   const [pay, setPay] = useState(null); // { copies, amount, qrString?, qrImageUrl?, error?, left }
   const payRef = useRef(0);
@@ -203,7 +207,7 @@ export default function ResultScreen({ session, dispatch }) {
           await makeGif();
         }
       } catch (err) {
-        if (!cancelled) setError(err.message || "Gagal menyiapkan hasil.");
+        if (!cancelled) { setError(err.message || "Gagal menyiapkan hasil."); window.dispatchEvent(new CustomEvent("popsnap:result-error", { detail: err.message || "Gagal menyiapkan hasil." })); }
       } finally { if (!cancelled) setGenDone(true); }
     })();
     return () => { cancelled = true; };

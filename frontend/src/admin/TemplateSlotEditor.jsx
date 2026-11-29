@@ -8,6 +8,9 @@ import {
   listTemplates, createTemplate, saveTemplate, uploadTemplateAsset, deleteTemplate, cleanupOrphanedFiles, auditTemplate, setTemplateFavorite, setTemplateAnimated,
 } from "../services/templateService";
 import { can } from "../services/authService";
+import { API_BASE } from "../services/settingsService";
+import { guessPaperFromImage } from "./paperGuess";
+import { detectHoles, mapToCanvas, growBox, twinNumbers, placeNewLayers } from "./slotDetect";
 import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW } from "../components/TemplatePreview";
 import { photoSlotPlan } from "../utils/templatePhotos";
 import TemplatePicker from "./TemplatePicker";
@@ -38,6 +41,9 @@ function newId() { return crypto.randomUUID(); }
 function normalizeLayers(layers) {
   return (layers ?? []).map((l) => ({ visible: true, locked: false, ...l }));
 }
+
+let LAYER_CLIPBOARD = null; // salinan layer (Ctrl+C / Ctrl+X); bertahan saat pindah template
+let PASTE_COUNT = 0;
 
 function stripOrigin(url) {
   // Simpan path relatif (/uploads/xxx) supaya tidak rusak kalau IP PC booth berubah
@@ -257,7 +263,8 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     return { id: newId(), xPct: (100 - wPct) / 2, yPct: (100 - hPct) / 2, widthPct: wPct, heightPct: hPct, rotation: 0, visible: true, locked: false };
   }
   function addLayer(layer) {
-    mutateLayers((ls) => [...ls, layer]);
+    mutateLayers((ls) => placeNewLayers(ls, [layer])); // slot foto otomatis di bawah bingkai terkunci
+    
     setSelectedIds([layer.id]);
   }
   function nextPhotoOrder() {
@@ -269,6 +276,42 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     const side = Math.min(W, H) * 0.4;
     const n = nextPhotoOrder();
     addLayer({ ...baseBox((side / W) * 100, (side / H) * 100), type: "photo-slot", shapeKind: "rectangle", photoOrder: n, name: `Photo ${n}` });
+  }
+  // Deteksi otomatis lubang foto dari gambar template (PNG berlubang transparan) -> slot "Photo From Booth".
+  async function detectSlotsFromImage() {
+    const d = docRef.current;
+    const imgs = d.layers.filter((l) => l.type === "image" && l.visible !== false);
+    const sel = d.layers.find((l) => selectedIds.includes(l.id) && l.type === "image");
+    const src = sel || imgs.slice().sort((a, b) => b.widthPct * b.heightPct - a.widthPct * a.heightPct)[0];
+    if (!src) return showToast("Tambahkan dulu gambar template (tombol Image). Gambar itu yang dibaca untuk mencari lubang foto.");
+    if (src.rotation) return showToast("Gambar template sedang diputar. Setel putaran ke 0° dulu supaya posisi lubang akurat.");
+    showToast("Membaca gambar template…");
+    try {
+      const url = /^https?:|^data:|^blob:/.test(src.imageUrl) ? src.imageUrl : `${API_BASE}${src.imageUrl}`;
+      const img = await new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error("Gambar tidak bisa dibuka.")); i.src = url; });
+      const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h);
+      let px;
+      try { px = ctx.getImageData(0, 0, w, h).data; } catch { return showToast("Browser menolak membaca gambar ini (izin lintas alamat). Muat ulang halaman lalu coba lagi."); }
+      const holes = detectHoles(px, w, h);
+      if (!holes.length) return showToast("Tidak ada lubang transparan yang terdeteksi. Pastikan bagian foto di PNG template benar-benar bolong (transparan), bukan berwarna putih / abu-abu.");
+      const old = d.layers.filter((l) => l.type === "photo-slot").length;
+      if (old && !confirm(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
+      const bleed = Math.min(d.meta.canvasWidth, d.meta.canvasHeight) * 0.008; // dilebarkan sedikit ke tiap sisi: tidak ada celah transparan di tepi lubang
+      const strict = twinNumbers(holes), twins = strict || twinNumbers(holes, 6);   // kalau tidak persis kembar, coba toleransi lebih longgar (6%) dan tanyakan
+      const useTwins = !!twins && confirm(`Terdeteksi ${holes.length} lubang yang ${strict ? "tampak" : "MIRIP (posisi/ukuran sedikit berbeda)"} seperti ${holes.length / (new Set(twins).size)} strip kembar (${new Set(twins).size} foto per strip).\n\nOK = lubang kembar memakai foto yang sama (pelanggan cukup memilih ${new Set(twins).size} foto).\nBatal = tiap lubang memakai foto sendiri (${holes.length} foto).`);
+      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight), type: "photo-slot", shapeKind: "rectangle", photoOrder: useTwins ? twins[i] : i + 1, name: `Photo ${useTwins ? twins[i] : i + 1}` }));
+      mutateLayers((ls) => {
+        const rest = ls.filter((l) => l.type !== "photo-slot");
+        const at = Math.max(0, rest.findIndex((l) => l.id === src.id));
+        return [...rest.slice(0, at), ...slots, ...rest.slice(at)];   // di bawah gambar template supaya foto tampil lewat lubangnya
+      });
+      setSelectedIds(slots.map((x) => x.id));
+      const odd = holes.filter((x) => x.fill < 0.9).length;
+      showToast(`${holes.length} slot foto dibuat dari gambar${useTwins ? ` (${new Set(twins).size} foto, lubang kembar bernomor sama)` : ""}${odd ? `. ${odd} lubang bukan persegi panjang (bulat / miring): slot memakai kotak pembungkusnya` : ""}. Slot dilebarkan sedikit (±0,8%) supaya tidak ada celah. Periksa urutan nomornya; Undo untuk membatalkan.`);
+    } catch (err) { showToast(`Gagal mendeteksi: ${err.message}`); }
   }
   function addText() {
     const { canvasWidth: W, canvasHeight: H } = docRef.current.meta;
@@ -345,8 +388,24 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   function duplicateSelected() {
     if (!selected.length) return;
     const copies = selected.map((l) => ({ ...JSON.parse(JSON.stringify(l)), id: newId(), name: `${layerName(l)} Copy`, xPct: l.xPct + 2, yPct: l.yPct + 2, locked: false }));
-    mutateLayers((ls) => [...ls, ...copies]);
+    mutateLayers((ls) => placeNewLayers(ls, copies));
     setSelectedIds(copies.map((c) => c.id));
+  }
+  // Ctrl+C / Ctrl+X / Ctrl+V: salin, potong, tempel layer (juga antar template). Slot foto tempelan tetap di bawah bingkai terkunci.
+  function copySelected(cut) {
+    const picks = selected.filter((l) => !(cut && l.locked));
+    if (!picks.length) return showToast("Pilih layer dulu (klik layer, Shift+klik untuk banyak).");
+    LAYER_CLIPBOARD = JSON.parse(JSON.stringify(picks)); PASTE_COUNT = 0;
+    if (cut) { const ids = picks.map((l) => l.id); mutateLayers((ls) => ls.filter((l) => !ids.includes(l.id))); setSelectedIds([]); }
+    showToast(`${picks.length} layer ${cut ? "dipotong" : "disalin"}. Tekan Ctrl+V untuk menempel.`);
+  }
+  function pasteLayers() {
+    if (!LAYER_CLIPBOARD?.length) return showToast("Belum ada yang disalin. Pilih layer lalu Ctrl+C.");
+    PASTE_COUNT++;
+    const off = 2 * PASTE_COUNT;
+    const items = LAYER_CLIPBOARD.map((l) => ({ ...JSON.parse(JSON.stringify(l)), id: newId(), name: /Copy$/.test(layerName(l)) ? layerName(l) : `${layerName(l)} Copy`, xPct: l.xPct + off, yPct: l.yPct + off, locked: false }));
+    mutateLayers((ls) => placeNewLayers(ls, items));
+    setSelectedIds(items.map((c) => c.id));
   }
   function moveSelected(dir) {
     if (!selectedIds.length) return;
@@ -497,6 +556,13 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
       if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
       if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); duplicateSelected(); return; }
+      if (mod && e.key.toLowerCase() === "c") { e.preventDefault(); copySelected(false); return; }
+      if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); copySelected(true); return; }
+      if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); pasteLayers(); return; }
+      if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); setSelectedIds(docRef.current.layers.filter((l) => !l.locked && l.visible !== false).map((l) => l.id)); return; }
+      if (mod && e.key.toLowerCase() === "l") { e.preventDefault(); if (selectedIds.length) toggleLockSelected(); return; }
+      if (mod && e.key === "]") { e.preventDefault(); moveSelected("up"); return; }
+      if (mod && e.key === "[") { e.preventDefault(); moveSelected("down"); return; }
       if (e.key === "Escape") { setSelectedIds([]); return; }
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeSelected(); return; }
       const step = e.shiftKey ? 10 : 1;
@@ -855,6 +921,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
           <div className="px-3 pb-3 flex flex-col gap-2">
             <AddButton icon="image" label="Image" disabled={!doc} onClick={() => imageInputRef.current.click()} />
             <AddButton icon="camera" label="Photo From Booth" disabled={!doc} onClick={addPhotoSlot} />
+            <AddButton icon="camera" label="Deteksi slot dari gambar" disabled={!doc} onClick={detectSlotsFromImage} />
             <AddButton icon="text" label="Text" disabled={!doc} onClick={addText} />
             <div>
               <AddButton icon="shape" label="Shape" arrow={shapeMenuOpen ? "chevD" : "chevR"} disabled={!doc} onClick={() => setShapeMenuOpen((v) => !v)} />
@@ -1026,16 +1093,18 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
             {photoPlan.count > 0 && <p className="text-[11px] text-[#6B7684] mt-2">Pelanggan memilih {photoPlan.count} foto ({photoPlan.slots.length} slot{photoPlan.slots.length !== photoPlan.count ? "; slot bernomor sama menampilkan foto yang sama" : ""}).</p>}
             <div className="flex items-center justify-between mt-2 text-[#262A38]">
               <div className="flex gap-1">
-                <button title="Naikkan layer" disabled={!selected.length} onClick={() => moveSelected("up")} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="up" size={16} /></button>
-                <button title="Turunkan layer" disabled={!selected.length} onClick={() => moveSelected("down")} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="down" size={16} /></button>
+                <button title="Naikkan layer (Ctrl+])" disabled={!selected.length} onClick={() => moveSelected("up")} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="up" size={16} /></button>
+                <button title="Turunkan layer (Ctrl+[)" disabled={!selected.length} onClick={() => moveSelected("down")} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="down" size={16} /></button>
               </div>
               <div className="flex gap-1">
-                <button title="Kunci / buka kunci" disabled={!selected.length} onClick={toggleLockSelected} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name={selected.length && selected.every((l) => l.locked) ? "unlock" : "lock"} size={16} /></button>
+                <button title="Kunci / buka kunci (Ctrl+L)" disabled={!selected.length} onClick={toggleLockSelected} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name={selected.length && selected.every((l) => l.locked) ? "unlock" : "lock"} size={16} /></button>
                 <button title="Duplikat (Ctrl+D)" disabled={!selected.length} onClick={duplicateSelected} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="copy" size={16} /></button>
                 <button title="Hapus (Delete)" disabled={!selected.length} onClick={removeSelected} className="p-1.5 hover:bg-[#E8EEF4] disabled:opacity-30"><Icon name="trash" size={16} /></button>
               </div>
             </div>
           </div>
+
+          <p className="px-3 -mt-1 mb-3 text-[11px] leading-relaxed text-[#6B7684]">Pintasan: Ctrl+C salin, Ctrl+X potong, Ctrl+V tempel, Ctrl+D duplikat, Ctrl+A pilih semua, Ctrl+L kunci, Delete hapus, Ctrl+] / [ naik / turun, panah geser (Shift = 10x). Slot foto yang ditambah otomatis berada di bawah gambar template yang terkunci.</p>
 
           <PanelHeader>OPTIONS</PanelHeader>
           <div className="px-3 pb-6">
@@ -1253,6 +1322,22 @@ function NewTemplateModal({ categories, onManageCategories, onClose, onCreate })
 
   const px = f.paperSize === "custom" ? { w: Math.round(f.customW), h: Math.round(f.customH) } : paperPx(f.paperSize, f.orientation, f.dpi);
 
+  const [guess, setGuess] = useState(null);
+  // Pilih gambar latar -> kertas, orientasi, dan dpi ditebak otomatis dari ukuran gambar (tetap bisa diubah manual sesudahnya)
+  function pickFile(e) {
+    const fl = e.target.files[0] || null;
+    setFile(fl); setGuess(null);
+    if (!fl) return;
+    const url = URL.createObjectURL(fl), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const g = guessPaperFromImage(im.naturalWidth, im.naturalHeight, PAPERS, DPIS);
+      if (g) { const { label, ...patch } = g; setF((p) => ({ ...p, ...patch })); setGuess(label); }
+    };
+    im.onerror = () => URL.revokeObjectURL(url);
+    im.src = url;
+  }
+
   async function submit() {
     setError(null);
     if (!px.w || !px.h || px.w < 50 || px.h < 50) return setError("Ukuran kanvas minimal 50 px.");
@@ -1302,10 +1387,10 @@ function NewTemplateModal({ categories, onManageCategories, onClose, onCreate })
             <Field label="Height (px)"><input type="number" value={f.customH} onChange={(e) => setF({ ...f, customH: Number(e.target.value) })} className={inputCls} /></Field>
           </div>
         )}
-        <p className="text-[12px] text-[#55606E]">Ukuran kanvas: <b className="text-[#181B23]">{px.w} × {px.h} px</b></p>
+        <p className="text-[12px] text-[#55606E]">Ukuran kanvas: <b className="text-[#181B23]">{px.w} × {px.h} px</b>{guess ? <span className="text-[#1B7F3B]"> · terdeteksi dari gambar: {guess}</span> : null}</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Warna latar"><input type="color" value={f.backgroundColor} onChange={(e) => setF({ ...f, backgroundColor: e.target.value })} className="h-8 w-16 bg-transparent" /></Field>
-          <Field label="Gambar latar (opsional)"><input type="file" accept="image/png,image/jpeg" onChange={(e) => setFile(e.target.files[0] || null)} className="text-[11px]" /></Field>
+          <Field label="Gambar latar (opsional)"><input type="file" accept="image/png,image/jpeg" onChange={pickFile} className="text-[11px]" /></Field>
         </div>
         {error && <p className="text-red-600 text-[12px]">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">

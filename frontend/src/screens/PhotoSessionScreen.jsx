@@ -37,7 +37,7 @@ import { autoLightPhoto } from "../utils/photoLight";
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
 const U = (n) => `calc(var(--u) * ${n})`;
-const REVIEW_SECONDS = 20; // lama pratinjau akhir sebelum otomatis lanjut ke editor
+const reviewSeconds = () => appConfig.timers.review || 300; // lama pratinjau akhir (Admin > Umum > Check your photos & Retake) sebelum otomatis lanjut ke editor
 const fmtT = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}.${String(sec % 60).padStart(2, "0")}`;
 
 /**
@@ -148,10 +148,10 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   useEffect(() => { if (allDone && !session.reviewReached) dispatch({ type: "MERGE", payload: { reviewReached: true } }); }, [allDone, session.reviewReached, dispatch]);
 
   // Waktu pratinjau akhir (otomatis lanjut ke editor)
-  const [reviewLeft, setReviewLeft] = useState(REVIEW_SECONDS);
+  const [reviewLeft, setReviewLeft] = useState(reviewSeconds);
   useEffect(() => {
     if (!reviewing || previewIdx !== null) return;
-    setReviewLeft((v) => (v <= 0 ? REVIEW_SECONDS : v));
+    setReviewLeft((v) => (v <= 0 ? reviewSeconds() : v));
     const t = setInterval(() => setReviewLeft((v) => v - 1), 1000);
     return () => clearInterval(t);
   }, [reviewing, previewIdx]);

@@ -38,6 +38,7 @@ export default function useRemoteLink(state, shots, dispatch, welcomeState = "WE
             else if (c.type === "unlock") setLock({ on: false, message: "" });
             else if (c.type === "cancel_session") dispatch({ type: "CANCEL_SESSION" });
             else if (c.type === "reload_ui") window.location.reload();
+            else if (c.type === "test_run") window.dispatchEvent(new CustomEvent("popsnap:testrun", { detail: { id: c.id, options: c.options } })); // uji coba alur penuh dari Remote Booth
           }
         } catch { if (dead) return; await new Promise((r) => setTimeout(r, 4000)); }
       }

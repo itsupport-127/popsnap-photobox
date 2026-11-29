@@ -269,6 +269,7 @@ function status() {
  *  (dari PC CS lewat jaringan bersama) supaya file masuk ke link yang SAMA dengan QR yang sudah dilihat pelanggan. */
 /** Nomor transaksi (PB-<studio>-<tanggal>-<urut>) untuk sesi ini: dikirim ke galeri & ditulis di popsnap-share.json supaya satu sesi bisa dilacak dengan nomor transaksi DAN kode link. */
 function txNoFor(sessionId) {
+  if (/^TEST-[0-9a-f]{10}-/.test(String(sessionId))) return ("UJICOBA-" + String(sessionId).slice(-8)).toUpperCase(); // sesi uji coba: mudah dikenali di galeri
   try {
     const r = db.prepare("SELECT order_no FROM tx_log WHERE session_id = ? ORDER BY created_at ASC LIMIT 1").get(sessionId);
     if (r?.order_no) return r.order_no;

@@ -2,7 +2,9 @@ import React, { useEffect, useState } from "react";
 import { API_BASE } from "../services/settingsService";
 import { authHeader } from "../services/authService";
 import { listPrinters, printTestPage, canSilentPrint } from "../services/printService";
-import { Btn, Card, Page } from "./ui";
+import { useNavigate } from "react-router-dom";
+import { Btn, Card, Notice, Page } from "./ui";
+import { getTestInfo, startTestRun, setPendingRun } from "../services/testRunService";
 
 // "Cek siap buka": satu halaman yang memeriksa semua yang dibutuhkan sebelum studio dibuka. Hijau = siap, kuning = perlu perhatian, merah = harus diperbaiki.
 // Pemeriksaan kamera & printer hanya akurat bila halaman ini dibuka di PC booth itu sendiri.
@@ -83,6 +85,73 @@ async function runChecks() {
   return out;
 }
 
+const STEP_ICON = { ok: "✅", fail: "❌", skip: "⏭️", info: "ℹ️" };
+const RUN_TITLE = { passed: "Lulus semua", failed: "Ada langkah yang gagal", stopped: "Dihentikan", expired: "Waktu habis", replaced: "Diganti uji baru", running: "Sedang berjalan" };
+const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} dtk` : `${ms} ms`);
+
+/** Uji coba alur penuh: kiosk menjalankan sendiri Start -> pilih template -> (bayar) -> sesi foto -> editor -> hasil, lalu melaporkan lulus/gagal per langkah. */
+function FullTestCard() {
+  const nav = useNavigate();
+  const [info, setInfo] = useState(null);
+  const [o, setO] = useState({ payment: "skip", photo: "ask", print: false, gallery: false });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => getTestInfo().then(setInfo).catch((e) => setErr(e.status === 403 ? "Akun ini tidak boleh menjalankan uji coba." : e.message));
+  useEffect(() => { load(); }, []);
+  async function go() {
+    setBusy(true); setErr(null);
+    try { const { run } = await startTestRun(o); setPendingRun(run); nav("/"); }
+    catch (e) { setErr(e.message); setBusy(false); }
+  }
+  const last = info?.last;
+  const Radio = ({ k, v, children, disabled }) => (
+    <label className={`flex items-start gap-2 text-[13px] ${disabled ? "opacity-50" : ""}`}>
+      <input type="radio" name={k} checked={o[k] === v} disabled={disabled} onChange={() => setO({ ...o, [k]: v })} className="mt-1" /><span>{children}</span>
+    </label>
+  );
+  return (
+    <Card title="Uji coba alur penuh" hint="Booth menjalankan sendiri alur tamu dari layar awal sampai hasil akhir memakai kamera asli, lalu memberi laporan lulus / gagal per langkah.">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[12px] font-extrabold text-[#55606E] uppercase">Pembayaran</div>
+          <Radio k="payment" v="skip">Lewati (gratis). Tidak ada uang / voucher terpakai.</Radio>
+          <Radio k="payment" v="qris" disabled={!info?.qrisSandbox}>QRIS sandbox / simulasi{info && !info.qrisSandbox ? " (tidak tersedia: gateway memakai uang asli)" : ""}</Radio>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[12px] font-extrabold text-[#55606E] uppercase">Sesi foto</div>
+          <Radio k="photo" v="ask">Tanya saya saat sesi foto dimulai</Radio>
+          <Radio k="photo" v="auto">Otomatis (booth memotret sendiri)</Radio>
+          <Radio k="photo" v="manual">Manual (saya yang memotret)</Radio>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5 mt-3 text-[13px]">
+        <label className={`flex items-center gap-2 ${info && !info.printing ? "opacity-50" : ""}`}><input type="checkbox" checked={o.print} disabled={info && !info.printing} onChange={(e) => setO({ ...o, print: e.target.checked })} />Cetak 1 lembar ke printer (kertas & tinta terpakai){info && !info.printing ? " (fitur cetak mati)" : ""}</label>
+        <label className={`flex items-center gap-2 ${info && !info.gallery ? "opacity-50" : ""}`}><input type="checkbox" checked={o.gallery} disabled={info && !info.gallery} onChange={(e) => setO({ ...o, gallery: e.target.checked })} />Unggah ke galeri online (nomor transaksi berawalan UJICOBA-){info && !info.gallery ? " (galeri belum diatur)" : ""}</label>
+      </div>
+      <p className="text-[12px] text-[#6B7684] mt-3">Data uji TIDAK masuk kasir, laporan pendapatan, atau izin sosmed. Foto uji tetap tersimpan di folder arsip booth. Tombol "Hentikan uji" ada di pita oranye atas layar.</p>
+      {err && <div className="mt-2"><Notice tone="error">{err}</Notice></div>}
+      <div className="flex items-center gap-3 mt-3">
+        <Btn variant="primary" onClick={go} disabled={busy || !info}>{busy ? "Memulai…" : "Mulai uji coba"}</Btn>
+        <Btn onClick={load}>Muat laporan terakhir</Btn>
+      </div>
+      {last && (
+        <div className="mt-4 border-t border-[#E3E8EE] pt-3">
+          <div className="text-[14px] font-extrabold text-[#181B23]">Laporan terakhir: {RUN_TITLE[last.status] || last.status}</div>
+          <div className="text-[12px] text-[#6B7684] mb-1">{new Date(last.startedAt).toLocaleString("id-ID")} · {last.by}</div>
+          {last.steps.map((x) => (
+            <div key={x.key} className="flex items-start gap-2 py-1.5 text-[13px] border-t border-[#EEF2F6]">
+              <span>{STEP_ICON[x.status] || "•"}</span>
+              <div className="flex-1 min-w-0"><span className="font-semibold">{x.label}</span>{x.detail && <div className={x.status === "fail" ? "text-[#B42318]" : "text-[#55606E]"}>{x.detail}</div>}</div>
+              <span className="text-[#6B7684] whitespace-nowrap">{fmtMs(x.ms)}</span>
+            </div>
+          ))}
+          {!last.steps.length && <div className="text-[13px] text-[#6B7684]">Belum ada langkah tercatat.</div>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function ReadyCheckPage() {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -115,6 +184,7 @@ export default function ReadyCheckPage() {
           {msg && <span className="text-[12px] text-[#55606E]">{msg}</span>}
         </div>
       </Card>
+      <FullTestCard />
     </Page>
   );
 }

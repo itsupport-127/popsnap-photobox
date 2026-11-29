@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-11-28T08:46:51.229Z",
+  "row": {
+    "id": "n-dv4-O2b8jz-Cw2MZLFD",
+    "name": "test 5",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1200,
+    "canvas_height": 1800,
+    "slots": "[]",
+    "created_at": "2026-11-28 08:46:48",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"id\":\"grRpXYej4f6F8Rp-aALq_\",\"type\":\"image\",\"name\":\"Background\",\"imageUrl\":\"/uploads/3b29e17da27feca7c1e5723fbcd6f22d.png\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0}]",
+    "background_color": "#ffffff",
+    "paper_size": "4x6",
+    "orientation": "portrait",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

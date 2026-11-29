@@ -27,6 +27,7 @@ const { logActivity, diffSettings } = require("./activity");
 const { hashPassword, verifyPassword, createToken, requirePerm } = auth;
 
 const settingsStore = require("./settings");
+const testRun = require("./testRun");
 const cloud = require("./cloudSync"); // sinkron riwayat transaksi ke aplikasi kasir
 const doku = require("./doku"); // QRIS DOKU (SNAP)
 const library = require("./library"); // cermin Settings + Templates ke folder Pictures\POPSNAP
@@ -885,19 +886,19 @@ function saveUploadedFile(file) {
 // Ubah HARGA banyak template sekaligus (menu Admin > Harga). Atomik: kalau ada satu yang tidak valid, tidak ada yang berubah.
 // body: { items: [{ id, price }] }. Mengembalikan daftar { id, name, from, to } supaya halaman bisa menampilkan "Batalkan" (kirim balik harga lama).
 const MAX_TEMPLATE_PRICE = 10_000_000;
-app.put("/api/templates/prices", requirePerm("template.manage"), (req, res) => {
-  const items = req.body?.items;
-  if (!Array.isArray(items) || !items.length || items.length > 2000) return res.status(400).json({ error: "items wajib berupa daftar 1-2000 template." });
+/** Terapkan harga banyak template secara atomik. Kembali { changed, unchanged } atau { error, status, missing }. Dipakai menu Harga dan Remote Booth. */
+function applyTemplatePrices(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 2000) return { status: 400, error: "items wajib berupa daftar 1-2000 template." };
   const want = new Map();
   for (const it of items) {
     const price = Number(it?.price);
-    if (typeof it?.id !== "string" || !it.id) return res.status(400).json({ error: "Ada template tanpa id." });
-    if (!Number.isFinite(price) || price < 0 || price > MAX_TEMPLATE_PRICE) return res.status(400).json({ error: `Harga tidak valid (0 sampai ${MAX_TEMPLATE_PRICE.toLocaleString("id-ID")}).` });
+    if (typeof it?.id !== "string" || !it.id) return { status: 400, error: "Ada template tanpa id." };
+    if (!Number.isFinite(price) || price < 0 || price > MAX_TEMPLATE_PRICE) return { status: 400, error: `Harga tidak valid (0 sampai ${MAX_TEMPLATE_PRICE.toLocaleString("id-ID")}).` };
     want.set(it.id, Math.round(price));
   }
   const rows = new Map(db.prepare(`SELECT id, name, price FROM templates WHERE id IN (${[...want.keys()].map(() => "?").join(",")})`).all(...want.keys()).map((r) => [r.id, r]));
   const missing = [...want.keys()].filter((id) => !rows.has(id));
-  if (missing.length) return res.status(404).json({ error: "Ada template yang tidak ditemukan (mungkin sudah dihapus). Muat ulang halaman.", missing });
+  if (missing.length) return { status: 404, error: "Ada template yang tidak ditemukan (mungkin sudah dihapus). Muat ulang halaman.", missing };
   const changed = [];
   db.exec("BEGIN");
   try {
@@ -909,12 +910,18 @@ app.put("/api/templates/prices", requirePerm("template.manage"), (req, res) => {
       changed.push({ id, name: r.name, from, to });
     }
     db.exec("COMMIT");
-  } catch (e) { try { db.exec("ROLLBACK"); } catch { /* sudah */ } console.error("[harga] gagal:", e.message); return res.status(500).json({ error: "Gagal menyimpan harga. Tidak ada yang berubah." }); }
+  } catch (e) { try { db.exec("ROLLBACK"); } catch { /* sudah */ } console.error("[harga] gagal:", e.message); return { status: 500, error: "Gagal menyimpan harga. Tidak ada yang berubah." }; }
+  return { changed, unchanged: want.size - changed.length };
+}
+app.put("/api/templates/prices", requirePerm("template.manage"), (req, res) => {
+  const r = applyTemplatePrices(req.body?.items);
+  if (r.error) return res.status(r.status).json({ error: r.error, ...(r.missing ? { missing: r.missing } : {}) });
+  const { changed } = r;
   if (changed.length) {
     const sample = changed.slice(0, 15).map((c) => `${c.name}: ${c.from} → ${c.to}`);
     logActivity(req.user, req.body?.undo ? "template.price.undo" : "template.price.bulk", `${changed.length} template`, { jumlah: changed.length, contoh: sample, ...(changed.length > 15 ? { lainnya: changed.length - 15 } : {}) }, req);
   }
-  res.json({ ok: true, changed, unchanged: want.size - changed.length });
+  res.json({ ok: true, changed, unchanged: r.unchanged });
 });
 
 app.put("/api/templates/:id/layers", requirePerm("template.manage"), (req, res) => {
@@ -1782,8 +1789,37 @@ app.post("/api/session/shots", express.json({ limit: "100mb" }), (req, res) => {
   let saved = 0;
   try { saved = saveRawShots(id, localDate(), shots, off); } catch (e) { console.error("[output] Gagal simpan foto mentah:", e.message); return res.status(500).json({ error: "Gagal menyimpan foto mentah." }); }
   const tok = db.prepare("SELECT share_token FROM sessions WHERE id = ?").get(id)?.share_token;
-  if (tok && saved) gallery.enqueue(id, tok, "photo"); // file baru -> sinkron ke galeri lagi
+  if (tok && saved && (!testRun.isTestSession(id) || testRun.galleryAllowed(id))) gallery.enqueue(id, tok, "photo"); // file baru -> sinkron ke galeri lagi
   res.json({ ok: true, saved });
+});
+
+// ---------- Uji coba alur penuh (Admin > Cek Siap Buka, dan Remote Booth) ----------
+// Layar kiosk menjalankan alurnya sendiri; server hanya memberi id uji, mencatat laporan langkah, dan mengenali sesi uji (id "TEST-...").
+app.get("/api/test-run/info", requirePerm("settings.manage"), (req, res) => {
+  res.json({ qrisSandbox: isTestPayment(), qrisEnabled: !!settingsStore.load().payment?.qris, printing: !!settingsStore.load().printing?.enabled, gallery: !!gallery.ready(), last: testRun.last() });
+});
+app.get("/api/test-run/last", requirePerm("settings.manage"), (req, res) => res.json({ last: testRun.last() }));
+function startTestRun(options, by) {
+  const o = testRun.normOptions(options);
+  if (o.payment === "qris" && !isTestPayment()) return { error: "Pembayaran QRIS hanya boleh diuji kalau gateway masih Sandbox / mode simulasi. Sekarang QRIS memakai uang asli." };
+  if (o.gallery && !gallery.ready()) return { error: "Unggah galeri belum diatur (Pengaturan > Sinkron Galeri)." };
+  return { run: testRun.start(o, by) };
+}
+app.post("/api/test-run/start", requirePerm("settings.manage"), (req, res) => {
+  const r = startTestRun(req.body?.options, req.user?.username || "admin");
+  if (r.error) return res.status(400).json({ error: r.error });
+  logActivity(req.user, "test.run.start", r.run.id, r.run.options, req);
+  res.json({ run: r.run });
+});
+// Dipanggil layar kiosk. id acak (10 hex) dari /start berlaku sebagai kunci; hanya uji yang SEDANG berjalan yang menerima laporan.
+app.post("/api/test-run/:id/report", (req, res) => {
+  const id = String(req.params.id || "");
+  const a = testRun.active();
+  if (!a || a.id !== id) return res.status(404).json({ error: "Uji coba ini sudah berakhir." });
+  const b = req.body ?? {};
+  if (b.step) testRun.report(id, b.step);
+  if (b.finish) { const v = testRun.finish(id, b.finish === "stopped" ? "stopped" : "done"); logActivity("test", "test.run.finish", id, { status: v?.status }, req); return res.json({ run: v }); }
+  res.json({ ok: true });
 });
 
 app.post("/api/session/finish", async (req, res) => {
@@ -1815,10 +1851,11 @@ app.post("/api/session/finish", async (req, res) => {
   `).run(id, templateId ?? null, finalImagePath, paymentMethod ?? null, expiresAt, shareToken);
   // ?? null WAJIB ada — node:sqlite melempar error kalau parameter `undefined`.
   sessionKeys.set(id, { key, until: Date.now() + 60 * 60 * 1000 });
-  cloud.attachSession({ sessionId: id, ref: SAFE_ID.test(String(sessionId ?? "")) ? String(sessionId) : null, templateId, mode: "photo", paymentMethod });
+  const isTest = testRun.isTestSession(id); // sesi uji coba: tidak masuk kasir / laporan / izin sosmed
+  if (!isTest) cloud.attachSession({ sessionId: id, ref: SAFE_ID.test(String(sessionId ?? "")) ? String(sessionId) : null, templateId, mode: "photo", paymentMethod });
   if (normConsent(socialConsent) !== null) db.prepare("UPDATE sessions SET social_consent = ? WHERE id = ?").run(socialConsent, id);
   const realToken = db.prepare("SELECT share_token FROM sessions WHERE id = ?").get(id)?.share_token || shareToken; // sesi diulang: pakai token yang sudah tersimpan
-  gallery.enqueue(id, realToken, "photo");
+  if (!isTest || testRun.galleryAllowed(id)) gallery.enqueue(id, realToken, "photo");
 
   // ---- Arsip PERMANEN: output/<tanggal>/<id>/final.png + raw/shot-N.jpg (SEMUA foto yang dijepret) ----
   try {
@@ -1841,7 +1878,7 @@ app.post("/api/session/finish", async (req, res) => {
     console.error("[output] Gagal simpan arsip lokal:", err.message);
   }
 
-  if (normConsent(socialConsent) !== null || settingsStore.load().general?.consent?.enabled) scheduleSocial(id); // tamu tidak memilih (izin belum ada) pun diberi penanda kalau pertanyaan izin aktif
+  if (!isTest && (normConsent(socialConsent) !== null || settingsStore.load().general?.consent?.enabled)) scheduleSocial(id); // tamu tidak memilih (izin belum ada) pun diberi penanda kalau pertanyaan izin aktif
   const offline = await boothOffline();
   res.json({ offline, sessionId: id, uploadKey: key, downloadUrl: publicFileUrl(finalImagePath), shareUrl: gallery.shareUrlFor(realToken) || (realToken ? publicFileUrl(`/s/${realToken}`) : null), expiresAt });
 });
@@ -2128,6 +2165,40 @@ app.get("/api/payment/status/:orderId", async (req, res) => {
   res.json({ status: row?.status || "pending" });
 });
 
+
+// ---------- Pelunasan QRIS yang menggantung ----------
+// Status QRIS hanya diperbarui saat layar pembayaran terbuka (polling). Kalau tamu pergi / layar timeout / listrik mati, transaksi bisa
+// tertahan "Menunggu" selamanya, padahal mungkin sudah dibayar atau sudah kedaluwarsa di gateway. Tiap menit booth bertanya ulang ke gateway
+// untuk QRIS yang pending > 2 menit: lunas -> "paid", kedaluwarsa -> "expired". QR hidup 15 menit, jadi yang masih pending > 20 menit
+// (gateway menjawab pending, atau mode simulasi) ditandai kedaluwarsa.
+const QR_GRACE_MIN = 20;
+let reconciling = false;
+async function reconcilePendingQris() {
+  if (reconciling) return;
+  reconciling = true;
+  try {
+    const q = settingsStore.load().payment.qris, simulate = !!q.simulate, mt = getMidtrans();
+    for (const { order_no: orderId, created_at } of cloud.stalePendingQris(2)) {
+      const ageMin = (Date.now() - Date.parse(created_at)) / 60000;
+      let st = null; // null = tidak bisa bertanya ke gateway
+      if (!simulate) {
+        try {
+          if (q.provider === "doku" && doku.configured()) st = await doku.queryStatus({ orderNo: orderId, referenceNo: db.prepare("SELECT gateway_ref FROM payments WHERE order_id = ?").get(orderId)?.gateway_ref });
+          else if (mt) st = mapMidtransStatus(await mt.transaction.status(orderId));
+        } catch (e) { st = null; }
+      }
+      if (st === null && !simulate && ageMin <= QR_GRACE_MIN * 3) continue; // gateway tak terjangkau: jangan menebak, coba lagi menit depan (menyerah setelah 1 jam)
+      if (st === "pending" || st === null) { if (ageMin < QR_GRACE_MIN) continue; st = "expired"; }
+      db.prepare("UPDATE payments SET status = ? WHERE order_id = ? AND status = 'pending'").run(st, orderId);
+      cloud.setStatus(orderId, st);
+      if (st === "paid") console.warn(`[qris] ${orderId} ternyata sudah dibayar setelah layar pembayaran ditutup: tercatat lunas (cek apakah tamu sudah mendapat foto).`);
+    }
+  } catch (e) { console.warn("[qris] pelunasan gagal:", e.message); }
+  finally { reconciling = false; }
+}
+setInterval(reconcilePendingQris, 60 * 1000).unref?.();
+setTimeout(reconcilePendingQris, 20 * 1000).unref?.();
+
 app.post("/api/payment/doku/test", requirePerm("payment.gateway"), async (req, res) => res.json(await doku.testConnection()));
 
 // Webhook (opsional) — kalau PC booth punya URL publik. Tanpa ini pun pembayaran tetap terdeteksi lewat polling di atas.
@@ -2158,6 +2229,35 @@ cloud.start();
 const remoteAgent = require("./remoteAgent");
 remoteAgent.mount(app, requirePerm);
 // Alat yang boleh dipanggil dari Remote Booth (daftar tetap, dicek lagi oleh remoteSpec.validateTool)
+remoteAgent.registerTool("templates.list", () => ({ ok: true, message: "Daftar template dibaca", data: { templates: db.prepare("SELECT id, name, category, price, favorite FROM templates ORDER BY favorite DESC, category, name").all().map((t) => ({ id: t.id, name: t.name, category: t.category, price: t.price, live: !!t.favorite })) } }));
+remoteAgent.registerTool("templates.prices", (p) => {
+  const r = applyTemplatePrices(p.items);
+  if (r.error) return { ok: false, error: r.error };
+  logActivity("remote", "template.price.bulk", `${r.changed.length} template`, { sample: r.changed.slice(0, 5) });
+  return { ok: true, message: `${r.changed.length} harga diubah, ${r.unchanged} sama`, data: { changed: r.changed.length } };
+});
+remoteAgent.registerTool("test.start", (p) => {
+  if (!remoteAgent.frontAlive()) return { ok: false, error: "Layar kiosk tidak terhubung (aplikasi booth belum terbuka)." };
+  if (remoteAgent.sessionActive()) return { ok: false, error: "Ada tamu yang sedang berfoto. Coba lagi setelah sesinya selesai." };
+  const r = startTestRun(p, "remote");
+  if (r.error) return { ok: false, error: r.error };
+  logActivity("remote", "test.run.start", r.run.id, r.run.options);
+  remoteAgent.pushFront({ type: "test_run", id: r.run.id, options: r.run.options });
+  return { ok: true, message: "Uji coba dimulai di layar booth", data: { run: r.run } };
+});
+remoteAgent.registerTool("vouchers.create", (p) => {
+  const { codes, expiresAt } = createVouchers({ count: p.count, createdBy: "remote", source: "cashier", note: p.note || null, ...parseVoucherOptions(p) });
+  logActivity("remote", "voucher.create", codes.join(", "), { jumlah: p.count, catatan: p.note || undefined, hari: p.expiryDays, maksPakai: p.maxUses });
+  return { ok: true, message: `${codes.length} voucher dibuat`, data: { codes, expiresAt, maxUses: p.maxUses ?? 1 } };
+});
+remoteAgent.registerTool("vouchers.list", () => ({ ok: true, message: "Daftar voucher dibaca", data: { vouchers: db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC LIMIT 30").all().map((r) => { const v = formatVoucher(r); const z = (t) => (t && !/[zZ+]/.test(t) ? String(t).replace(" ", "T") + "Z" : t); return { ...v, createdAt: z(v.createdAt), usedAt: z(v.usedAt) }; }) } }));
+remoteAgent.registerTool("vouchers.void", (p) => {
+  const r = db.prepare("UPDATE vouchers SET voided = 1 WHERE code = ? AND used = 0 AND voided = 0").run(p.code);
+  if (r.changes === 0) return { ok: false, error: "Voucher tidak ditemukan atau sudah dipakai / dibatalkan." };
+  logActivity("remote", "voucher.void", p.code);
+  return { ok: true, message: "Voucher dibatalkan" };
+});
+remoteAgent.registerTool("test.last", () => ({ ok: true, message: "Laporan uji dibaca", data: { last: testRun.last() } }));
 remoteAgent.registerTool("tools.storage", (p) => ({ ok: true, message: "Penyimpanan dibaca", data: getStorage(!!p.fresh) }));
 remoteAgent.registerTool("tools.archive_cleanup", (p) => {
   const r = archiveCleanup(p.days);

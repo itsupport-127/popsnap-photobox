@@ -245,4 +245,4 @@ function mount(app, requirePerm) {
 }
 
 const sessionActive = () => frontAlive() && !!st.ui.screen && st.ui.screen !== "WELCOME";
-module.exports = { sessionActive, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };
+module.exports = { sessionActive, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };

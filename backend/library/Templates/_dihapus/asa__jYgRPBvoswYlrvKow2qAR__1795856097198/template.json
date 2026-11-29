@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-11-28T08:54:50.367Z",
+  "row": {
+    "id": "jYgRPBvoswYlrvKow2qAR",
+    "name": "asa",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1200,
+    "canvas_height": 1800,
+    "slots": "[]",
+    "created_at": "2026-11-28 08:54:23",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"visible\":true,\"locked\":false,\"id\":\"C7U26xxxImieLowRmjY8c\",\"type\":\"image\",\"name\":\"Background\",\"imageUrl\":\"/uploads/8d3539b826f6c66cd22dc701e702a09a.png\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0},{\"id\":\"9c38c0a4-1f5b-4813-b898-ff57de5f8173\",\"xPct\":30,\"yPct\":36.666666666666664,\"widthPct\":40,\"heightPct\":26.666666666666668,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":1,\"name\":\"Photo 1\"}]",
+    "background_color": "#ffffff",
+    "paper_size": "4x6",
+    "orientation": "portrait",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

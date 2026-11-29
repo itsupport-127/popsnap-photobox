@@ -131,7 +131,7 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Jumlah foto per sesi"><div className="w-28"><NumInput value={s.session.totalShots} min={1} onCommit={(v) => set(["session", "totalShots"], Math.round(v))} /></div></Row>
         <Row label="Batas retake per sesi"><div className="w-28"><NumInput value={s.session.maxRetakes} min={0} onCommit={(v) => set(["session", "maxRetakes"], Math.round(v))} /></div></Row>
         <p className="text-[12px] text-[#6B7684] mt-3 mb-1 pl-[226px]">Batas waktu (detik)</p>
-        {[["payment", "Pembayaran"], ["photoSession", "Sesi foto"], ["photoSessionExtend", "Tambahan waktu sesi foto"], ["editor", "Editor"]].map(([k, l]) => (
+        {[["payment", "Pembayaran"], ["photoSession", "Sesi foto (saat memotret)"], ["photoSessionExtend", "Tambahan waktu sesi foto"], ["review", "Check your photos & Retake (setelah semua foto diambil)"], ["editor", "Editor (pilih foto → filter → stiker)"]].map(([k, l]) => (
           <Row key={k} label={l}><div className="w-28"><NumInput value={s.session.timers[k]} min={1} onCommit={(v) => set(["session", "timers", k], Math.round(v))} /></div></Row>
         ))}
       </Card>)}
