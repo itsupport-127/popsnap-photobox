@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { API_BASE, getAdminSettings, regeneratePosApiKey, saveAdminSettings, getCloudStatus, getCloudTransactions, testCloud, syncCloudNow, testDoku, getGalleryStatus, testGallery, syncGalleryNow, getGalleryArchive, uploadGalleryArchive } from "../services/settingsService";
+import { API_BASE, getAdminSettings, regeneratePosApiKey, saveAdminSettings, getCloudStatus, getCloudTransactions, recheckQris, testCloud, syncCloudNow, testDoku, getGalleryStatus, testGallery, syncGalleryNow, getGalleryArchive, uploadGalleryArchive } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
 import { can } from "../services/authService";
 import PaymentModeCard from "./PaymentModeCard";
@@ -212,6 +212,14 @@ function CloudCard({ cloud, onSaved }) {
     setMsg(r?.ok ? { tone: "ok", text: `Terhubung ke kasir sebagai studio "${r.studio}".` } : { tone: "error", text: r?.error || "Gagal terhubung." });
     setBusy(false);
   }
+  async function recheck(orderNo) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await recheckQris(orderNo);
+      setMsg(r?.status === "paid" ? { tone: "ok", text: `${orderNo}: sudah LUNAS di gateway, status diperbaiki.` } : { tone: "warn", text: `${orderNo}: gateway belum menjawab lunas (${r?.gateway || r?.status || "?"}).` });
+    } catch (e) { setMsg({ tone: "error", text: e.message }); }
+    reload(); setBusy(false);
+  }
   async function syncNow() {
     setBusy(true); setMsg(null);
     const r = await syncCloudNow().catch((e) => ({ ok: false, error: e.message }));
@@ -258,7 +266,7 @@ function CloudCard({ cloud, onSaved }) {
                   <td className="pr-3">{r.method}</td>
                   <td className="pr-3 text-right">{rp(r.amount)}</td>
                   <td className={`pr-3 font-bold ${(STATUS[r.status] || [])[1] || ""}`}>{(STATUS[r.status] || [r.status])[0]}</td>
-                  <td>{r.is_test && <b className="mr-1 text-amber-600">TEST (tidak dihitung)</b>}{r.kasir_deleted_at ? "dihapus di kasir" : r.status !== "paid" ? "-" : r.kasir_edited_at ? "✓ diedit di kasir" : r.synced ? "✓ terkirim" : r.sync_error ? `⚠ ${r.sync_error}` : "menunggu"}</td>
+                  <td>{r.is_test && <b className="mr-1 text-amber-600">TEST (tidak dihitung)</b>}{r.kasir_deleted_at ? "dihapus di kasir" : r.status !== "paid" ? (r.method === "qris" && (r.status === "pending" || r.status === "expired") && !r.is_test ? <button type="button" disabled={busy} onClick={() => recheck(r.order_no)} className="px-2 py-0.5 rounded-full border border-[#C7D0DA] bg-white hover:bg-[#F4F7FA] font-bold">Cek ulang</button> : "-") : r.kasir_edited_at ? "✓ diedit di kasir" : r.synced ? "✓ terkirim" : r.sync_error ? `⚠ ${r.sync_error}` : "menunggu"}</td>
                 </tr>
               ))}
             </tbody>

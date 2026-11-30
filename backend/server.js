@@ -2247,6 +2247,28 @@ app.post("/api/payment/notification", async (req, res) => {
 
 // ---------- Sinkron transaksi ke aplikasi kasir (Pengaturan > Pembayaran) ----------
 app.get("/api/cloud/status", requirePerm("payment.gateway"), (req, res) => res.json(cloud.status()));
+// Admin: paksa cek ulang satu QRIS (pending / kedaluwarsa) ke gateway. Lunas -> status diperbaiki jadi lunas.
+app.post("/api/cloud/transactions/:orderNo/recheck", requirePerm("payment.gateway"), async (req, res) => {
+  const orderId = String(req.params.orderNo || "");
+  const tx = db.prepare("SELECT method, status FROM tx_log WHERE order_no = ?").get(orderId);
+  if (!tx || tx.method !== "qris") return res.status(404).json({ error: "Transaksi QRIS tidak ditemukan." });
+  if (tx.status === "paid") return res.json({ ok: true, status: "paid", changed: false });
+  const q = settingsStore.load().payment.qris, mt = getMidtrans();
+  if (q.simulate) return res.status(400).json({ error: "Mode simulasi aktif: tidak ada gateway untuk ditanya." });
+  let st = null;
+  try {
+    if (q.provider === "doku" && doku.configured()) st = await doku.queryStatus({ orderNo: orderId, referenceNo: db.prepare("SELECT gateway_ref FROM payments WHERE order_id = ?").get(orderId)?.gateway_ref });
+    else if (mt) st = mapMidtransStatus(await mt.transaction.status(orderId));
+    else return res.status(400).json({ error: "Gateway QRIS belum dikonfigurasi." });
+  } catch (e) { return res.status(502).json({ error: `Gateway tidak menjawab: ${String(e.message || e).slice(0, 160)}` }); }
+  if (st === "paid") {
+    db.prepare("UPDATE payments SET status = 'paid' WHERE order_id = ? AND status IN ('pending','expired')").run(orderId);
+    cloud.setStatus(orderId, "paid");
+    try { logActivity("payment", "payment.qris.recheck", orderId, { to: "paid" }, req); } catch { /* opsional */ }
+    return res.json({ ok: true, status: "paid", changed: true });
+  }
+  res.json({ ok: true, status: tx.status, gateway: st, changed: false });
+});
 app.get("/api/cloud/transactions", requirePerm("payment.gateway"), (req, res) => res.json({ transactions: cloud.recent(Number(req.query.limit) || 30) }));
 app.post("/api/cloud/test", requirePerm("payment.gateway"), async (req, res) => res.json(await cloud.testConnection()));
 app.post("/api/cloud/sync", requirePerm("payment.gateway"), async (req, res) => {

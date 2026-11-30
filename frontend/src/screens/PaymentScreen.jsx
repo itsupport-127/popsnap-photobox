@@ -429,6 +429,7 @@ function PaymentVoucher({ qrisDown, value, onChange, error, onSubmit, onBack, re
           <button onClick={onPaste} className="pay-mini" style={{ left: U(pasteLeft), top: U(V.paste.top), width: U(141), height: U(38), fontSize: U(22) }}>📋 Tempel</button>
           {showWinKb && <button onClick={() => window.electronAPI.kiosk.showTouchKeyboard()} className="pay-mini" style={{ left: U(pasteLeft + 161), top: U(V.kbBtn.top), width: U(180), height: U(38), fontSize: U(22) }}>⌨ Keyboard</button>}
           {(error || pasteMsg) && <p className="pay-error" style={{ left: U(V.err.left), width: U(V.err.width), top: U(V.err.top), fontSize: U(26) }}>{error || pasteMsg}</p>}
+          {!error && !pasteMsg && useKeyboard && String(value || "").length >= 3 && <p className="pay-error" style={{ left: U(V.err.left), width: U(V.err.width), top: U(V.err.top), fontSize: U(24), color: "#8A94A3" }}>Tahan tombol ⌫ untuk hapus semuanya</p>}
           {useKeyboard && <div style={{ left: U(V.kb.left), top: U(V.kb.top), width: U(V.kb.width) }}><OnScreenKeyboard scaled extended {...V.kbSize} value={value} maxLength={CODE_MAX} onChange={onChange} /></div>}
         </>
       }

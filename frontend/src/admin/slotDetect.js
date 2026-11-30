@@ -6,6 +6,30 @@ const ALPHA_MAX = 40;        // alpha <= ini dianggap transparan
 const MIN_SIDE = 0.04;       // sisi terpendek lubang minimal 4% sisi pendek gambar (membuang noda / lubang kecil)
 const MIN_AREA = 0.006;      // luas lubang minimal 0,6% luas gambar
 
+/** Persegi panjang terkecil (boleh miring) yang membungkus titik tepi lubang. Hanya dipakai kalau MIRING nyata (>= 1,5 derajat) dan lubangnya memang
+ *  mirip persegi panjang (area lubang >= 90% persegi miring itu, dan persegi miring jauh lebih rapat dari kotak biasa, > 4%). Selain itu null (pakai kotak biasa). */
+function fitRect(pts, area) {
+  if (pts.length < 8) return null;
+  const evalAt = (deg) => {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) {
+      const u = pts[i] * c + pts[i + 1] * s, v = -pts[i] * s + pts[i + 1] * c;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const w = u1 - u0 + 1, h = v1 - v0 + 1;
+    return { deg, w, h, a: w * h, cu: (u0 + u1) / 2, cv: (v0 + v1) / 2 };
+  };
+  const base = evalAt(0);
+  let best = base;
+  for (let d = -45; d <= 45; d += 1) { const r = evalAt(d); if (r.a < best.a) best = r; }
+  for (let d = best.deg - 1; d <= best.deg + 1; d += 0.1) { const r = evalAt(d); if (r.a < best.a) best = r; }
+  if (Math.abs(best.deg) < 1.5 || best.a > base.a / 1.04 || area / best.a < 0.9) return null;
+  const t = (best.deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  // pusat di koordinat gambar: balikkan proyeksi (u,v) -> (x,y)
+  return { cx: best.cu * c - best.cv * s, cy: best.cu * s + best.cv * c, w: best.w, h: best.h, rotation: Math.round(best.deg * 10) / 10, fill: area / best.a };
+}
+
 export function detectHoles(data, w, h, opts = {}) {
   const alphaMax = opts.alphaMax ?? ALPHA_MAX;
   const n = w * h;
@@ -16,12 +40,14 @@ export function detectHoles(data, w, h, opts = {}) {
     if (seen[start] || data[start * 4 + 3] > alphaMax) continue;
     // isi area transparan yang saling bersambung (4 arah)
     let sp = 0, area = 0, x0 = w, y0 = h, x1 = -1, y1 = -1, touchesEdge = false;
+    const edge = []; // titik tepi lubang (pasangan x,y), dipakai mencari persegi panjang miring
     stack[sp++] = start; seen[start] = 1;
     while (sp) {
       const p = stack[--sp], x = p % w, y = (p - x) / w;
       area++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touchesEdge = true;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || data[(p - 1) * 4 + 3] > alphaMax || data[(p + 1) * 4 + 3] > alphaMax || data[(p - w) * 4 + 3] > alphaMax || data[(p + w) * 4 + 3] > alphaMax) edge.push(x, y);
       if (x > 0) { const q = p - 1; if (!seen[q] && data[q * 4 + 3] <= alphaMax) { seen[q] = 1; stack[sp++] = q; } }
       if (x < w - 1) { const q = p + 1; if (!seen[q] && data[q * 4 + 3] <= alphaMax) { seen[q] = 1; stack[sp++] = q; } }
       if (y > 0) { const q = p - w; if (!seen[q] && data[q * 4 + 3] <= alphaMax) { seen[q] = 1; stack[sp++] = q; } }
@@ -32,7 +58,7 @@ export function detectHoles(data, w, h, opts = {}) {
     // Tapi lubang yang memang mentok di tepi (mis. 2 strip berdampingan tanpa margin) berbentuk persegi PENUH dan bukan seluruh gambar -> tetap lubang.
     if (touchesEdge && (area / (bw * bh) < 0.92 || bw * bh > n * 0.7)) continue;
     if (Math.min(bw, bh) < Math.min(w, h) * MIN_SIDE || area < n * MIN_AREA) continue;
-    holes.push({ x: x0, y: y0, w: bw, h: bh, fill: area / (bw * bh) });
+    holes.push({ x: x0, y: y0, w: bw, h: bh, fill: area / (bw * bh), rect: opts.rotate === false ? null : fitRect(edge, area) });
   }
   // urut: baris demi baris. Lubang dianggap satu baris kalau pusat vertikalnya berdekatan.
   holes.sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
@@ -42,10 +68,15 @@ export function detectHoles(data, w, h, opts = {}) {
     const row = rows.find((r) => Math.abs(r.cy - cy) < Math.max(hole.h, r.hh) * 0.4);
     if (row) { row.items.push(hole); row.cy = (row.cy * (row.items.length - 1) + cy) / row.items.length; row.hh = Math.max(row.hh, hole.h); } else rows.push({ cy, hh: hole.h, items: [hole] });
   }
-  return rows.flatMap((r) => r.items.sort((a, b) => a.x - b.x)).map((r) => ({
-    xPct: (r.x / w) * 100, yPct: (r.y / h) * 100, widthPct: (r.w / w) * 100, heightPct: (r.h / h) * 100,
-    fill: Math.round(r.fill * 100) / 100,
-  }));
+  return rows.flatMap((r) => r.items.sort((a, b) => a.x - b.x)).map((r) => {
+    // Lubang miring: kotak = persegi panjang TANPA rotasi di pusat yang sama, lalu diputar `rotation` derajat (searah jarum jam, seperti CSS).
+    const m = r.rect;
+    const box = m ? { x: m.cx - m.w / 2, y: m.cy - m.h / 2, w: m.w, h: m.h } : r;
+    return {
+      xPct: (box.x / w) * 100, yPct: (box.y / h) * 100, widthPct: (box.w / w) * 100, heightPct: (box.h / h) * 100,
+      fill: Math.round((m ? m.fill : r.fill) * 100) / 100, rotation: m ? m.rotation : 0,
+    };
+  });
 }
 
 /** Petakan kotak (persen gambar) ke persen kanvas, menurut posisi layer gambar di kanvas. */
@@ -60,8 +91,11 @@ export function mapToCanvas(box, layer) {
 
 /** Lebarkan kotak (persen kanvas) sebesar `bleedPx` piksel ke tiap sisi supaya foto sedikit masuk ke bawah bingkai
  *  dan tidak ada celah tipis dari latar transparan. Tetap di dalam kanvas. */
-export function growBox(box, bleedPx, canvasW, canvasH) {
+export function growBox(box, bleedPx, canvasW, canvasH, rotated = false) {
   const bx = (bleedPx / canvasW) * 100, by = (bleedPx / canvasH) * 100;
+  if (rotated) { // lubang miring: lebarkan di sekitar pusat tanpa dipotong ke tepi kanvas (kotaknya belum diputar, jadi bisa melewati tepi tanpa masalah)
+    return { xPct: box.xPct - bx, yPct: box.yPct - by, widthPct: box.widthPct + 2 * bx, heightPct: box.heightPct + 2 * by };
+  }
   const x0 = Math.max(0, box.xPct - bx), y0 = Math.max(0, box.yPct - by);
   const x1 = Math.min(100, box.xPct + box.widthPct + bx), y1 = Math.min(100, box.yPct + box.heightPct + by);
   return { xPct: x0, yPct: y0, widthPct: x1 - x0, heightPct: y1 - y0 };

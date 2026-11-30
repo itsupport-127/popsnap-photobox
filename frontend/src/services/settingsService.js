@@ -42,6 +42,7 @@ export const saveAdminSettings = (patch) => request("/api/settings", { method: "
 export const setPaymentMode = (mode) => request("/api/settings/payment-mode", { method: "PUT", body: { mode } });
 export const regeneratePosApiKey = () => request("/api/settings/pos-api-key/regenerate", { method: "POST" });
 export const getCloudStatus = () => request("/api/cloud/status");
+export const recheckQris = (orderNo) => request(`/api/cloud/transactions/${encodeURIComponent(orderNo)}/recheck`, { method: "POST" });
 export const getCloudTransactions = (limit = 30) => request(`/api/cloud/transactions?limit=${limit}`);
 export const testCloud = () => request("/api/cloud/test", { method: "POST" });
 export const syncCloudNow = () => request("/api/cloud/sync", { method: "POST" });

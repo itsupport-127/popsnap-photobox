@@ -111,7 +111,9 @@ async function queryStatus({ orderNo, referenceNo }) {
     if (lastLogged.size > 200) lastLogged.delete(lastLogged.keys().next().value);
     console.log(`[doku] query ${orderNo}: HTTP ${r.status} responseCode=${r.json.responseCode ?? "-"} status=${s || "-"} (${r.json.transactionStatusDesc ?? "-"})${r.json.paidTime ? ` paidTime=${r.json.paidTime}` : ""}${!r.json.responseCode ? ` isi=${String(r.text || "").slice(0, 160)}` : ""}`);
   }
-  if (s === "00") return "paid";               // sukses
+  if (s === "00") return "paid";
+  // DOKU mengisi paidTime hanya kalau uang sudah diterima. Kalau kodenya tidak kita kenali tapi paidTime ada (dan bukan batal/gagal), anggap lunas.
+  if (s !== "05" && s !== "06" && String(r.json.paidTime || "").trim()) return "paid";               // sukses
   if (s === "05" || s === "06") return "expired"; // dibatalkan / gagal
   return "pending";                             // 01 initiated, 02 paying, 03 pending, 07 belum ada, dll
 }

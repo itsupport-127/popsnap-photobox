@@ -72,3 +72,24 @@ console.log("ok  deteksi lubang foto: strip 4, grid 2x2 berurutan, tepi & noda d
   if (!t || t.join() !== "1,1,2,2") throw new Error("longgar seharusnya menerima: " + t);
   console.log("ok  strip hampir kembar diterima dengan toleransi longgar");
 }
+
+// 9) lubang MIRING (stempel): persegi panjang 300x200 diputar 12 derajat di gambar 1000x1000
+{
+  const cx = 500, cy = 500, a = (12 * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const rot = (x, y) => { const dx = x - cx, dy = y - cy, u = dx * cs + dy * sn, v = -dx * sn + dy * cs; return Math.abs(u) <= 150 && Math.abs(v) <= 100; };
+  const r9 = detectHoles(img(1000, 1000, rot), 1000, 1000);
+  assert.strictEqual(r9.length, 1);
+  const b = r9[0];
+  assert(Math.abs(b.rotation - 12) < 1, "rotasi " + b.rotation);
+  assert(Math.abs(b.widthPct - 30) < 0.8 && Math.abs(b.heightPct - 20) < 0.8, `ukuran ${b.widthPct}x${b.heightPct}`);
+  assert(Math.abs(b.xPct + b.widthPct / 2 - 50) < 0.5 && Math.abs(b.yPct + b.heightPct / 2 - 50) < 0.5, "pusat tetap");
+  // dimatikan: kotak pembungkus biasa
+  const flat = detectHoles(img(1000, 1000, rot), 1000, 1000, { rotate: false })[0];
+  assert(flat.rotation === 0 && flat.widthPct > 33, "tanpa rotasi = bbox");
+  // 10) lubang lurus & bulat TIDAK diberi rotasi
+  const s1 = detectHoles(img(600, 600, inRect([100, 100, 300, 200])), 600, 600)[0];
+  assert.strictEqual(s1.rotation, 0);
+  const c1 = detectHoles(img(600, 600, (x, y) => (x - 300) ** 2 + (y - 300) ** 2 < 200 * 200), 600, 600)[0];
+  assert.strictEqual(c1.rotation, 0, "bulat tidak diputar");
+  console.log("ok  lubang miring terdeteksi dengan sudut + ukuran benar; lurus/bulat tetap tanpa rotasi");
+}

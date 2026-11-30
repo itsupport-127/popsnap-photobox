@@ -295,22 +295,26 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       const ctx = c.getContext("2d", { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h);
       let px;
       try { px = ctx.getImageData(0, 0, w, h).data; } catch { return showToast("Browser menolak membaca gambar ini (izin lintas alamat). Muat ulang halaman lalu coba lagi."); }
-      const holes = detectHoles(px, w, h);
+      // Rotasi lubang hanya dipercaya kalau gambar template menutupi kanvas TANPA melar (rasio kotaknya = rasio gambar); kalau melar, sudut jadi tidak akurat.
+      const boxAspect = ((src.widthPct / 100) * d.meta.canvasWidth) / ((src.heightPct / 100) * d.meta.canvasHeight);
+      const aspectOk = Math.abs(boxAspect / (img.naturalWidth / img.naturalHeight) - 1) < 0.02;
+      const holes = detectHoles(px, w, h, { rotate: aspectOk });
       if (!holes.length) return showToast("Tidak ada lubang transparan yang terdeteksi. Pastikan bagian foto di PNG template benar-benar bolong (transparan), bukan berwarna putih / abu-abu.");
       const old = d.layers.filter((l) => l.type === "photo-slot").length;
       if (old && !confirm(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
       const bleed = Math.min(d.meta.canvasWidth, d.meta.canvasHeight) * 0.008; // dilebarkan sedikit ke tiap sisi: tidak ada celah transparan di tepi lubang
       const strict = twinNumbers(holes), twins = strict || twinNumbers(holes, 6);   // kalau tidak persis kembar, coba toleransi lebih longgar (6%) dan tanyakan
       const useTwins = !!twins && confirm(`Terdeteksi ${holes.length} lubang yang ${strict ? "tampak" : "MIRIP (posisi/ukuran sedikit berbeda)"} seperti ${holes.length / (new Set(twins).size)} strip kembar (${new Set(twins).size} foto per strip).\n\nOK = lubang kembar memakai foto yang sama (pelanggan cukup memilih ${new Set(twins).size} foto).\nBatal = tiap lubang memakai foto sendiri (${holes.length} foto).`);
-      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight), type: "photo-slot", shapeKind: "rectangle", photoOrder: useTwins ? twins[i] : i + 1, name: `Photo ${useTwins ? twins[i] : i + 1}` }));
+      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight, !!hb.rotation), rotation: hb.rotation || 0, type: "photo-slot", shapeKind: "rectangle", photoOrder: useTwins ? twins[i] : i + 1, name: `Photo ${useTwins ? twins[i] : i + 1}` }));
       mutateLayers((ls) => {
         const rest = ls.filter((l) => l.type !== "photo-slot");
         const at = Math.max(0, rest.findIndex((l) => l.id === src.id));
         return [...rest.slice(0, at), ...slots, ...rest.slice(at)];   // di bawah gambar template supaya foto tampil lewat lubangnya
       });
       setSelectedIds(slots.map((x) => x.id));
-      const odd = holes.filter((x) => x.fill < 0.9).length;
-      showToast(`${holes.length} slot foto dibuat dari gambar${useTwins ? ` (${new Set(twins).size} foto, lubang kembar bernomor sama)` : ""}${odd ? `. ${odd} lubang bukan persegi panjang (bulat / miring): slot memakai kotak pembungkusnya` : ""}. Slot dilebarkan sedikit (±0,8%) supaya tidak ada celah. Periksa urutan nomornya; Undo untuk membatalkan.`);
+      const tilted = holes.filter((x) => x.rotation).length;
+      const odd = holes.filter((x) => x.fill < 0.9 && !x.rotation).length;
+      showToast(`${holes.length} slot foto dibuat dari gambar${useTwins ? ` (${new Set(twins).size} foto, lubang kembar bernomor sama)` : ""}${tilted ? `. ${tilted} lubang miring: slot ikut diputar (foto ikut miring)` : ""}${odd ? `. ${odd} lubang bukan persegi panjang (bulat): slot memakai kotak pembungkusnya` : ""}. Slot dilebarkan sedikit (±0,8%) supaya tidak ada celah. Periksa urutan nomornya; Undo untuk membatalkan.`);
     } catch (err) { showToast(`Gagal mendeteksi: ${err.message}`); }
   }
   function addText() {

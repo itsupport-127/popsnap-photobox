@@ -25,6 +25,12 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 | Log aplikasi + log aktivitas | Selesai |
 | Audit keamanan sebelum produksi | **Belum selesai** (kasir sudah, galeri & photobox belum) |
 
+### 30 Nov 2026: QRIS DOKU lebih toleran + tombol "Cek ulang"; lubang miring; petunjuk ⌫
+- `doku.queryStatus`: kode tak dikenal tapi `paidTime` terisi (dan bukan 05/06) dianggap lunas. Tes `backend/test/doku-status.js`.
+- Admin > Pembayaran > Kasir Online > riwayat: tombol **Cek ulang** untuk QRIS pending/kedaluwarsa (`POST /api/cloud/transactions/:orderNo/recheck`, izin `payment.gateway`); lunas -> status diperbaiki + aktivitas `payment.qris.recheck`.
+- Deteksi slot dari gambar: lubang **miring** (>= 1,5 derajat, bentuk persegi panjang) menghasilkan slot dengan `rotation` sehingga foto ikut miring; hanya kalau gambar template menutupi kanvas tanpa melar. Lubang bulat tetap kotak pembungkus. Diuji di browser dengan PNG stempel (-8 / +7 derajat).
+- Layar voucher: petunjuk "Tahan tombol ⌫ untuk hapus semuanya" muncul setelah 3 karakter (keyboard layar).
+
 ### Yang masih tersisa
 1. Audit keamanan galeri dan photobox, lalu perbaiki temuan kasir (mis. escape `order_no` di pop-up, daftar kunci `meta` yang boleh dari klien, `hash_equals` di webhook).
 2. Uji alat asli: kamera potret / HDMI, printer, layar sentuh, dialog banyak folder di `.exe`, Remote Booth.
