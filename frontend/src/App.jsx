@@ -91,6 +91,15 @@ function KioskApp() {
     }).catch(() => {});
   }, [session.state]);
 
+  // Hemat kamera: live view DIPANASKAN beberapa detik sebelum layar foto (bayar / izin / pengingat), supaya sudah siap saat sesi mulai,
+  // dan kamera tidak perlu menyala terus saat booth menganggur. Server yang memutuskan (dimatikan admin / webcam / digiCam -> diabaikan)
+  // dan membatasi panggilan beruntun, jadi aman dipanggil tiap pindah layar.
+  useEffect(() => {
+    if (![STATES.PAYMENT, STATES.CONSENT, STATES.REMINDER].includes(session.state)) return;
+    if (settings?.camera?.mode !== "dslr" || settings.camera.liveView?.warmup === false) return;
+    fetch(`${import.meta.env.VITE_API_BASE || "http://localhost:4000"}/api/camera/dslr/liveview/warm`, { method: "POST" }).catch(() => {});
+  }, [session.state, settings]);
+
   // Template yang tampil di booth: HANYA yang favorit (bintang di Template Editor) = "Live". Sisanya Draft, tidak tampil.
   // (atau satu template saja, tamu tidak memilih)
   const { visibleTemplates, singleTemplate } = useMemo(() => {

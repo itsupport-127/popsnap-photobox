@@ -13,6 +13,7 @@
 // ==========================================================
 const net = require("net");
 const sdkBridge = require("./sdkBridge");
+const { createRestartGuard, shouldIdleOff } = require("./lvGuard");
 const { requirePerm } = require("./auth");
 const DEFAULT_HOST = "http://localhost:5513";
 
@@ -228,13 +229,23 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
   const MIN_GAP_MS = 1000 / 30;
   const STALL_MS = 3500;
   let clients = 0, lastPutAt = 0, capturing = 0, captureEndedAt = 0, lastRecover = 0, recoveries = 0;
-  const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && (!lastPutAt || Date.now() - lastPutAt > 6000) });
+  // Hemat kamera (lihat lvGuard.js): restart otomatis dibatasi, live view mati sendiri saat menganggur, dan "dipanaskan" sebelum layar foto.
+  // Dulu pemantau menghidupkan ulang tiap 3,5 dtk TANPA BATAS (log 26-27 Nov: ribuan kali) dan tiap layar yang membuka aliran
+  // menjalankan pemantau sendiri -> STOP/START ganda. Tiap start/stop live view di Canon menggerakkan cermin ("cekrek").
+  const lvCfg = () => settingsStore.load().camera?.liveView ?? {};
+  const guard = createRestartGuard({ max: lvCfg().restartMax ?? 3 });
+  let lastActivityAt = Date.now(), warmUntil = 0, lastWarmAt = 0, loopSeq = 0, gaveUpLogged = false;
+  const loops = new Set(); // aliran yang sedang berjalan; hanya yang pertama (pemimpin) boleh menyalakan / menghidupkan ulang live view
+  const touch = () => { lastActivityAt = Date.now(); };
+  const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && (!lastPutAt || Date.now() - lastPutAt > 6000) });
   const TAIL = Buffer.from("\r\n");
   app.get("/api/camera/dslr/stream", async (req, res) => {
     const c = cfg();
     let alive = true;
-    const gone = () => { if (alive) { alive = false; clients = Math.max(0, clients - 1); } };
-    clients++;
+    const myId = ++loopSeq;
+    const gone = () => { if (alive) { alive = false; clients = Math.max(0, clients - 1); loops.delete(myId); touch(); } };
+    clients++; loops.add(myId); touch();
+    guard.configure({ max: lvCfg().restartMax ?? 3 });
     req.on("close", gone);
     res.on("error", gone);
     let b = null;
@@ -243,6 +254,8 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
     res.writeHead(200, { "Content-Type": "multipart/x-mixed-replace; boundary=popsnapframe", "Cache-Control": "no-store", Connection: "keep-alive" });
     try { res.socket?.setNoDelay(true); } catch { /* abaikan */ }
     const startedAt = Date.now();
+    guard.retry(); // layar baru: boleh mencoba lagi hanya kalau sudah menyerah cukup lama (cegah loop lewat layar yang buka-ulang aliran)
+    let startsNoFrame = 0, wasConn = true; // START yang sudah dikirim tanpa frame; status tersambung sebelumnya
     // Status "live view menyala" bisa basi (kamera sempat dimatikan layar lain / setelah Setelan Kamera): paksa kirim START
     if (b && Date.now() - (b.lastFrameAt || 0) > 2000) b.lvOn = false;
     // Frame HITAM padahal frame terus datang (kamera kembali ke mode tanpa live view / eksposur gelap setelah jepret): JPEG hitam sangat kecil.
@@ -274,9 +287,21 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
           if (b.schedKey === undefined) b.schedKey = sk;
           else if (sk !== b.schedKey && capturing === 0 && !settling && b.lvOn) { b.schedKey = sk; log("jadwal kamera: periode", sk || "(dasar)"); await applyExposure(b, b.profile || "live"); viewBump = Date.now(); if (!alive) break; }
           if (b.profile === "photo" && capturing === 0 && !settling && now - lastProfile > 1500) { lastProfile = now; await applyExposure(b, "live"); viewBump = Date.now(); if (!alive) break; }
-          if (!b.lvOn && now - lastStart > 2000 && capturing === 0 && !settling) { lastStart = now; await applyExposure(b, "live"); if (!alive) break; b.send("LIVEVIEW_START"); viewBump = Date.now(); }
+          const lead = loops.values().next().value === myId;     // hanya pemimpin yang menyentuh kamera
+          const conn = b.connected !== false;                    // kamera hilang (NO_CAMERA / dicabut): jangan menyalakan live view terus
+          if (conn && !wasConn) guard.ok();                      // baru tersambung kembali: mulai bersih
+          wasConn = conn;
+          if (!b.lvOn && lead && conn && now - lastStart > 2000 && capturing === 0 && !settling) {
+            // START pertama gratis (mulai sesi / panaskan); START berikutnya tanpa ada frame sama saja dengan restart -> kena batas
+            const fresh = startsNoFrame === 0 && guard.state().fails === 0; // belum pernah gagal sejak frame terakhir (layar yang buka-ulang aliran bukan START "baru")
+            if (fresh || guard.allow(now)) {
+              if (!fresh) { const r = guard.attempt(now); log(`live view belum ada frame -> nyalakan lagi (percobaan ${r.fails}/${guard.state().max})`); }
+              lastStart = now; await applyExposure(b, "live"); if (!alive) break; b.send("LIVEVIEW_START"); startsNoFrame++; viewBump = Date.now();
+            }
+          }
           const f = b.readFrameIfNew();
           if (f) {
+            guard.ok(); startsNoFrame = 0; gaveUpLogged = false;     // ada gambar: kamera sehat
             put(f);
             if (!isSmall(f.length)) { sizeMax = Math.max(sizeMax * 0.995, f.length); smallSince = 0; blackRuns = 0; }
             else if (!smallSince) smallSince = Date.now();
@@ -290,12 +315,18 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
           // Waktu pengaturan profil (ISO / shutter / aperture, tiap properti bisa 0,5-1 dtk) dan LIVEVIEW_START tidak dihitung sebagai 'macet': dulu pemantau menghitungnya dan menyalakan ulang live view berulang-ulang (sampai 10x), layar tampak beku
           const ref = Math.max(b.lastFrameAt || 0, startedAt, captureEndedAt, lastRecover, viewBump);
           const stallMs = ref === viewBump || (ref === captureEndedAt && b.native) ? STALL_MS + 3000 : STALL_MS; // baru saja LIVEVIEW_START: Canon butuh beberapa detik untuk mengirim frame pertama
-          if (capturing === 0 && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {
-            lastRecover = Date.now(); recoveries++;
-            log(`live view macet ${Math.round((Date.now() - ref) / 100) / 10} dtk tanpa frame -> hidupkan ulang (#${recoveries})`);
-            b.send("LIVEVIEW_STOP"); await wait(500); if (!alive) break; b.send("LIVEVIEW_START");
+          if (capturing === 0 && lead && conn && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {
+            if (guard.allow()) {
+              lastRecover = Date.now(); recoveries++;
+              const r = guard.attempt();
+              log(`live view macet ${Math.round((Date.now() - ref) / 100) / 10} dtk tanpa frame -> hidupkan ulang (#${recoveries}, percobaan ${r.fails}/${guard.state().max}${r.gaveUp ? ", batas tercapai" : r.waitMs ? ", berikutnya paling cepat " + Math.round(r.waitMs / 1000) + " dtk lagi" : ""})`);
+              b.send("LIVEVIEW_STOP"); await wait(500); if (!alive) break; b.send("LIVEVIEW_START");
+            } else if (!gaveUpLogged && guard.state().gaveUp) {
+              gaveUpLogged = true; // satu baris saja; kamera dibiarkan tenang sampai ada frame / kamera tersambung ulang / layar baru setelah jeda
+              log("live view: berhenti menghidupkan ulang (batas restart tercapai). Cek kabel USB / baterai / kamera tidur. Kamera tidak diganggu lagi sampai pulih.");
+            }
           }
-          if (smallSince && capturing === 0 && Date.now() - smallSince > BLACK_MS && Date.now() > blackPause) {
+          if (smallSince && capturing === 0 && lead && conn && Date.now() - smallSince > BLACK_MS && Date.now() > blackPause) {
             blackRuns++; recoveries++;
             log(`live view hitam ${Math.round((Date.now() - smallSince) / 100) / 10} dtk (frame ${b.frame ? b.frame.length : "?"} byte) -> hidupkan ulang (#${recoveries}, percobaan ${blackRuns}/3)`);
             smallSince = Date.now();
@@ -319,6 +350,9 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
     // mati-hidup kamera (terutama Nikon / Canon setelah jepret) adalah penyebab layar hitam. ?keep=<detik> (maks 10 menit) = lama menunggu;
     // kalau tidak ada aliran baru sampai waktunya, baru dimatikan (kamera tidak terus menyala).
     const holdMs = Math.max(1500, Math.min(600, Number(req.query.keep) || 0) * 1000);
+    // Mati otomatis saat menganggur diatur Admin (Kamera > Live view): "stop" dari layar hanya mencatat aktivitas, pemantau menganggur
+    // (di bawah) yang mematikan setelah jeda yang diatur. 0 = fitur mati -> cara lama (tunda sesuai ?keep).
+    if ((lvCfg().idleOffSeconds ?? 30) > 0) { touch(); return res.json({ ok: true, idleOff: lvCfg().idleOffSeconds ?? 30 }); }
     if (c0.driver === "digicam") {
       // Sama seperti jalur SDK: "stop" dari Pengaturan Kamera bisa tiba SESUDAH layar booth membuka live view -> layar hitam.
       // Tunda; matikan hanya bila tak ada aliran yang dipakai dan tidak sedang jepret.
@@ -336,6 +370,40 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
     await dcc("/?CMD=LiveViewWnd_Hide").catch(() => {});
     res.json({ ok: true });
   });
+
+  // Panaskan live view: dipanggil layar booth beberapa detik SEBELUM layar foto (mis. saat tamu di layar bayar), supaya kamera sudah
+  // menyala dan gambarnya langsung tampil begitu sesi mulai. Tidak membuka aliran; live view ditahan menyala selama `warmSeconds`.
+  app.post("/api/camera/dslr/liveview/warm", async (req, res) => {
+    const lv = lvCfg(), c0 = cfg();
+    if (lv.warmup === false || lv.enabled === false) return res.json({ ok: true, skipped: "mati" });
+    if (c0.driver === "digicam" || (settingsStore.load().camera?.liveSource ?? "camera") === "webcam") return res.json({ ok: true, skipped: "tidak perlu" });
+    const now = Date.now();
+    if (now - lastWarmAt < 2000) return res.json({ ok: true, skipped: "baru saja" }); // layar yang memanggil beruntun tidak menyentuh kamera berulang
+    lastWarmAt = now; touch(); warmUntil = now + (lv.warmSeconds ?? 240) * 1000;
+    try {
+      const b = sdkBridge.get(c0.driver, c0.model);
+      await b.ensure(c0.model, c0.zModel);
+      guard.configure({ max: lv.restartMax ?? 3 }); guard.retry();
+      if (!b.lvOn && capturing === 0 && clients === 0 && guard.state().fails === 0) { await applyExposure(b, "live"); b.send("LIVEVIEW_START"); log("live view dipanaskan sebelum sesi"); }
+      res.json({ ok: true });
+    } catch (err) { res.json({ ok: false, error: err.message }); }
+  });
+
+  // Pemantau menganggur: live view dimatikan kalau tidak ada layar yang menonton, tidak sedang jepret, tidak sedang dipanaskan,
+  // dan sudah lewat `idleOffSeconds` sejak aktivitas terakhir. Menyala lagi otomatis saat sesi foto dimulai (atau saat dipanaskan).
+  const idleTimer = setInterval(() => {
+    try {
+      const lv = lvCfg(), c0 = cfg();
+      const st = { now: Date.now(), idleOffSeconds: lv.idleOffSeconds ?? 30, clients, capturing, warmUntil, lastActivityAt };
+      if (c0.driver === "digicam") {
+        if (shouldIdleOff({ ...st, lvOn })) { lvOn = false; log("live view dimatikan (booth menganggur)"); dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); }
+        return;
+      }
+      const b = sdkBridge.get(c0.driver, c0.model);
+      if (b.proc && shouldIdleOff({ ...st, lvOn: !!b.lvOn })) { log("live view dimatikan (booth menganggur), menyala lagi saat sesi mulai"); b.send("LIVEVIEW_STOP"); }
+    } catch { /* abaikan */ }
+  }, 5000);
+  idleTimer.unref?.();
 
   // ---- Jepret (satu per satu) ----
   const log = (...a) => console.log("[dslr]", ...a);
@@ -414,7 +482,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
 
   let busy = Promise.resolve();
   app.post("/api/camera/dslr/capture", (req, res) => {
-    capturing++; // selama jepret live view memang berhenti: pemantau macet jangan ikut campur
+    capturing++; touch(); // selama jepret live view memang berhenti: pemantau macet jangan ikut campur
     const job = busy.then(async () => {
       let buf;
       const c0 = cfg();
@@ -437,7 +505,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
       return `data:image/jpeg;base64,${buf.toString("base64")}`;
     });
     busy = job.catch(() => {});
-    job.finally(() => { capturing = Math.max(0, capturing - 1); captureEndedAt = Date.now(); }).catch(() => {});
+    job.finally(() => { capturing = Math.max(0, capturing - 1); captureEndedAt = Date.now(); touch(); }).catch(() => {});
     job.then((image) => res.json({ image })).catch((err) => { log("jepret gagal:", err.message); res.status(502).json({ error: err.message || "Gagal jepret." }); });
   });
 }

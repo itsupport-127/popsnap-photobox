@@ -42,6 +42,13 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 1 Des 2026: hemat kamera (live view tidak jekrak-jekrek terus)
+- Pemicu: log studio CCTV (Canon 1100D) 26-27 Nov: pemantau "live view macet" menghidupkan ulang tiap 3,5 dtk TANPA BATAS (nomor #2800-#3300 dalam beberapa jam), tiap start/stop live view menggerakkan cermin ("cekrek"). Studio lain hanya terlihat restart wajar tiap 30 menit (batas live view Canon).
+- Sekarang: (1) restart otomatis dibatasi (bawaan 3 kali berturut-turut, jeda 10/20/40 dtk), lalu BERHENTI sampai ada gambar / kamera tersambung ulang / layar baru setelah 2 menit; (2) tidak menyentuh kamera kalau kamera tidak tersambung; (3) hanya satu pemantau walau banyak layar membuka aliran (dulu STOP/START ganda); (4) live view mati sendiri saat booth menganggur (bawaan 30 dtk) dan dipanaskan sebelum layar foto (saat layar bayar / izin / pengingat, ditahan 240 dtk), jadi siap saat sesi mulai tanpa menyala terus; (5) "Display on Start Screen" tetap boleh menyala terus (pilihan admin).
+- Pengaturan: Admin > Kamera > Live view > "Hemat kamera" dan Remote (kunci `camera.liveView.warmup|warmSeconds|idleOffSeconds|restartMax`). 0 = fitur mati (idleOff: tidak pernah dimatikan; restartMax: tidak pernah restart otomatis). Berkas: `backend/lvGuard.js` (baru, logika murni), `backend/cameraBridge.js`, `backend/settings.js`, `backend/remoteSpec.js` (+ salinan `popsnap-remote/src/spec.js`), `frontend/src/App.jsx` (panggil `/api/camera/dslr/liveview/warm`), `admin/settings/SettingsCamera.jsx`.
+- Tes: `backend/test/lv-guard.js` (logika) dan `backend/test/camera-guard.js` (kamera palsu tanpa frame + jam palsu: 2 layar, 30 menit tanpa frame -> hanya 4 START / 1 STOP lalu diam; pulih saat gambar datang; kamera hilang -> 0 perintah; warm sekali; warm bisa dimatikan). Semua tes backend lulus; build frontend berhasil.
+- [belum teruji alat asli] kamera Canon/Nikon sungguhan (apakah live view siap < 1 dtk setelah dipanaskan, perilaku setelah Auto power off kamera). Jalur digiCamControl hanya dapat mati-otomatis (tanpa panaskan / batas restart).
+
 ### 30 Nov 2026: batas waktu di Remote
 Batas waktu Remote (`session.timers.*`) kini sama dengan Admin: ditambah "Waktu pembayaran habis" dan "Check your photos & Retake", label disamakan dengan istilah layar tamu. `backend/remoteSpec.js` tetap salinan persis `popsnap-remote/src/spec.js`.
 

@@ -72,7 +72,7 @@ const DEFAULTS = {
     exposureSchedule: { enabled: false, periods: [] }, // Jadwal otomatis ganti setelan kamera per jam (siang / malam): tiap periode = jam mulai-selesai + profil live & foto
     exposure: { split: false, live: {}, photo: {} }, // Setelan Kamera (Canon/Nikon langsung): split = ISO / shutter / aperture / WB Live View dan Foto dipisah. Nilai = kode pilihan kamera (angka)
     photoLight: { auto: false, target: 120, maxPct: 40 }, // Auto cahaya FOTO (terpisah dari live view): geser kecerahan hasil jepret ke target (0-255), koreksi maks %
-    liveView: { clipRotation: 0, enabled: true, mirror: true, rotation: 0, displayOnStart: false, guide: true, fitTemplate: false, frameMode: "camera", thumbMode: "ratio", brightness: 100, autoBright: true, canonAutoExposure: false, canonBoost: 3, asIs: false, contrast: 100, saturation: 100, warmth: 0, filterId: "" },
+    liveView: { clipRotation: 0, enabled: true, mirror: true, rotation: 0, displayOnStart: false, guide: true, fitTemplate: false, frameMode: "camera", thumbMode: "ratio", brightness: 100, autoBright: true, canonAutoExposure: false, canonBoost: 3, asIs: false, idleOffSeconds: 30, warmup: true, warmSeconds: 240, restartMax: 3, contrast: 100, saturation: 100, warmth: 0, filterId: "" },
   },
 
   // ---- EDITOR: filter foto yang bisa ditambah admin (No Filter selalu ada di urutan pertama) ----
@@ -386,6 +386,11 @@ function update(patch) {
         canonAutoExposure: bool(lv.canonAutoExposure, cc.liveView.canonAutoExposure),
         canonBoost: num(lv.canonBoost, 0, 6, cc.liveView.canonBoost),
         asIs: bool(lv.asIs, cc.liveView.asIs),
+        // Hemat kamera: live view mati sendiri saat booth menganggur, dipanaskan sebelum layar foto, restart otomatis dibatasi (lihat backend/lvGuard.js)
+        idleOffSeconds: num(lv.idleOffSeconds, 0, 3600, cc.liveView.idleOffSeconds ?? 30), // 0 = tidak pernah dimatikan otomatis
+        warmup: bool(lv.warmup, cc.liveView.warmup ?? true),
+        warmSeconds: num(lv.warmSeconds, 10, 900, cc.liveView.warmSeconds ?? 240),
+        restartMax: num(lv.restartMax, 0, 20, cc.liveView.restartMax ?? 3), // 0 = restart otomatis dimatikan
         // Profil warna live view (tampilan saja; linear, tidak menguatkan noise): 100 = apa adanya, warmth -30 (dingin) .. +30 (hangat)
         contrast: num(lv.contrast, 50, 160, cc.liveView.contrast ?? 100),
         saturation: num(lv.saturation, 0, 200, cc.liveView.saturation ?? 100),
