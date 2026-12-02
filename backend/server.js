@@ -753,21 +753,68 @@ app.post("/api/stickers", requirePerm("template.manage"), upload.array("images",
   const catId = req.body?.categoryId ? String(req.body.categoryId) : null;
   if (catId && !db.prepare("SELECT 1 FROM sticker_categories WHERE id = ?").get(catId)) { dropAll(); return res.status(400).json({ error: "Kategori stiker tidak ditemukan." }); }
   const ins = db.prepare("INSERT INTO stickers (id, category_id, name, file, width, height, sort) VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM stickers))");
-  const added = [], rejected = [];
+  // Nama sama di kategori yang sama = "stiker yang sama": replace (bawaan) = ganti gambarnya (id, kategori, urutan tetap), skip = lewati, add = tambah sebagai stiker baru
+  const onDup = ["replace", "skip", "add"].includes(req.body?.onDuplicate) ? req.body.onDuplicate : "replace";
+  const findDup = db.prepare("SELECT id, file FROM stickers WHERE LOWER(name) = LOWER(?) AND COALESCE(category_id, '') = ? ORDER BY rowid LIMIT 1");
+  const added = [], replaced = [], skipped = [], rejected = [];
   for (const f of files) {
     const ext = STICKER_EXT[f.mimetype];
     if (!ext || f.size > 3 * 1024 * 1024) { fs.unlink(f.path, () => {}); rejected.push(`${f.originalname}: harus PNG/WEBP/GIF/JPG maks. 3 MB`); continue; }
     let dims;
     try { dims = imageDims(f.path); } catch { dims = { width: 0, height: 0 }; }
     if (!dims.width || !dims.height || dims.width > 4000 || dims.height > 4000) { fs.unlink(f.path, () => {}); rejected.push(`${f.originalname}: bukan gambar valid / lebih dari 4000 px`); continue; }
-    const id = nanoid(10);
+    const stName = cleanStickerText(path.parse(f.originalname || "").name, 60);
+    const dup = stName && onDup !== "add" ? findDup.get(stName, catId ?? "") : null;
+    if (dup && onDup === "skip") { fs.unlink(f.path, () => {}); skipped.push(stName); continue; }
     const finalName = `stk-${nanoid(12)}${ext}`;
     fs.renameSync(f.path, path.join(config.dataDir, "uploads", finalName));
-    ins.run(id, catId, cleanStickerText(path.parse(f.originalname || "").name, 60), finalName, dims.width, dims.height);
+    if (dup) { // ganti gambar lama (nama file baru -> tidak ada cache lama yang tersangkut), lalu hapus file lama
+      db.prepare("UPDATE stickers SET file = ?, width = ?, height = ? WHERE id = ?").run(finalName, dims.width, dims.height, dup.id);
+      if (STICKER_FILE_RE.test(dup.file)) fs.unlink(path.join(config.dataDir, "uploads", dup.file), () => {});
+      replaced.push(dup.id);
+      continue;
+    }
+    const id = nanoid(10);
+    ins.run(id, catId, stName, finalName, dims.width, dims.height);
     added.push(id);
   }
-  if (added.length) logActivity(req.user, "sticker.upload", `${added.length} stiker`, { kategori: catId ?? "(tanpa kategori)" }, req);
-  res.json({ added: added.length, rejected, ...listStickers() });
+  if (added.length || replaced.length) logActivity(req.user, "sticker.upload", `${added.length} stiker baru${replaced.length ? `, ${replaced.length} diganti` : ""}`, { kategori: catId ?? "(tanpa kategori)", dilewati: skipped.length }, req);
+  res.json({ added: added.length, replaced: replaced.length, skipped: skipped.length, rejected, ...listStickers() });
+});
+
+// ---- Aksi massal (Admin > Stiker): pilih beberapa stiker (ids) ATAU satu cakupan (scope: "all" | "none" = tanpa kategori | id kategori) ----
+function pickStickers(b) {
+  if (Array.isArray(b?.ids)) {
+    const ids = [...new Set(b.ids.filter((x) => typeof x === "string"))].slice(0, 5000);
+    return ids.length ? db.prepare(`SELECT * FROM stickers WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) : [];
+  }
+  if (b?.scope === "all") return db.prepare("SELECT * FROM stickers").all();
+  if (b?.scope === "none") return db.prepare("SELECT * FROM stickers WHERE category_id IS NULL").all();
+  if (typeof b?.scope === "string" && b.scope) return db.prepare("SELECT * FROM stickers WHERE category_id = ?").all(b.scope);
+  return null;
+}
+function dropStickerRows(rows) {
+  if (!rows.length) return;
+  db.exec("BEGIN");
+  try { const del = db.prepare("DELETE FROM stickers WHERE id = ?"); for (const r of rows) del.run(r.id); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+  for (const r of rows) if (STICKER_FILE_RE.test(r.file)) fs.unlink(path.join(config.dataDir, "uploads", r.file), () => {});
+}
+app.post("/api/stickers/bulk-delete", requirePerm("template.manage"), (req, res) => {
+  const rows = pickStickers(req.body);
+  if (!rows) return res.status(400).json({ error: "Pilih stiker (ids) atau cakupan (scope)." });
+  dropStickerRows(rows);
+  if (rows.length) logActivity(req.user, "sticker.delete", `${rows.length} stiker`, { cakupan: Array.isArray(req.body?.ids) ? "dipilih" : String(req.body?.scope) }, req);
+  res.json({ deleted: rows.length, ...listStickers() });
+});
+app.post("/api/stickers/bulk-move", requirePerm("template.manage"), (req, res) => {
+  const rows = pickStickers(req.body);
+  if (!rows) return res.status(400).json({ error: "Pilih stiker (ids) atau cakupan (scope)." });
+  const cid = req.body?.categoryId ? String(req.body.categoryId) : null;
+  if (cid && !db.prepare("SELECT 1 FROM sticker_categories WHERE id = ?").get(cid)) return res.status(400).json({ error: "Kategori stiker tidak ditemukan." });
+  db.exec("BEGIN");
+  try { const up = db.prepare("UPDATE stickers SET category_id = ? WHERE id = ?"); for (const r of rows) up.run(cid, r.id); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+  if (rows.length) logActivity(req.user, "sticker.move", `${rows.length} stiker`, { ke: cid ?? "(tanpa kategori)" }, req);
+  res.json({ moved: rows.length, ...listStickers() });
 });
 
 app.put("/api/stickers/:id", requirePerm("template.manage"), (req, res) => {
@@ -813,14 +860,34 @@ app.put("/api/sticker-categories/:id", requirePerm("template.manage"), (req, res
   res.json(listStickers());
 });
 
-// Hapus kategori: stikernya TIDAK ikut terhapus, pindah ke "Tanpa kategori".
+// Hapus kategori. Bawaan: stikernya TIDAK ikut terhapus, pindah ke "Tanpa kategori". Dengan ?withStickers=1 stikernya ikut dihapus.
+function removeStickerCategories(cats, withStickers) {
+  let removedStickers = 0;
+  for (const c of cats) {
+    if (withStickers) { const rows = db.prepare("SELECT * FROM stickers WHERE category_id = ?").all(c.id); dropStickerRows(rows); removedStickers += rows.length; }
+    else db.prepare("UPDATE stickers SET category_id = NULL WHERE category_id = ?").run(c.id);
+    db.prepare("DELETE FROM sticker_categories WHERE id = ?").run(c.id);
+  }
+  return removedStickers;
+}
 app.delete("/api/sticker-categories/:id", requirePerm("template.manage"), (req, res) => {
   const cur = db.prepare("SELECT * FROM sticker_categories WHERE id = ?").get(req.params.id);
   if (!cur) return res.status(404).json({ error: "Kategori tidak ditemukan." });
-  db.prepare("UPDATE stickers SET category_id = NULL WHERE category_id = ?").run(cur.id);
-  db.prepare("DELETE FROM sticker_categories WHERE id = ?").run(cur.id);
-  logActivity(req.user, "sticker.category.delete", cur.label, null, req);
-  res.json(listStickers());
+  const withStickers = req.query.withStickers === "1";
+  const removed = removeStickerCategories([cur], withStickers);
+  logActivity(req.user, "sticker.category.delete", cur.label, withStickers ? { stikerIkutDihapus: removed } : null, req);
+  res.json({ removedStickers: removed, ...listStickers() });
+});
+// Hapus banyak kategori sekaligus: { ids: [...] } atau { all: true }, withStickers: true/false
+app.post("/api/sticker-categories/bulk-delete", requirePerm("template.manage"), (req, res) => {
+  const b = req.body || {};
+  const all = db.prepare("SELECT * FROM sticker_categories").all();
+  const ids = Array.isArray(b.ids) ? new Set(b.ids.filter((x) => typeof x === "string")) : null;
+  const cats = b.all === true ? all : ids ? all.filter((c) => ids.has(c.id)) : null;
+  if (!cats) return res.status(400).json({ error: "Pilih kategori (ids) atau semua (all)." });
+  const removed = removeStickerCategories(cats, b.withStickers === true);
+  if (cats.length) logActivity(req.user, "sticker.category.delete", `${cats.length} kategori`, { stikerIkutDihapus: b.withStickers === true ? removed : 0 }, req);
+  res.json({ deletedCategories: cats.length, removedStickers: removed, ...listStickers() });
 });
 
 app.get("/api/templates", (req, res) => {

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Btn, Card, Notice } from "../ui";
 import { Check } from "./controls";
+import { NumInput } from "../editorKit";
 import { DEFAULT_FILTERS, NEUTRAL_FILTER } from "../../utils/filters";
 import FilteredImg from "../../components/FilteredImg";
 import { parseCube, cubeToStrip, canvasToPngBlob } from "../../utils/lut";
@@ -92,6 +93,19 @@ export default function SettingsFilters({ s, set, only }) {
       <Card title="Filter bawaan" hint="Filter bawaan aplikasi (Black & White, Filter 1–4) dan tombol “No Filter”. Atur tampil / sembunyi sekaligus di sini; kalau mau mengubah satu per satu, pakai daftar di bawah (centang Tampil, hapus, atau urutkan).">
         <div className="flex flex-wrap gap-2 items-center">
           <Check checked={s.editor?.showNoFilter !== false} onChange={(v) => set(["editor"], { ...(s.editor ?? {}), showNoFilter: v })} label="Tampilkan tombol “No Filter” (foto asli) di layar tamu" />
+        </div>
+        <div className="flex flex-wrap gap-3 items-center mt-3">
+          <Check checked={s.editor?.protectDetail !== false} onChange={(v) => set(["editor"], { ...(s.editor ?? {}), protectDetail: v })} label="Jaga detail foto (filter tidak memotong bagian gelap/terang di hasil cetak)" />
+        </div>
+        <div className="flex flex-wrap gap-3 items-center mt-2">
+          <span className="text-[12px] text-[#55606E]">Resolusi hasil akhir</span>
+          <div className="w-20"><NumInput value={s.editor?.outputScale ?? 2} min={1} onCommit={(v) => set(["editor"], { ...(s.editor ?? {}), outputScale: Math.round(Math.min(4, Math.max(1, v))) })} /></div>
+          <span className="text-[12px] text-[#55606E]">× ukuran template (1–4). 1 = sama dengan template (mis. 1200×1800); 2 = 2400×3600 (bawaan, foto di dalam template jauh lebih tajam). Makin besar, file lebih berat dan proses hasil lebih lama.</span>
+        </div>
+        <div className="flex flex-wrap gap-3 items-center mt-2">
+          <span className="text-[12px] text-[#55606E]">Pertajam foto di template</span>
+          <div className="w-20"><NumInput value={s.editor?.sharpen ?? 25} min={0} onCommit={(v) => set(["editor"], { ...(s.editor ?? {}), sharpen: Math.round(Math.min(100, Math.max(0, v))) })} /></div>
+          <span className="text-[12px] text-[#55606E]">0 = mati, 25 = halus (bawaan), maks 100. Dipakai setelah foto diperkecil ke slot. Pratinjau di layar tamu tetap memakai filter biasa, jadi hasil cetak bisa sedikit lebih terang / detail di bagian gelap.</span>
         </div>
         <div className="flex flex-wrap gap-2 items-center mt-3">
           <Btn onClick={() => save(list.map((f) => (BUILTIN_IDS.includes(f.id) ? { ...f, enabled: false } : f)))}>Sembunyikan semua bawaan</Btn>

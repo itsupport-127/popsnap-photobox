@@ -14,11 +14,28 @@ export const DEFAULT_FILTERS = [
 
 let custom = DEFAULT_FILTERS;
 let showNone = true;
+let protectDetail = true; // "Jaga detail": hasil cetak tidak memotong bayangan / highlight (utils/safeFilter.js)
+let outScale = 2;         // kelipatan resolusi hasil akhir (1 = sama dengan ukuran template)
+let sharpenAmt = 25;      // pertajam tipis setelah foto diperkecil ke slot (0 = mati)
 
 /** Dipanggil saat pengaturan dimuat (loadRuntimeConfig). */
 export function setFilters(list, editorCfg) {
   custom = Array.isArray(list) ? list : DEFAULT_FILTERS;
   showNone = editorCfg?.showNoFilter !== false;
+  protectDetail = editorCfg?.protectDetail !== false;
+  outScale = Number.isFinite(Number(editorCfg?.outputScale)) ? Math.max(1, Math.min(4, Math.round(Number(editorCfg.outputScale)))) : 2;
+  sharpenAmt = Number.isFinite(Number(editorCfg?.sharpen)) ? Math.max(0, Math.min(100, Number(editorCfg.sharpen))) : 25;
+}
+
+/** Pengaturan kualitas hasil: { protect, sharpen }. */
+export function getQualityCfg() { return { protect: protectDetail, sharpen: sharpenAmt, outScale }; }
+
+/** Parameter filter yang bisa diproses jalur "jaga detail" (bukan LUT, bukan nama lama); null = pakai jalur CSS biasa. */
+export function getSafeParams(name) {
+  if (!protectDetail || !name || name === "none") return null;
+  const f = custom.find((x) => x.id === name);
+  if (!f || f.lut?.url || !f.p) return null;
+  return { ...NEUTRAL_FILTER, ...f.p };
 }
 
 /** Daftar pilihan untuk tamu: "No Filter" + filter aktif buatan admin. */

@@ -79,6 +79,9 @@ const DEFAULTS = {
   // p = parameter CSS/canvas filter: brightness/contrast/saturate (100 = normal), grayscale/sepia (0-100), hue (derajat), blur (px)
   editor: {
     showNoFilter: true, // tombol "No Filter" (foto asli) di layar tamu
+    protectDetail: true, // "Jaga detail": filter pilihan tamu tidak memotong bayangan/highlight di hasil cetak (frontend/src/utils/safeFilter.js)
+    outputScale: 2,      // resolusi hasil akhir = kelipatan ukuran template (1-4). 2 -> template 1200x1800 jadi 2400x3600
+    sharpen: 25,         // pertajam tipis (0-100, 0 = mati) setelah foto diperkecil ke slot template
     filters: [
       { id: "bw", label: "Black & White", enabled: true, p: { brightness: 100, contrast: 105, saturate: 100, grayscale: 100, sepia: 0, hue: 0, blur: 0 } },
       { id: "f1", label: "Filter 1", enabled: true, p: { brightness: 105, contrast: 100, saturate: 115, grayscale: 0, sepia: 35, hue: 0, blur: 0 } },
@@ -547,7 +550,15 @@ function update(patch) {
         },
       });
     }
-    next.editor = { filters: list, showNoFilter: bool(p.editor.showNoFilter, cur.editor?.showNoFilter ?? true) };
+    next.editor = { ...next.editor, filters: list, showNoFilter: bool(p.editor.showNoFilter, cur.editor?.showNoFilter ?? true) };
+  }
+  if (isObj(p.editor)) { // kualitas hasil (bisa diubah tanpa mengirim ulang daftar filter, mis. dari Remote)
+    next.editor = {
+      ...next.editor,
+      protectDetail: bool(p.editor.protectDetail, cur.editor?.protectDetail ?? true),
+      sharpen: num(p.editor.sharpen, 0, 100, cur.editor?.sharpen ?? 25),
+      outputScale: Math.round(num(p.editor.outputScale, 1, 4, cur.editor?.outputScale ?? 2)),
+    };
   }
 
   if (isObj(p.payment)) {

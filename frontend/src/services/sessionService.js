@@ -7,7 +7,8 @@
 // ==========================================================
 
 import appConfig from "../config/appConfig";
-import { getLutFilter, filterCss } from "../utils/filters";
+import { getLutFilter, filterCss, getSafeParams } from "../utils/filters";
+import { filterCanvasSafe, canUseSafe } from "../utils/safeFilter";
 import { applyLut, loadLut } from "../utils/lut";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
@@ -33,6 +34,12 @@ async function filterShot(src, filterId) {
     const c = document.createElement("canvas");
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     const ctx = c.getContext("2d");
+    const sp = getSafeParams(filterId);
+    if (sp && canUseSafe(sp)) { // filter "jaga detail": bayangan tidak terpotong jadi hitam rata
+      ctx.drawImage(img, 0, 0);
+      filterCanvasSafe(c, sp, 0);
+      return c.toDataURL("image/jpeg", 0.95);
+    }
     ctx.filter = filterCss(filterId);
     ctx.drawImage(img, 0, 0);
     return c.toDataURL("image/jpeg", 0.95);

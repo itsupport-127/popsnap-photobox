@@ -45,9 +45,11 @@ export async function adminListStickers() {
   if (!res.ok) throw new Error("Backend tidak bisa dihubungi.");
   return res.json();
 }
-export async function uploadStickers(files, categoryId) {
+/** onDuplicate: "replace" (bawaan: nama sama di kategori yang sama = ganti gambarnya) | "skip" | "add" */
+export async function uploadStickers(files, categoryId, onDuplicate = "replace") {
   const form = new FormData();
   if (categoryId) form.append("categoryId", categoryId);
+  form.append("onDuplicate", onDuplicate);
   [...files].forEach((f) => form.append("images", f));
   const res = await fetch(`${API_BASE}/api/stickers`, { method: "POST", headers: authHeader(), body: form });
   if (handleAuthError(res.status)) return null;
@@ -59,4 +61,9 @@ export const updateSticker = (id, patch) => call(`/api/stickers/${encodeURICompo
 export const deleteSticker = (id) => call(`/api/stickers/${encodeURIComponent(id)}`, "DELETE");
 export const createStickerCategory = (label) => call("/api/sticker-categories", "POST", { label });
 export const renameStickerCategory = (id, label) => call(`/api/sticker-categories/${encodeURIComponent(id)}`, "PUT", { label });
-export const deleteStickerCategory = (id) => call(`/api/sticker-categories/${encodeURIComponent(id)}`, "DELETE");
+export const deleteStickerCategory = (id, withStickers = false) => call(`/api/sticker-categories/${encodeURIComponent(id)}${withStickers ? "?withStickers=1" : ""}`, "DELETE");
+/** Aksi massal. target = { ids: [...] } atau { scope: "all" | "none" | <id kategori> } */
+export const bulkDeleteStickers = (target) => call("/api/stickers/bulk-delete", "POST", target);
+export const bulkMoveStickers = (target, categoryId) => call("/api/stickers/bulk-move", "POST", { ...target, categoryId: categoryId || null });
+/** target = { ids: [...] } atau { all: true } */
+export const bulkDeleteStickerCategories = (target, withStickers = false) => call("/api/sticker-categories/bulk-delete", "POST", { ...target, withStickers });

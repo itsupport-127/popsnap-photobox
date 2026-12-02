@@ -1,6 +1,7 @@
 import { photoSlotPlan } from "./templatePhotos";
 import { ADJ_MAX } from "./photoAdjust";
-import { filterCss, getLutFilter } from "./filters";
+import { filterCss, getLutFilter, getSafeParams, getQualityCfg } from "./filters";
+import { filterCanvasSafe, canUseSafe } from "./safeFilter";
 import { applyLut, loadLut } from "./lut";
 
 // ==========================================================
@@ -35,14 +36,20 @@ let composeWarnings = [];
 /** Peringatan dari composeImage terakhir (mis. filter gagal dimuat); dibaca sekali lalu dikosongkan. */
 export function consumeComposeWarnings() { const w = composeWarnings; composeWarnings = []; return w; }
 
-export async function composeImage({ canvasWidth, canvasHeight, layers = [], photos = [], editorState = { filter: "none", mirror: false }, backgroundColor = "#ffffff" }) {
+export async function composeImage({ canvasWidth, canvasHeight, layers = [], photos = [], editorState = { filter: "none", mirror: false }, backgroundColor = "#ffffff", scale = 1 }) {
+  // scale = kelipatan resolusi hasil (2 -> 2400x3600 untuk template 1200x1800). Semua layer tetap digambar dalam satuan template
+  // (posisi, ukuran, huruf, garis tepi ikut membesar), tapi FOTO diperkecil ke ukuran slot yang sebenarnya -> foto jauh lebih tajam.
+  const sc = Math.max(1, Math.min(4, Number(scale) || 1), 1);
+  const k = Math.min(sc, 8000 / Math.max(canvasWidth, canvasHeight)); // batas aman ukuran kanvas browser
   const canvas = document.createElement("canvas");
-  canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
+  canvas.width = Math.round(canvasWidth * k);
+  canvas.height = Math.round(canvasHeight * k);
   const ctx = canvas.getContext("2d");
 
   ctx.fillStyle = backgroundColor || "#ffffff";
-  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / canvasWidth, canvas.height / canvasHeight);
+  const px = canvas.width / canvasWidth; // piksel nyata per satuan template
 
   const plan = photoSlotPlan(layers);
   const photoFor = async (layer) => {
@@ -50,7 +57,7 @@ export async function composeImage({ canvasWidth, canvasHeight, layers = [], pho
     return photo ? loadImage(photo) : null;
   };
   const adjFor = (layer) => editorState.adjust?.[plan.indexByLayer.get(layer.id)];
-  for (const layer of layers) await drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor);
+  for (const layer of layers) await drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px);
   await drawStickers(ctx, editorState, canvasWidth, canvasHeight);
 
   return canvas.toDataURL("image/png");
@@ -58,7 +65,7 @@ export async function composeImage({ canvasWidth, canvasHeight, layers = [], pho
 
 
 /** Render SATU layer (gambar / slot foto / shape / teks) ke ctx. `photoFor(layer)` -> gambar/canvas untuk slot foto (atau null). */
-async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor) {
+async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px = 1) {
   if (layer.visible === false) return; // layer disembunyikan (ikon mata) di Template Editor
   const x = (layer.xPct / 100) * canvasWidth;
   const y = (layer.yPct / 100) * canvasHeight;
@@ -76,7 +83,7 @@ async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, pho
     if (layer.type === "image" && layer.imageUrl) {
       const img = await loadImage(layer.imageUrl);
       // Gambar memenuhi seluruh kotak layer (melar bila kotak tidak proporsional) — SAMA dengan object-fit: fill di preview
-      if (shadow) setShadow(ctx, shadow);
+      if (shadow) setShadow(ctx, shadow, px);
       ctx.drawImage(img, -w / 2, -h / 2, w, h);
       clearShadow(ctx);
       if (sw > 0) strokeInside(ctx, "rectangle", w, h, sw, layer.strokeColor);
@@ -95,31 +102,53 @@ async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, pho
         // Bayangan digambar dulu dari bentuk slot (tidak bisa dari foto yang di-clip, karena bayangan ikut terpotong)
         if (shadow) {
           ctx.save();
-          setShadow(ctx, shadow);
+          setShadow(ctx, shadow, px);
           ctx.fillStyle = "#000000";
           buildShapePath(ctx, layer.shapeKind, -w / 2, -h / 2, w, h);
           ctx.fill();
           ctx.restore();
         }
-        if (editorState.mirror) ctx.scale(-1, 1);
-        if (editorState.filter && editorState.filter !== "none") ctx.filter = filterCss(editorState.filter);
-        buildShapePath(ctx, layer.shapeKind, -w / 2, -h / 2, w, h);
-        ctx.clip();
-        drawImageCover(ctx, img, -w / 2, -h / 2, w, h, adjFor ? adjFor(layer) : null, !!editorState.mirror);
+        // Kualitas: foto diperkecil BERTAHAP ke ukuran slot, lalu filter "jaga detail" (tanpa memotong bayangan) + pertajam tipis
+        // diterapkan pada piksel slot (utils/safeFilter.js). Filter LUT / blur / nama lama tetap lewat jalur CSS.
+        const q = getQualityCfg();
+        let sp = getSafeParams(editorState.filter);
+        if (sp && !canUseSafe(sp)) sp = null;
+        if (sp || q.sharpen > 0) {
+          const w2 = Math.max(1, Math.round(w * px)), h2 = Math.max(1, Math.round(h * px)); // piksel nyata slot
+          const tc = document.createElement("canvas");
+          tc.width = w2; tc.height = h2;
+          const tctx = tc.getContext("2d", { willReadFrequently: true });
+          if (editorState.mirror) { tctx.translate(w2, 0); tctx.scale(-1, 1); }
+          if (!sp && !lutF && editorState.filter && editorState.filter !== "none") tctx.filter = filterCss(editorState.filter);
+          drawImageCover(tctx, img, 0, 0, w2, h2, adjFor ? adjFor(layer) : null, !!editorState.mirror);
+          tctx.filter = "none";
+          filterCanvasSafe(tc, sp || {}, q.sharpen);
+          buildShapePath(ctx, layer.shapeKind, -w / 2, -h / 2, w, h);
+          ctx.clip();
+          ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(tc, -w / 2, -h / 2, w, h);
+          tc.width = tc.height = 0;
+        } else {
+          if (editorState.mirror) ctx.scale(-1, 1);
+          if (editorState.filter && editorState.filter !== "none") ctx.filter = filterCss(editorState.filter);
+          buildShapePath(ctx, layer.shapeKind, -w / 2, -h / 2, w, h);
+          ctx.clip();
+          drawImageCover(ctx, img, -w / 2, -h / 2, w, h, adjFor ? adjFor(layer) : null, !!editorState.mirror);
+        }
         ctx.filter = "none"; // filter foto tidak boleh ikut mewarnai garis tepi
         if (sw > 0) strokeInside(ctx, layer.shapeKind, w, h, sw, layer.strokeColor);
       }
     } else if (layer.type === "shape") {
       buildShapePath(ctx, layer.shapeKind, -w / 2, -h / 2, w, h);
       if (layer.fillColor && layer.fillColor !== "transparent") {
-        if (shadow) setShadow(ctx, shadow);
+        if (shadow) setShadow(ctx, shadow, px);
         ctx.fillStyle = layer.fillColor;
         ctx.fill();
         clearShadow(ctx);
       }
       if (sw > 0) strokeInside(ctx, layer.shapeKind, w, h, sw, layer.strokeColor, shadow);
     } else if (layer.type === "text") {
-      if (shadow) setShadow(ctx, shadow);
+      if (shadow) setShadow(ctx, shadow, px);
       ctx.fillStyle = layer.color || "#000000";
       const weight = layer.bold ? "bold" : "normal";
       ctx.font = `${layer.italic ? "italic " : ""}${weight} ${layer.fontSize || 48}px ${layer.fontFamily || "sans-serif"}`;
@@ -234,13 +263,13 @@ export async function createAnimatedComposer({ canvasWidth, canvasHeight, layers
 }
 
 /** Bayangan: offset kanvas TIDAK ikut rotasi layer, jadi arahnya tetap (sama dengan preview CSS). */
-function setShadow(ctx, sh) {
+function setShadow(ctx, sh, px = 1) { // offset & blur bayangan canvas dihitung dalam piksel nyata (tidak ikut ctx.scale)
   const rad = ((sh.angle ?? -45) * Math.PI) / 180;
   const d = sh.distance ?? 10;
   ctx.shadowColor = sh.color || "#000000";
-  ctx.shadowOffsetX = Math.cos(rad) * d;
-  ctx.shadowOffsetY = -Math.sin(rad) * d;
-  ctx.shadowBlur = sh.spread ?? 20;
+  ctx.shadowOffsetX = Math.cos(rad) * d * px;
+  ctx.shadowOffsetY = -Math.sin(rad) * d * px;
+  ctx.shadowBlur = (sh.spread ?? 20) * px;
 }
 function clearShadow(ctx) {
   ctx.shadowColor = "transparent";
@@ -255,7 +284,7 @@ function strokeInside(ctx, shapeKind, w, h, sw, color, shadow) {
   buildShapePath(ctx, shapeKind, -w / 2 + i, -h / 2 + i, w - sw, h - sw, shapeKind === "rounded" ? Math.max(0, Math.min(w, h) * 0.15 - i) : undefined);
   ctx.strokeStyle = color || "#000000";
   ctx.lineWidth = sw;
-  if (shadow) setShadow(ctx, shadow);
+  if (shadow) setShadow(ctx, shadow, px);
   ctx.stroke();
   clearShadow(ctx);
 }
@@ -334,6 +363,29 @@ function drawImageCover(ctx, img, x, y, w, h, adj = null, mirror = false) {
     const ny = Math.min(img.height - zh, Math.max(0, cy - zh / 2 - ty * zh));
     sx = nx; sy = ny; sw = zw; sh = zh;
   }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  drawStepped(ctx, img, sx, sy, sw, sh, x, y, w, h);
+}
+
+/**
+ * drawImage dengan pengecilan BERTAHAP (dibagi dua berulang sampai mendekati ukuran tujuan, kualitas "high").
+ * Sekali jalan dari 2576 px ke ~520 px membuang banyak piksel (bergerigi / detail halus hilang); bertahap jauh lebih halus & tajam.
+ */
+function drawStepped(ctx, src, sx, sy, sw, sh, dx, dy, dw, dh) {
+  const tw = Math.max(1, Math.round(Math.abs(dw))), th = Math.max(1, Math.round(Math.abs(dh)));
+  const made = [];
+  let cur = src, cx = sx, cy = sy, cw = sw, ch = sh;
+  while (cw / 2 >= tw && ch / 2 >= th) {
+    const nw = Math.max(tw, Math.ceil(cw / 2)), nh = Math.max(th, Math.ceil(ch / 2));
+    const c = document.createElement("canvas");
+    c.width = nw; c.height = nh;
+    const t = c.getContext("2d");
+    t.imageSmoothingEnabled = true; t.imageSmoothingQuality = "high";
+    t.drawImage(cur, cx, cy, cw, ch, 0, 0, nw, nh);
+    made.push(c);
+    cur = c; cx = 0; cy = 0; cw = nw; ch = nh;
+  }
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(cur, cx, cy, cw, ch, dx, dy, dw, dh);
+  for (const c of made) c.width = c.height = 0; // bebaskan memori
 }
 

@@ -42,6 +42,25 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 2 Des 2026: logo bawaan muncul saat autostart (backend belum siap)
+- Penyebab: jendela dibuka 1,5 dtk setelah backend dinyalakan; saat Windows baru login backend lebih lambat, jadi gambar logo unggahan (disajikan backend) gagal dimuat, dan BrandLogo menyimpan status "gagal" selamanya (logo bawaan menetap sampai layar dibuat ulang, mis. setelah login Admin).
+- Perbaikan: (1) BrandLogo mencoba memuat ulang diam-diam (2, 5, 10, lalu tiap 30 dtk) dan memakai logo unggahan begitu berhasil; (2) electron/main.js menunggu /api/settings/public menjawab (maks. 60 dtk) sebelum membuka jendela. Ikon / tooltip tray / nama di luar aplikasi sengaja tetap POPSNAP.
+- Tes: backend/test/wait-backend.js; BrandLogo dicoba di Chromium (backend dinyalakan belakangan -> logo pulih tanpa pindah layar). electron/main.js butuh build ulang (build-exe.bat) & belum diuji di PC studio (restart Windows).
+
+### 2 Des 2026: manajemen stiker (ganti kalau sama, hapus & pindah kategori massal)
+- Unggah stiker: nama sama (tanpa .png, tidak peduli huruf besar/kecil) di kategori yang sama -> pilihan Ganti gambarnya (bawaan; id, kategori, urutan tetap, file lama dihapus) / Lewati / Tambah baru. Berlaku juga untuk impor folder.
+- Hapus: centang beberapa stiker lalu Hapus yang dipilih; Hapus semua di tab ini / Hapus SEMUA stiker (ketik HAPUS); hapus kategori dengan atau tanpa stikernya; hapus semua kategori (+/- stikernya).
+- Pindah kategori: centang beberapa lalu Pindahkan yang dipilih (atau per stiker lewat dropdown).
+- API baru: POST /api/stickers/bulk-delete, /api/stickers/bulk-move ({ids}|{scope}), DELETE /api/sticker-categories/:id?withStickers=1, POST /api/sticker-categories/bulk-delete. POST /api/stickers menerima onDuplicate.
+- Tes: backend/test/stickers-manage.js; dicoba end-to-end di browser (Playwright) dengan backend sungguhan.
+
+### 1 Des 2026 (malam): kualitas foto di dalam template (jaga detail + HD)
+- Penyebab "foto di template kurang jernih": bukan blur. Filter CSS (mis. Filter 3: brightness 90, contrast 125, saturate 120) memotong bayangan jadi hitam rata (kanal biru: 6% -> 59% piksel hitam pekat) + foto 2576 px diciutkan sekali jalan ke slot ~522 px (template 1200x1800).
+- `frontend/src/utils/safeFilter.js` (baru): filter "jaga detail" — kontras kurva-S (tanpa clip), saturate dibatasi per piksel, bahu lembut highlight; plus pertajam tipis (luma). Dipakai composeImage (slot foto) & filterShot. LUT / blur / nama lama tetap jalur CSS. Pratinjau layar tamu (CSS) tidak diubah.
+- composeImage: pengecilan foto BERTAHAP (bagi dua + quality high); parameter `scale` -> hasil akhir HD (bawaan 2x: 1200x1800 -> 2400x3600, layer ikut membesar, bayangan diskalakan). ResultScreen memakai `getQualityCfg().outScale`.
+- Pengaturan baru `editor.protectDetail` (true), `editor.sharpen` (25), `editor.outputScale` (2, 1-4): Admin > Filter, Remote (spec.js).
+- Tes: backend/test/safe-filter.js. Belum diuji di printer/kamera asli.
+
 ### 1 Des 2026: hemat kamera (live view tidak jekrak-jekrek terus)
 - Pemicu: log studio CCTV (Canon 1100D) 26-27 Nov: pemantau "live view macet" menghidupkan ulang tiap 3,5 dtk TANPA BATAS (nomor #2800-#3300 dalam beberapa jam), tiap start/stop live view menggerakkan cermin ("cekrek"). Studio lain hanya terlihat restart wajar tiap 30 menit (batas live view Canon).
 - Sekarang: (1) restart otomatis dibatasi (bawaan 3 kali berturut-turut, jeda 10/20/40 dtk), lalu BERHENTI sampai ada gambar / kamera tersambung ulang / layar baru setelah 2 menit; (2) tidak menyentuh kamera kalau kamera tidak tersambung; (3) hanya satu pemantau walau banyak layar membuka aliran (dulu STOP/START ganda); (4) live view mati sendiri saat booth menganggur (bawaan 30 dtk) dan dipanaskan sebelum layar foto (saat layar bayar / izin / pengingat, ditahan 240 dtk), jadi siap saat sesi mulai tanpa menyala terus; (5) "Display on Start Screen" tetap boleh menyala terus (pilihan admin).

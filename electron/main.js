@@ -104,6 +104,24 @@ function startBackend() {
   });
 }
 
+// <waitForBackend>
+// Saat Windows baru login, backend (database, kamera, dll.) butuh waktu lebih lama dari beberapa detik. Kalau jendela dibuka sebelum backend siap,
+// layar pertama gagal memuat logo / pengaturan / template dan tampil logo bawaan. Jadi jendela baru dibuka setelah backend menjawab
+// (maks. maxMs; lewat itu tetap dibuka supaya petugas melihat pesan error dari aplikasi, bukan layar kosong).
+async function waitForBackend({ url, maxMs = 60000, intervalMs = 500, shouldStop = () => false, fetchFn = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
+  const t0 = now();
+  while (now() - t0 < maxMs) {
+    if (shouldStop()) return { ready: false, ms: now() - t0, stopped: true };
+    try {
+      const r = await fetchFn(url, { signal: AbortSignal.timeout(2000) });
+      if (r.ok) return { ready: true, ms: now() - t0 };
+    } catch { /* belum siap */ }
+    await sleep(intervalMs);
+  }
+  return { ready: false, ms: now() - t0 };
+}
+// </waitForBackend>
+
 function stopBackend() {
   quitting = true;
   if (backendProcess) {
@@ -298,9 +316,14 @@ if (gotLock) app.whenReady().then(() => {
   startBackend();
   startBackendWatch();
   appLog(`POPSNAP mulai (v${app.getVersion()})`);
-  // Kasih backend waktu sebentar buat nyala sebelum window dibuka, supaya
-  // konsumen gak lihat error "gagal konek backend" di detik-detik pertama.
-  setTimeout(createWindow, isDev ? 0 : 1500);
+  // Tunggu backend benar-benar menjawab sebelum window dibuka (bukan sekadar jeda tetap), supaya
+  // konsumen gak lihat error "gagal konek backend" / logo bawaan di detik-detik pertama (terutama saat autostart Windows).
+  if (isDev) createWindow();
+  else waitForBackend({ url: `${BACKEND_URL}/api/settings/public`, shouldStop: () => quitting }).then((r) => {
+    if (quitting) return;
+    appLog(r.ready ? `backend siap setelah ${r.ms} ms: jendela dibuka` : `backend belum menjawab setelah ${Math.round(r.ms / 1000)} dtk: jendela tetap dibuka`);
+    createWindow();
+  });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

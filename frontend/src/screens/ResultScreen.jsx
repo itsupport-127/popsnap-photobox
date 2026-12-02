@@ -8,6 +8,7 @@ import { uploadSession, uploadMedia, uploadClip, uploadLive } from "../services/
 import { buildAnimatedAssets, buildRevealGif } from "../utils/animate";
 import { whenClipsReady, hasClips } from "../utils/clipStore";
 import { consumeComposeWarnings, composeImage } from "../utils/composeImage";
+import { getQualityCfg } from "../utils/filters";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import SesiDecor from "../components/SesiDecor";
 import ResultLoading from "../components/ResultLoading";
@@ -141,6 +142,7 @@ export default function ResultScreen({ session, dispatch }) {
         const composed = await composeImage({
           canvasWidth: template?.canvasWidth ?? 1200, canvasHeight: template?.canvasHeight ?? 1800,
           backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
+          scale: getQualityCfg().outScale, // hasil akhir HD: foto tidak lagi diciutkan ke ukuran template
         });
         if (cancelled) return;
         const cw = consumeComposeWarnings();
