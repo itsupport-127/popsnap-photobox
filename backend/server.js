@@ -1590,6 +1590,7 @@ app.get("/api/admin/overview", requirePerm(), async (req, res) => {
     sessions: one("SELECT COUNT(*) c FROM sessions WHERE date(created_at,'localtime') = date('now','localtime')").c,
     vouchersCreated: one("SELECT COUNT(*) c FROM vouchers WHERE voided = 0 AND date(created_at,'localtime') = date('now','localtime')").c,
     vouchersUsed: one("SELECT COUNT(*) c FROM vouchers WHERE use_count > 0 AND date(used_at,'localtime') = date('now','localtime')").c,
+    printRevenue: one("SELECT COALESCE(SUM(MIN(print_amount, amount)),0) t, COALESCE(SUM(print_copies),0) c FROM tx_log WHERE status = 'paid' AND is_test = 0 AND kasir_deleted_at IS NULL AND date(COALESCE(paid_at, created_at),'localtime') = date('now','localtime')"),
     qrisRevenue: one("SELECT COALESCE(SUM(p.gross_amount),0) t FROM payments p LEFT JOIN tx_log x ON x.order_no = p.order_id WHERE p.status = 'paid' AND COALESCE(x.is_test, 0) = 0 AND date(p.created_at,'localtime') = date('now','localtime')").t,
   };
   const out = { payment: pay, event: settingsStore.load().event, today: req.user.permissions.includes("report.view") ? today : null, user: { username: req.user.username, role: req.user.role } };
@@ -2163,11 +2164,13 @@ app.post("/api/payment/qris", async (req, res) => {
 
   // Harga SELALU dari server: harga template (mode foto) atau harga mode (GIF/Boomerang/Video) — bukan dari browser.
   let grossAmount;
+  let addPrintCopies = 0; // Add Print di layar hasil: seluruh nominal adalah cetak
   let orderTemplateId = null;
   if (isPrint) {
     const pr = settingsStore.load().printing;
     if (!pr.enabled || !pr.showButton) return res.status(403).json({ error: "Add Print tidak aktif." });
     const copies = Math.max(1, Math.min(9, Math.round(Number(req.body?.copies) || 1)));
+    addPrintCopies = copies;
     grossAmount = (pr.price || 0) * copies;
     if (grossAmount <= 0) return res.status(400).json({ error: "Add Print gratis / belum diberi harga." });
   } else if (modeKey) {
@@ -2217,7 +2220,8 @@ app.post("/api/payment/qris", async (req, res) => {
   const txMode = isPrint ? "addprint" : modeKey || "photo";
   const testPay = isTestPayment(); // dihitung SEKALI per pesanan: simulasi / sandbox = bukan uang asli
   const newTx = () => cloud.create({ method: "qris", mode: txMode, templateId: orderTemplateId, amount: grossAmount, status: "pending", isTest: testPay,
-    ...(printCopies ? { nameSuffix: ` + ${printCopies} cetak` } : {}),
+    ...(printCopies ? { nameSuffix: ` + ${printCopies} cetak`, printCopies, printAmount: printExtra } : {}),
+    ...(isPrint ? { printCopies: addPrintCopies, printAmount: grossAmount } : {}), // rincian cetak ikut ke kasir & Remote
     ...(promo ? { grossAmount: promo.gross, discount: promo.discount, promoCode: promo.code, promoName: promo.name } : {}) });
 
   // ---- Mode SIMULASI (hanya kalau diaktifkan manual di pengaturan) ----

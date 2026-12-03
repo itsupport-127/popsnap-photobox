@@ -38,11 +38,12 @@ export default function AdminHome({ user }) {
   return (
     <Page title={`Halo, ${user.username}`} subtitle="Pilih menu yang mau dibuka. Menu yang tampil sesuai hak akses akunmu.">
       {t && (
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <Stat label="Sesi foto hari ini" value={t.sessions} />
           <Stat label="Voucher dibuat hari ini" value={t.vouchersCreated} />
           <Stat label="Voucher terpakai hari ini" value={t.vouchersUsed} />
           <Stat label="QRIS masuk hari ini" value={rupiah(t.qrisRevenue)} />
+          <Stat label="Dari cetak (lunas)" value={`${rupiah(t.printRevenue?.t)} · ${t.printRevenue?.c || 0}×`} />
         </div>
       )}
 

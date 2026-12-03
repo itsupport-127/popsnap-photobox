@@ -268,7 +268,7 @@ function CloudCard({ cloud, onSaved }) {
                 <tr key={r.order_no} className={`border-b border-[#EEF2F6] ${r.kasir_deleted_at ? "opacity-50 line-through" : ""}`}>
                   <td className="py-1 pr-3 font-mono">{r.order_no}</td>
                   <td className="pr-3">{fmtTime(r.created_at)}</td>
-                  <td className="pr-3">{r.template_name || "-"}</td>
+                  <td className="pr-3">{r.template_name || "-"}{r.print_copies > 0 && <div className="text-[11px] text-[#6B7684]">{r.print_amount < r.amount ? `Sesi ${rp(r.amount - r.print_amount)} + ` : ""}Cetak {r.print_copies}× {rp(r.print_amount)}</div>}</td>
                   <td className="pr-3">{r.method}</td>
                   <td className="pr-3 text-right">{rp(r.amount)}</td>
                   <td className={`pr-3 font-bold ${(STATUS[r.status] || [])[1] || ""}`}>{(STATUS[r.status] || [r.status])[0]}</td>

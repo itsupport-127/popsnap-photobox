@@ -58,8 +58,8 @@ function flatSettings() {
 }
 function localDayStartIso() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function today() {
-  const r = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev FROM tx_log WHERE status = 'paid' AND COALESCE(is_test,0) = 0 AND COALESCE(paid_at, created_at) >= ?").get(localDayStartIso());
-  return { count: r.n, revenue: r.rev };
+  const r = db.prepare("SELECT COUNT(*) n, COALESCE(SUM(amount),0) rev, COALESCE(SUM(MIN(print_amount, amount)),0) pr, COALESCE(SUM(print_copies),0) pc FROM tx_log WHERE status = 'paid' AND COALESCE(is_test,0) = 0 AND COALESCE(paid_at, created_at) >= ?").get(localDayStartIso());
+  return { count: r.n, revenue: r.rev, printRevenue: r.pr, printCopies: r.pc }; // revenue = total (sesi + cetak); printRevenue = bagian cetak
 }
 function diskBrief() {
   try { const f = require("fs").statfsSync(require("./config").dataDir); const t = f.blocks * f.bsize; return { freeGB: Math.round((f.bavail * f.bsize) / 1e8) / 10, totalGB: Math.round(t / 1e8) / 10 }; } catch { return null; }
@@ -73,7 +73,7 @@ function info() {
 function txPayload() {
   let rows = []; try { rows = cloud.recent(60); } catch { /* */ }
   const slim = rows.map((r) => ({ order_no: r.order_no, mode: r.mode, method: r.method, template_name: r.template_name, category: r.category, voucher_code: r.voucher_code,
-    amount: r.amount, status: r.status, is_test: !!r.is_test, created_at: r.created_at, paid_at: r.paid_at, updated_at: r.updated_at }));
+    amount: r.amount, print_copies: r.print_copies || 0, print_amount: r.print_amount || 0, status: r.status, is_test: !!r.is_test, created_at: r.created_at, paid_at: r.paid_at, updated_at: r.updated_at }));
   const sig = slim.map((r) => r.order_no + r.updated_at + r.status).join("|");
   const full = Date.now() - st.lastTxFullAt > 5 * 60 * 1000;
   if (sig === st.lastTxSig && !full) return undefined;

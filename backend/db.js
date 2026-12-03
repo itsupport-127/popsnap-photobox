@@ -123,6 +123,9 @@ ensureColumn("tx_log", "discount", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("tx_log", "promo_code", "TEXT");
 ensureColumn("tx_log", "promo_name", "TEXT");
 ensureColumn("tx_log", "kasir_deleted_at", "TEXT");
+// Rincian cetak dalam satu transaksi: jumlah kopi & nominalnya (sudah termasuk di amount). Sesi = amount - print_amount. Add Print: seluruh amount adalah cetak.
+ensureColumn("tx_log", "print_copies", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("tx_log", "print_amount", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("tx_log", "gallery_purged", "INTEGER NOT NULL DEFAULT 0"); // 0 = galeri belum dibersihkan, 1 = sudah / tidak ada
 
 ensureColumn("templates", "price", "INTEGER NOT NULL DEFAULT 0");

@@ -60,7 +60,7 @@ const MODE_NAME = { gif: "GIF", boomerang: "Boomerang", video: "Video", addprint
 /**
  * Catat transaksi baru.
  * @param {{orderNo?:string, method:'qris'|'voucher'|'free', mode?:string, templateId?:string, amount?:number, status?:string,
- *          voucherCode?:string, voucherRef?:string, sessionId?:string, isTest?:boolean, nameSuffix?:string}} t
+ *          voucherCode?:string, voucherRef?:string, sessionId?:string, isTest?:boolean, nameSuffix?:string, printCopies?:number, printAmount?:number}} t
  * isTest = uang tidak asli (simulasi / sandbox): tetap dikirim ke kasir (muncul di riwayat dengan label TEST) tapi tidak dihitung sebagai pendapatan.
  */
 function create(t) {
@@ -70,14 +70,16 @@ function create(t) {
   const status = t.status || "pending";
   const at = nowIso();
   const disc = Math.max(0, Math.round(t.discount || 0));
+  const amt = Math.max(0, Math.round(t.amount || 0));
+  const pc = Math.max(0, Math.min(99, Math.round(t.printCopies || 0))), pa = pc > 0 ? Math.max(0, Math.round(t.printAmount || 0)) : 0;
   db.prepare(`INSERT INTO tx_log (order_no, method, mode, template_id, template_name, category, voucher_code, voucher_ref, amount, status, session_id, created_at, paid_at, updated_at,
-      gross_amount, discount, promo_code, promo_name, is_test)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      gross_amount, discount, promo_code, promo_name, is_test, print_copies, print_amount)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     orderNo, t.method, mode, t.templateId ?? null,
     (tpl.name ?? (MODE_NAME[mode] ? `Mode ${MODE_NAME[mode]}` : null)) ? `${tpl.name ?? `Mode ${MODE_NAME[mode]}`}${t.nameSuffix || ""}` : null, tpl.category,
     t.voucherCode ?? null, t.voucherRef ?? null, Math.max(0, Math.round(t.amount || 0)), status, t.sessionId ?? null, at, status === "paid" ? at : null, at,
     disc > 0 ? Math.round(t.grossAmount || 0) : null, disc, disc > 0 ? t.promoCode ?? null : null, disc > 0 ? t.promoName ?? null : null,
-    t.isTest ? 1 : 0,
+    t.isTest ? 1 : 0, pc, Math.min(pa, amt),
   );
   nudge();
   return orderNo;
@@ -148,7 +150,11 @@ function toPayload(r) {
     order_no: r.order_no, template_id: r.template_id, template_name: r.template_name, category: r.category,
     mode: r.mode, method: r.method, voucher_code: r.voucher_code, amount: r.amount, status: r.status,
     paid_at: r.paid_at, created_at: r.created_at, session_id: r.session_id,
-    meta: r.voucher_ref || r.discount > 0 ? { ...(r.voucher_ref ? { kasir_reference: r.voucher_ref } : {}), ...(r.discount > 0 ? { gross_amount: r.gross_amount, discount: r.discount, promo_code: r.promo_code, promo_name: r.promo_name } : {}) } : null,
+    meta: r.voucher_ref || r.discount > 0 || r.print_copies > 0 ? {
+      ...(r.voucher_ref ? { kasir_reference: r.voucher_ref } : {}),
+      ...(r.discount > 0 ? { gross_amount: r.gross_amount, discount: r.discount, promo_code: r.promo_code, promo_name: r.promo_name } : {}),
+      ...(r.print_copies > 0 ? { print_copies: r.print_copies, print_amount: Math.min(r.print_amount || 0, r.amount) } : {}), // rincian: bagian cetak dari total (sisanya sesi)
+    } : null,
     gallery_url: galleryUrlFor(r.session_id),
     is_test: !!r.is_test, // uang tidak asli (simulasi / sandbox): kasir menampilkannya dengan label TEST dan tidak menghitungnya sebagai pendapatan
   };
@@ -331,7 +337,7 @@ function status() {
 
 function recent(limit = 30) {
   return db.prepare("SELECT * FROM tx_log ORDER BY created_at DESC, order_no DESC LIMIT ?").all(Math.min(200, limit))
-    .map((r) => ({ ...r, is_test: !!r.is_test, synced: !!r.synced_at && r.synced_at >= r.updated_at && !r.sync_error }));
+    .map((r) => ({ ...r, is_test: !!r.is_test, print_amount: Math.min(r.print_amount || 0, r.amount), synced: !!r.synced_at && r.synced_at >= r.updated_at && !r.sync_error }));
 }
 
 /** QRIS yang masih "pending" dan sudah lewat `minAgeMin` menit (kandidat dicek ulang ke gateway / dikedaluwarsakan). */
