@@ -277,6 +277,7 @@ const SECTIONS = [
       I("printing.autoCopies", "Salinan cetak otomatis", 1, 3, { when: "printing.enabled" }),
       B("printing.showButton", "Tampilkan tombol Add Print di akhir sesi", { when: "printing.enabled" }),
       I("printing.price", "Harga Add Print per lembar (0 = gratis)", 0, 10000000, { unit: "Rp", when: "printing.enabled" }),
+      B("printing.upfront", "Mode print di depan (pilih jumlah cetak di layar bayar, bayar sekaligus)", { when: "printing.enabled" }),
       I("printing.copies", "Pilihan maks. salinan di tombol Print", 1, 9, { when: "printing.enabled" }),
       B("printing.both", "Cetak bergantian ke printer utama & kedua", { when: "printing.enabled" }),
     ] },

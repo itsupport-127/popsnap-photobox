@@ -55,8 +55,14 @@ export function getToken() {
 /** Header siap pakai buat fetch() ke endpoint yang butuh login */
 export function authHeader() {
   const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  const unlock = getPayUnlock();
+  return token ? { Authorization: `Bearer ${token}`, ...(unlock ? { "X-Payment-Unlock": unlock } : {}) } : {};
 }
+
+// Kunci sementara menu Pembayaran (PIN Pembayaran). Disimpan di sessionStorage (per tab) dan dikirim ke server di setiap permintaan Admin.
+const PAY_UNLOCK_KEY = "popsnap.payUnlock";
+export function getPayUnlock() { try { return sessionStorage.getItem(PAY_UNLOCK_KEY) || ""; } catch { return ""; } }
+export function setPayUnlock(token) { try { token ? sessionStorage.setItem(PAY_UNLOCK_KEY, token) : sessionStorage.removeItem(PAY_UNLOCK_KEY); } catch { /* abaikan */ } }
 
 function saveSession(token, user) {
   localStorage.setItem(TOKEN_KEY, token);

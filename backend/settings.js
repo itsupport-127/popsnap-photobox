@@ -23,7 +23,7 @@ const DEFAULTS = {
     },
     kbSeeded: false,   // migrasi sekali: pengaturan lama "off" (bawaan lama) dinyalakan ke keyboard layar POPSNAP
     virtualKeyboard: "builtin", // off = keyboard fisik / bawaan perangkat | builtin = keyboard layar POPSNAP | windows = keyboard sentuh Windows (dibuka otomatis di aplikasi desktop)
-    security: { pinHash: "", pinSalt: "", pinSeeded: false, pinDefault: false }, // PIN keluar dari layar penuh; disimpan ter-hash
+    security: { pinHash: "", pinSalt: "", pinSeeded: false, pinDefault: false, payPinHash: "", payPinSalt: "" }, // PIN keluar dari layar penuh + PIN menu Pembayaran Admin; disimpan ter-hash
     // Izin sosmed: tamu ditanya setelah bayar (sebelum pengumuman). Jawaban menandai folder sesi (BOLEH / TIDAK) untuk content creator.
     // Urutan langkah setelah tamu menekan Start. Boleh disusun bebas (lihat FLOW_STEPS). "payment" sebelum "template" = bayar dulu
     // (hanya berlaku kalau semua template yang tampil harganya sama; kalau tidak, bayar tetap setelah pilih template).
@@ -48,6 +48,7 @@ const DEFAULTS = {
     auto: false,          // cetak otomatis tiap sesi selesai (langsung, tanpa tamu menekan apa pun)
     autoCopies: 1,        // jumlah salinan cetak otomatis (1-3)
     showButton: true,     // tombol ADD PRINT di layar hasil (tamu menambah cetakan)
+    upfront: false,       // MODE PRINT DI DEPAN: tamu memilih jumlah cetak di layar bayar; total (sesi + cetak) dibayar sekali lewat QRIS, dicetak otomatis begitu foto jadi
     price: 0,             // harga Add Print per salinan (Rp); 0 = gratis. Berbayar -> tamu scan QRIS lagi sebelum dicetak
     both: false,          // cetak bergantian ke printer utama & kedua
     autorotate: true,     // orientasi kertas mengikuti template
@@ -321,11 +322,18 @@ function update(patch) {
     };
     // PIN: hanya angka 4-8 digit, disimpan ter-hash (tidak pernah dikirim balik ke browser)
     const sec = obj(g.security);
-    if (sec.clearPin === true) ng.security = { pinHash: "", pinSalt: "", pinSeeded: true, pinDefault: false };
+    if (sec.clearPin === true) ng.security = { ...ng.security, pinHash: "", pinSalt: "", pinSeeded: true, pinDefault: false };
     else if (typeof sec.pin === "string" && sec.pin !== "") {
       if (!/^\d{4,8}$/.test(sec.pin)) throw new Error("PIN harus berupa 4-8 angka.");
       const { hash, salt } = require("./auth").hashPassword(sec.pin);
-      ng.security = { pinHash: hash, pinSalt: salt, pinSeeded: true, pinDefault: false };
+      ng.security = { ...ng.security, pinHash: hash, pinSalt: salt, pinSeeded: true, pinDefault: false };
+    }
+    // PIN menu Pembayaran Admin (4-32 karakter, disimpan ter-hash). Dipakai server (endpoint /api/payment-pin/*), bukan formulir pengaturan biasa.
+    if (sec.clearPayPin === true) ng.security = { ...ng.security, payPinHash: "", payPinSalt: "" };
+    else if (typeof sec.payPin === "string" && sec.payPin !== "") {
+      if (sec.payPin.length < 4 || sec.payPin.length > 32) throw new Error("PIN Pembayaran harus 4-32 karakter.");
+      const { hash, salt } = require("./auth").hashPassword(sec.payPin);
+      ng.security = { ...ng.security, payPinHash: hash, payPinSalt: salt };
     }
   }
 
@@ -337,7 +345,7 @@ function update(patch) {
     next.printing = {
       enabled: bool(pr.enabled, cp.enabled),
       main: unit(pr.main, cp.main), second: unit(pr.second, cp.second),
-      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), showButton: bool(pr.showButton, cp.showButton), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
+      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), showButton: bool(pr.showButton, cp.showButton), upfront: bool(pr.upfront, cp.upfront ?? false), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
       fit: pick(pr.fit, ["fill", "fit"], cp.fit),
       paper: pick(pr.paper, ["auto", "template", "2x6", "4x6", "5x7", "6x8", "8x10", "a5", "a4"], cp.paper ?? "auto"),
       limit: { enabled: bool(lm.enabled, cp.limit.enabled), perEvent: num(lm.perEvent, 1, 1000000, cp.limit.perEvent), perSession: num(lm.perSession, 1, 99, cp.limit.perSession) },
@@ -613,6 +621,13 @@ function verifyPin(pin) {
   return require("./auth").verifyPassword(String(pin ?? ""), sec.pinHash, sec.pinSalt);
 }
 const hasPin = () => !!load().general.security.pinHash;
+/** PIN menu Pembayaran Admin. Belum dibuat -> menu tidak dikunci. */
+const hasPayPin = () => !!load().general.security.payPinHash;
+function verifyPayPin(pin) {
+  const sec = load().general.security;
+  if (!sec.payPinHash) return true;
+  return require("./auth").verifyPassword(String(pin ?? ""), sec.payPinHash, sec.payPinSalt);
+}
 
 function setPaymentMode(mode) {
   if (!PAYMENT_MODES.includes(mode)) return null;
@@ -646,7 +661,7 @@ function forAdmin() {
   const cl = s.payment.cloud;
   cl.tokenSet = !!cl.token;
   cl.token = maskSecret(cl.token);
-  s.general.security = { pinSet: hasPin(), pinDefault: !!load().general.security.pinDefault }; // hash PIN tidak pernah keluar dari server
+  s.general.security = { pinSet: hasPin(), pinDefault: !!load().general.security.pinDefault, payPinSet: hasPayPin() }; // hash PIN tidak pernah keluar dari server
   return s;
 }
 
@@ -661,4 +676,4 @@ function forKiosk() {
   };
 }
 
-module.exports = { load, update, setPaymentMode, regenerateApiKey, forAdmin, forKiosk, verifyPin, hasPin, PAYMENT_MODES };
+module.exports = { load, update, setPaymentMode, regenerateApiKey, forAdmin, forKiosk, verifyPin, hasPin, verifyPayPin, hasPayPin, PAYMENT_MODES };

@@ -60,7 +60,7 @@ const MODE_NAME = { gif: "GIF", boomerang: "Boomerang", video: "Video", addprint
 /**
  * Catat transaksi baru.
  * @param {{orderNo?:string, method:'qris'|'voucher'|'free', mode?:string, templateId?:string, amount?:number, status?:string,
- *          voucherCode?:string, voucherRef?:string, sessionId?:string, isTest?:boolean}} t
+ *          voucherCode?:string, voucherRef?:string, sessionId?:string, isTest?:boolean, nameSuffix?:string}} t
  * isTest = uang tidak asli (simulasi / sandbox): tetap dikirim ke kasir (muncul di riwayat dengan label TEST) tapi tidak dihitung sebagai pendapatan.
  */
 function create(t) {
@@ -74,7 +74,7 @@ function create(t) {
       gross_amount, discount, promo_code, promo_name, is_test)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     orderNo, t.method, mode, t.templateId ?? null,
-    tpl.name ?? (MODE_NAME[mode] ? `Mode ${MODE_NAME[mode]}` : null), tpl.category,
+    (tpl.name ?? (MODE_NAME[mode] ? `Mode ${MODE_NAME[mode]}` : null)) ? `${tpl.name ?? `Mode ${MODE_NAME[mode]}`}${t.nameSuffix || ""}` : null, tpl.category,
     t.voucherCode ?? null, t.voucherRef ?? null, Math.max(0, Math.round(t.amount || 0)), status, t.sessionId ?? null, at, status === "paid" ? at : null, at,
     disc > 0 ? Math.round(t.grossAmount || 0) : null, disc, disc > 0 ? t.promoCode ?? null : null, disc > 0 ? t.promoName ?? null : null,
     t.isTest ? 1 : 0,
@@ -115,7 +115,7 @@ function attachSession({ sessionId, ref, templateId, mode, paymentMethod }) {
     const tpl = templateInfo(templateId || row.template_id);
     db.prepare(`UPDATE tx_log SET session_id = ?, template_id = COALESCE(?, template_id), template_name = COALESCE(?, template_name),
         category = COALESCE(?, category), mode = COALESCE(?, mode), updated_at = ? WHERE order_no = ?`)
-      .run(sessionId, templateId ?? null, tpl.name, tpl.category, mode ?? null, nowIso(), row.order_no);
+      .run(sessionId, templateId ?? null, tpl.name ? tpl.name + (/ \+ \d+ cetak$/.exec(row.template_name || "")?.[0] || "") : null, tpl.category, mode ?? null, nowIso(), row.order_no); // sisipan "+ N cetak" (mode print di depan) dipertahankan
     nudge();
     return row.order_no;
   } catch (err) {

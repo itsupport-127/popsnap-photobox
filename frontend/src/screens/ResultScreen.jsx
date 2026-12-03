@@ -108,7 +108,9 @@ export default function ResultScreen({ session, dispatch }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canPrint]);
   useEffect(() => {
-    if (canPrint && pcfg.auto && finalImage && session.sessionId && !autoPrinted.current) { autoPrinted.current = true; doPrint(pcfg.autoCopies || 1); }
+    // Cetak otomatis (pengaturan admin) + cetak yang sudah dibayar di depan (mode print di depan), digabung jadi satu pekerjaan cetak
+    const totalAuto = (pcfg.auto ? pcfg.autoCopies || 1 : 0) + (session.prepaidCopies || 0);
+    if (canPrint && totalAuto > 0 && finalImage && session.sessionId && !autoPrinted.current) { autoPrinted.current = true; doPrint(Math.min(9, totalAuto)); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finalImage, session.sessionId]);
 

@@ -10,15 +10,15 @@
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
 
 /** Mode foto: kirim templateId. Mode GIF/Boomerang/Video: kirim mode (harga diambil server dari pengaturan). */
-export async function createQrisPayment({ templateId, mode, discountCode, flat }) {
+export async function createQrisPayment({ templateId, mode, discountCode, flat, printCopies }) {
   const res = await fetch(`${API_BASE}/api/payment/qris`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...(mode && mode !== "photo" ? { mode } : templateId ? { templateId } : flat ? { flat: true } : { templateId }), ...(discountCode ? { discountCode } : {}) }),
+    body: JSON.stringify({ ...(mode && mode !== "photo" ? { mode } : templateId ? { templateId } : flat ? { flat: true } : { templateId }), ...(discountCode ? { discountCode } : {}), ...(printCopies > 0 ? { printCopies } : {}) }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Gagal membuat QRIS.");
-  return data; // { orderId, qrImageUrl | qrString, amount }
+  return data; // { orderId, qrImageUrl | qrString, amount, printCopies?, printAmount? }
 }
 
 /** Add Print berbayar: QRIS untuk N salinan cetak tambahan (harga dihitung server dari pengaturan). */

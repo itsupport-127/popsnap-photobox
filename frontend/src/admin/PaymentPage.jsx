@@ -6,11 +6,17 @@ import PaymentModeCard from "./PaymentModeCard";
 import { inputCls, Field, NumInput } from "./editorKit";
 import { Btn, Card, Notice, Page, Toggle, useSavedFlag } from "./ui";
 import { copyText } from "./clipboard";
+import PaymentLock, { PaymentPinCard } from "./PaymentLock";
 
 export default function PaymentPage({ user }) {
+  return <PaymentLock><PaymentPageInner user={user} /></PaymentLock>;
+}
+
+function PaymentPageInner({ user }) {
   return (
     <Page title="Pembayaran" subtitle="Atur cara pelanggan membayar. Voucher bekerja tanpa internet; QRIS butuh internet.">
       <PaymentModeCard canEdit={can(user, "payment.mode")} />
+      {can(user, "payment.gateway") && <PaymentPinCard />}
       {can(user, "payment.gateway") ? <AdminSections /> : <Notice tone="info">Pengaturan payment gateway dan integrasi kasir membutuhkan hak "Payment gateway & integrasi kasir".</Notice>}
     </Page>
   );

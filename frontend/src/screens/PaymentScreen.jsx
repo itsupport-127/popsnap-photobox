@@ -36,12 +36,27 @@ export default function PaymentScreen({ session, dispatch }) {
   const [discountOn, setDiscountOn] = useState(false);
   const [quote, setQuote] = useState(null);
   const discountCodeRef = useRef("");
+  // Mode print di depan: null = belum dipilih (layar pilih jumlah cetak tampil dulu); angka = sudah dipilih (0 = tanpa cetak tambahan)
+  const [upfront, setUpfront] = useState(null); // { price, max } bila mode aktif untuk sesi ini, atau false
+  const [copies, setCopies] = useState(null);
+  const copiesRef = useRef(0);
+  const [voucherNote, setVoucherNote] = useState(null);
+  useEffect(() => { dispatch({ type: "SET_PREPAID_COPIES", payload: { copies: 0 } }); }, []); // sesi baru / kembali ke layar ini: tidak ada cetak yang terbawa
 
   // Cek metode bayar yang AKTIF saat ini (internet mati -> QRIS otomatis hilang, tinggal voucher)
   useEffect(() => {
     let cancelled = false;
     getPublicSettings()
-      .then((s) => { if (cancelled) return; setDiscountOn(!!s.payment.discount); setMethods(s.payment.methods); if (s.payment.qrisDown) setOffline(true); })
+      .then((s) => {
+        if (cancelled) return;
+        setDiscountOn(!!s.payment.discount); setMethods(s.payment.methods); if (s.payment.qrisDown) setOffline(true);
+        // Mode print di depan: hanya mode Foto, QRIS aktif & terjangkau, dan harga cetak > 0. Batas pilihan sama dengan hitungan server.
+        const pr = s.printing || {};
+        let max = Math.max(1, Math.min(9, pr.copies || 1));
+        if (pr.limit?.enabled) max = Math.min(max, Math.max(0, (pr.limit.perSession || 0) - (pr.auto ? pr.autoCopies || 1 : 0)));
+        const on = session.mode === "photo" && pr.enabled && pr.upfront && pr.price > 0 && max >= 1 && s.payment.methods.includes("qris") && !s.payment.qrisDown;
+        setUpfront(on ? { price: pr.price, max } : false);
+      })
       .catch(() => !cancelled && setMethods(["voucher"]));
     return () => { cancelled = true; };
   }, []);
@@ -58,6 +73,7 @@ export default function PaymentScreen({ session, dispatch }) {
   // Cuma 1 metode aktif -> langsung dipilih, konsumen gak perlu klik apa-apa lagi
   useEffect(() => {
     if (!methods || methods.length !== 1 || session.paymentMethod || autoPickedRef.current) return;
+    if (upfront === null || (upfront && copies === null)) return; // menunggu pengaturan cetak / pilihan jumlah cetak dulu
     autoPickedRef.current = true;
     if (methods[0] === "free") { // mode tanpa pembayaran: lewati layar bayar, langsung lanjut (bayarnya di aplikasi kasir)
       dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "free" } });
@@ -66,7 +82,7 @@ export default function PaymentScreen({ session, dispatch }) {
     }
     if (methods[0] === "qris") handleSelectQris();
     else dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "voucher" } });
-  }, [methods, session.paymentMethod]);
+  }, [methods, session.paymentMethod, upfront, copies]);
 
   // Mode foto: kembali ke pilih template (kecuali template sudah ditentukan admin). Mode lain: batalkan sesi.
   const backToTemplates = previousStep(session, "payment") === "template"; // bayar dulu / langkah lain di depan: Kembali = batalkan sesi
@@ -111,7 +127,8 @@ export default function PaymentScreen({ session, dispatch }) {
     setQrisError(null);
     setQrisData(null);
     try {
-      const payment = await createQrisPayment({ templateId: session.selectedTemplate?.id, flat, mode: session.mode, discountCode: discountCodeRef.current });
+      const payment = await createQrisPayment({ templateId: session.selectedTemplate?.id, flat, mode: session.mode, discountCode: discountCodeRef.current, printCopies: copiesRef.current });
+      dispatch({ type: "SET_PREPAID_COPIES", payload: { copies: payment.printCopies || 0 } }); // jumlah yang BENAR-BENAR ditagih server
       setQrisData(payment);
       pollPayment(payment.orderId);
     } catch (err) {
@@ -210,16 +227,31 @@ export default function PaymentScreen({ session, dispatch }) {
     );
   }
 
+  // Mode print di depan: pilih jumlah cetak dulu (sebelum memilih cara bayar), total digabung dengan harga sesi
+  if (upfront && copies === null && !session.paymentMethod && methods && methods[0] !== "free") {
+    return (
+      <PrintChoice
+        baseText={price > 0 ? `${MODE_NAME[session.mode]} · Rp ${Number(quote?.discount > 0 && quote.final > 0 ? quote.final : price).toLocaleString("id-ID")}` : null}
+        basePrice={price > 0 ? (quote?.discount > 0 && quote.final > 0 ? quote.final : price) : 0}
+        unitPrice={upfront.price}
+        max={upfront.max}
+        remaining={remaining}
+        onBack={goBack}
+        onNext={(n) => { copiesRef.current = n; setCopies(n); }}
+      />
+    );
+  }
+
   // Dua metode aktif -> layar pilih metode (desain "Payment"). Satu metode = langsung ke langkah berikutnya (tanpa layar ini).
   if (!session.paymentMethod && methods?.length > 1) {
     return (
       <PaymentSelect
-        priceText={price > 0 ? `${MODE_NAME[session.mode]} · ${quote?.discount > 0 && quote.final > 0 ? `Rp ${Number(quote.final).toLocaleString("id-ID")} (hemat Rp ${Number(quote.discount).toLocaleString("id-ID")})` : `Rp ${Number(price).toLocaleString("id-ID")}`}` : null}
+        priceText={price > 0 ? `${MODE_NAME[session.mode]} · ${quote?.discount > 0 && quote.final > 0 ? `Rp ${Number(quote.final).toLocaleString("id-ID")} (hemat Rp ${Number(quote.discount).toLocaleString("id-ID")})` : `Rp ${Number(price).toLocaleString("id-ID")}`}${copies > 0 && upfront ? ` + ${copies} cetak Rp ${Number(upfront.price * copies).toLocaleString("id-ID")} = Rp ${Number((quote?.discount > 0 && quote.final > 0 ? quote.final : price) + upfront.price * copies).toLocaleString("id-ID")}` : ""}` : null}
         remaining={remaining}
         onBack={goBack}
         onQr={handleSelectQris}
         qrOffline={offline}
-        onVoucher={() => dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "voucher" } })}
+        onVoucher={() => { copiesRef.current = 0; if (copies > 0) setVoucherNote("Voucher hanya untuk sesi foto. Cetak tambahan bisa dipilih lewat tombol ADD PRINT di akhir sesi."); dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "voucher" } }); }}
       />
     );
   }
@@ -253,7 +285,7 @@ export default function PaymentScreen({ session, dispatch }) {
         useKeyboard={useKeyboard}
         kbMode={kbMode}
         onPaste={pasteFromClipboard}
-        pasteMsg={pasteMsg}
+        pasteMsg={pasteMsg || voucherNote}
       />
     );
   }
@@ -303,6 +335,41 @@ function PaymentSelect({ priceText, remaining, onBack, onQr, onVoucher, qrOfflin
         {qrOffline && <p className="pay-price" style={{ left: U(L.price.left), top: U(L.cardTop + 518 * k + 36), width: U(L.price.width), fontSize: U(30), lineHeight: 1.3 }}>QRIS cashless tidak dapat digunakan saat ini.<br />Silakan hubungi CS untuk bantuan pembayaran.</p>}
 
         <button onClick={onBack} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>
+      </div>
+    </div>
+  );
+}
+
+/** Mode print di depan: tamu memilih jumlah cetak SEBELUM memilih cara bayar. 0 = tanpa cetak tambahan. Total = harga sesi + cetak. */
+function PrintChoice({ baseText, basePrice, unitPrice, max, remaining, onBack, onNext }) {
+  const shape = useShape();
+  const portrait = shape === "portrait";
+  const [n, setN] = useState(0);
+  const CW = { landscape: 1728, portrait: 1080, square: 1200 }[shape], CH = { landscape: 1117, portrait: 1800, square: 1200 }[shape];
+  const pw = portrait ? 820 : 882, ph = 400, x0 = CW / 2 - pw / 2, y0 = CH / 2 - 150;
+  const pillW = pw - 303, pillX = x0 + (pw - pillW) / 2;
+  const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "#E02843", color: "#fff" };
+  const extra = unitPrice * n, rp = (v) => `Rp ${Number(v).toLocaleString("id-ID")}`;
+  const logo = { portrait: { left: 410, top: 90, width: 260 }, square: { left: 470, top: 70, width: 260 }, landscape: { left: 129, top: 98, width: 212 } }[shape];
+  const back = { portrait: { left: 78, top: 1630 }, square: { left: 70, top: 1100 }, landscape: { left: 134, top: 955 } }[shape];
+  return (
+    <div className="kiosk-screen strip-screen h-full w-full overflow-hidden" data-shape={shape}>
+      <TemplateDecor />
+      <StepBadge step={4} time={`${remaining}s`} />
+      <div className="strip-stage">
+        <BrandLogo draggable={false} className="strip-logo" style={{ left: U(logo.left), top: U(logo.top), width: U(logo.width) }} />
+        <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
+        <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 36), width: U(pw - 104), height: U(67), fontSize: U(40) }}>ADD PRINT?</div>
+        {baseText && <p style={{ left: U(x0), top: U(y0 + 106), width: U(pw), margin: 0, textAlign: "center", fontSize: U(26), fontStyle: "italic", fontWeight: 700, color: "#000" }}>{baseText}</p>}
+        <div className="strip-tray" style={{ left: U(pillX), top: U(y0 + 156), width: U(pillW), height: U(120), borderRadius: U(60), display: "flex", alignItems: "center", justifyContent: "center", fontSize: U(110), fontWeight: 800, color: "#000" }}>{n}</div>
+        <button type="button" className="strip-btn" aria-label="Kurangi" disabled={n <= 0} onClick={() => setN((v) => Math.max(0, v - 1))} style={{ ...circle, left: U(pillX - 35), top: U(y0 + 182), opacity: n <= 0 ? 0.55 : 1 }}>−</button>
+        <button type="button" className="strip-btn" aria-label="Tambah" disabled={n >= max} onClick={() => setN((v) => Math.min(max, v + 1))} style={{ ...circle, left: U(pillX + pillW - 34), top: U(y0 + 182), opacity: n >= max ? 0.55 : 1 }}>+</button>
+        <p style={{ left: U(x0), top: U(y0 + 290), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000", lineHeight: 1.25 }}>
+          {n === 0 ? "Tanpa cetak tambahan" : `${n} lembar × ${rp(unitPrice)} = ${rp(extra)}`}
+          {basePrice > 0 && <><br />Total bayar: {rp(basePrice + extra)}</>}
+        </p>
+        <button type="button" className="strip-btn" onClick={() => onNext(n)} style={{ left: U(CW / 2 - 90), top: U(y0 + ph + 40), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>NEXT</button>
+        <button onClick={onBack} className="strip-btn" style={{ left: U(back.left), top: U(back.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>
       </div>
     </div>
   );

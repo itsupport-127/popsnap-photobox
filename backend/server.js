@@ -1429,10 +1429,79 @@ app.post("/api/kiosk/verify-pin", (req, res) => {
   res.status(401).json({ ok: false, error: "PIN salah." });
 });
 
+// ---- PIN khusus menu Pembayaran Admin ----
+// Aman dua kali: login akun + PIN Pembayaran. Belum ada PIN = menu tidak dikunci. Dibuka 10 menit (token di memori server, per akun),
+// dan DIPERIKSA DI SERVER: tanpa token yang sah, mengubah mode bayar / pengaturan gateway / API key kasir ditolak (423) walaupun lewat API langsung.
+const PAY_UNLOCK_MS = 10 * 60 * 1000;
+const payUnlocks = new Map(); // token -> { uid, exp }
+const payPinFails = new Map(); // uid -> [waktu salah]
+function payUnlockToken(req) { return String(req.headers["x-payment-unlock"] || ""); }
+function payUnlockEntry(req) {
+  const t = payUnlockToken(req); const e = t && payUnlocks.get(t);
+  if (!e) return null;
+  if (e.exp < Date.now()) { payUnlocks.delete(t); return null; }
+  return e.uid === req.user?.id ? e : null;
+}
+const payUnlocked = (req) => !settingsStore.hasPayPin() || !!payUnlockEntry(req);
+function requirePayUnlock(req, res, next) {
+  if (payUnlocked(req)) return next();
+  res.status(423).json({ error: "Menu Pembayaran terkunci. Masukkan PIN Pembayaran dulu.", locked: true });
+}
+function payPinTries(req) {
+  const list = (payPinFails.get(req.user.id) || []).filter((t) => Date.now() - t < 5 * 60 * 1000);
+  payPinFails.set(req.user.id, list);
+  return list;
+}
+function payPinGate(req, res, pin, what) { // true = boleh lanjut; kalau tidak, respons sudah dikirim
+  const list = payPinTries(req);
+  if (list.length >= 5) { res.status(429).json({ error: "Terlalu banyak PIN salah. Tunggu 5 menit." }); return false; }
+  if (settingsStore.verifyPayPin(pin)) return true;
+  list.push(Date.now());
+  logActivity(req.user, "payment_pin.failed", what, { percobaan: list.length }, req);
+  res.status(403).json({ error: "PIN Pembayaran salah." });
+  return false;
+}
+const PAY_PIN_PERMS = ["payment.mode", "payment.gateway"];
+app.get("/api/payment-pin/status", requirePerm(...PAY_PIN_PERMS), (req, res) => {
+  const e = payUnlockEntry(req);
+  res.json({ set: settingsStore.hasPayPin(), unlocked: payUnlocked(req), expiresInSec: e ? Math.max(0, Math.round((e.exp - Date.now()) / 1000)) : 0 });
+});
+app.post("/api/payment-pin/verify", requirePerm(...PAY_PIN_PERMS), (req, res) => {
+  if (!settingsStore.hasPayPin()) return res.json({ ok: true, token: "", expiresInSec: 0 });
+  if (!payPinGate(req, res, req.body?.pin, "buka menu Pembayaran")) return;
+  for (const [t, e] of payUnlocks) if (e.exp < Date.now()) payUnlocks.delete(t);
+  const token = crypto.randomBytes(24).toString("hex");
+  payUnlocks.set(token, { uid: req.user.id, exp: Date.now() + PAY_UNLOCK_MS });
+  payPinFails.delete(req.user.id);
+  logActivity(req.user, "payment_pin.unlock", "menu Pembayaran dibuka", null, req);
+  res.json({ ok: true, token, expiresInSec: PAY_UNLOCK_MS / 1000 });
+});
+app.post("/api/payment-pin/lock", requirePerm(...PAY_PIN_PERMS), (req, res) => { payUnlocks.delete(payUnlockToken(req)); res.json({ ok: true }); });
+// Buat / ganti PIN. Sudah ada PIN -> wajib PIN lama. Hanya yang berhak mengatur gateway.
+app.post("/api/payment-pin/set", requirePerm("payment.gateway"), (req, res) => {
+  const pin = String(req.body?.pin ?? "");
+  if (pin.length < 4 || pin.length > 32) return res.status(400).json({ error: "PIN Pembayaran harus 4-32 karakter." });
+  const had = settingsStore.hasPayPin();
+  if (had && !payPinGate(req, res, req.body?.current, "ganti PIN Pembayaran")) return;
+  settingsStore.update({ general: { security: { payPin: pin } } });
+  payUnlocks.clear(); // PIN berubah: semua kunci lama tidak berlaku
+  logActivity(req.user, had ? "payment_pin.change" : "payment_pin.create", "PIN menu Pembayaran", null, req);
+  res.json({ ok: true, set: true });
+});
+app.post("/api/payment-pin/clear", requirePerm("payment.gateway"), (req, res) => {
+  if (!settingsStore.hasPayPin()) return res.json({ ok: true, set: false });
+  if (!payPinGate(req, res, req.body?.current, "hapus PIN Pembayaran")) return;
+  settingsStore.update({ general: { security: { clearPayPin: true } } });
+  payUnlocks.clear();
+  logActivity(req.user, "payment_pin.clear", "PIN menu Pembayaran dihapus", null, req);
+  res.json({ ok: true, set: false });
+});
+
 app.get("/api/settings", requirePerm("settings.manage", "payment.gateway"), (req, res) => {
   const full = settingsStore.forAdmin();
   for (const f of full.editor?.filters ?? []) if (f.lut?.url) f.lut.url = toFullUrl(f.lut.url);
   if (!req.user.permissions.includes("payment.gateway")) delete full.payment;
+  else if (full.payment?.pos && !payUnlocked(req)) full.payment.pos.apiKey = ""; // menu Pembayaran terkunci: API key kasir tidak ikut dikirim
   if (!req.user.permissions.includes("settings.manage")) { for (const k of ["event", "editor", "general", "camera", "printing", "display", "session", "gif", "result", "boomerang", "video", "animated"]) delete full[k]; }
   res.json(full);
 });
@@ -1443,6 +1512,8 @@ app.put("/api/settings", requirePerm("settings.manage", "payment.gateway"), (req
   const touchesGeneral = body.event || body.editor || body.general || body.camera || body.printing || body.display || body.session || body.gif || body.result || body.boomerang || body.video || body.animated;
   if (touchesGeneral && !can("settings.manage")) return res.status(403).json({ error: "Akun kamu tidak boleh mengubah pengaturan umum." });
   if (body.payment && !can("payment.gateway")) return res.status(403).json({ error: "Akun kamu tidak boleh mengubah pengaturan payment gateway." });
+  if (body.payment && !payUnlocked(req)) return res.status(423).json({ error: "Menu Pembayaran terkunci. Masukkan PIN Pembayaran dulu.", locked: true });
+  if (body.general?.security && typeof body.general.security === "object") { delete body.general.security.payPin; delete body.general.security.clearPayPin; } // PIN Pembayaran hanya lewat /api/payment-pin/*
   const before = JSON.parse(JSON.stringify(settingsStore.load()));
   const newDataDir = typeof body.general?.dataDir === "string" ? body.general.dataDir.trim() : null;
   if (newDataDir) {
@@ -1466,7 +1537,7 @@ app.put("/api/settings", requirePerm("settings.manage", "payment.gateway"), (req
 });
 
 // Admin DAN kasir boleh ganti mode pembayaran (misal: internet mati -> voucher saja).
-app.put("/api/settings/payment-mode", requirePerm("payment.mode"), async (req, res) => {
+app.put("/api/settings/payment-mode", requirePerm("payment.mode"), requirePayUnlock, async (req, res) => {
   const prevMode = settingsStore.load().payment.mode;
   if (!settingsStore.setPaymentMode(req.body?.mode)) {
     return res.status(400).json({ error: "Mode pembayaran tidak valid." });
@@ -1475,7 +1546,7 @@ app.put("/api/settings/payment-mode", requirePerm("payment.mode"), async (req, r
   res.json(await paymentState());
 });
 
-app.post("/api/settings/pos-api-key/regenerate", requirePerm("payment.gateway"), (req, res) => {
+app.post("/api/settings/pos-api-key/regenerate", requirePerm("payment.gateway"), requirePayUnlock, (req, res) => {
   const apiKey = settingsStore.regenerateApiKey();
   logActivity(req.user, "pos.key_regenerate", "API key aplikasi kasir", null, req);
   res.json({ apiKey });
@@ -2071,6 +2142,12 @@ require("./sharePage").mount(app, { db, backendDir: config.dataDir, getStoreName
 
 // Buat transaksi QRIS baru. Harga diambil dari data template di DB
 // (BUKAN dari input klien) supaya harga tidak bisa dimanipulasi dari browser.
+/** Jumlah cetak maksimum yang boleh dipilih di mode print di depan: pilihan tombol PRINT (1-9), dikurangi cetak otomatis & dibatasi limit per sesi. */
+function upfrontMax(pr) {
+  let n = Math.max(1, Math.min(9, pr.copies || 1));
+  if (pr.limit?.enabled) n = Math.min(n, Math.max(0, (pr.limit.perSession || 0) - (pr.auto ? pr.autoCopies || 1 : 0)));
+  return n;
+}
 app.post("/api/payment/qris", async (req, res) => {
   const { templateId, mode } = req.body ?? {};
   const isPrint = req.body?.kind === "print"; // Add Print: bayar cetakan tambahan di akhir sesi
@@ -2111,6 +2188,16 @@ app.post("/api/payment/qris", async (req, res) => {
       return res.status(400).json({ error: "Template ini belum diatur harganya. Set harga dulu di Template Editor sebelum bisa menerima pembayaran QRIS." });
     }
   }
+  // MODE PRINT DI DEPAN: cetak yang dipilih tamu di layar bayar ditagih bersama sesi (harga cetak dari server, tidak didiskon).
+  let printCopies = 0, printExtra = 0;
+  if (!isPrint && !modeKey && Number(req.body?.printCopies) > 0) {
+    const pr = settingsStore.load().printing;
+    const maxN = upfrontMax(pr);
+    if (!pr.enabled || !pr.upfront || !(pr.price > 0) || maxN < 1) return res.status(403).json({ error: "Mode print di depan tidak aktif." });
+    printCopies = Math.round(Number(req.body.printCopies));
+    if (printCopies < 1 || printCopies > maxN) return res.status(400).json({ error: `Jumlah cetak harus 1-${maxN}.` });
+    printExtra = pr.price * printCopies;
+  }
   // Diskon kasir (promo otomatis + kode): dihitung ulang di sini, jadi tidak bisa dipalsukan dari layar. Add Print tidak diskon.
   let promo = null;
   const wantCode = normCode(req.body?.discountCode);
@@ -2124,11 +2211,13 @@ app.post("/api/payment/qris", async (req, res) => {
       grossAmount = dq.final; // yang ditagihkan ke QRIS & dicatat sebagai pendapatan
     }
   }
+  if (printExtra) { grossAmount += printExtra; if (promo) promo.gross += printExtra; } // total = sesi (setelah diskon) + cetak
   // Nomor transaksi PB-<studio>-<tanggal>-<urut>: dipakai sebagai order_id Midtrans, id sesi, dan nomor di aplikasi kasir.
-  const promoOut = promo ? { grossAmount: promo.gross, discount: promo.discount, promoName: promo.name } : {};
+  const promoOut = { ...(promo ? { grossAmount: promo.gross, discount: promo.discount, promoName: promo.name } : {}), ...(printCopies ? { printCopies, printAmount: printExtra } : {}) };
   const txMode = isPrint ? "addprint" : modeKey || "photo";
   const testPay = isTestPayment(); // dihitung SEKALI per pesanan: simulasi / sandbox = bukan uang asli
   const newTx = () => cloud.create({ method: "qris", mode: txMode, templateId: orderTemplateId, amount: grossAmount, status: "pending", isTest: testPay,
+    ...(printCopies ? { nameSuffix: ` + ${printCopies} cetak` } : {}),
     ...(promo ? { grossAmount: promo.gross, discount: promo.discount, promoCode: promo.code, promoName: promo.name } : {}) });
 
   // ---- Mode SIMULASI (hanya kalau diaktifkan manual di pengaturan) ----

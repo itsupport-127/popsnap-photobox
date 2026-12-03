@@ -46,6 +46,7 @@ export function createInitialSession() {
     selectedTemplate: null,
     paymentMethod: null,
     paymentStatus: "idle", // idle | pending | paid | expired
+    prepaidCopies: 0,      // mode print di depan: jumlah cetak yang sudah ikut dibayar (0 = tidak ada)
     voucherCode: null,
     shots: [],            // array of captured photo dataURLs/paths
     shotIndex: 0,          // 0..totalShots
@@ -242,6 +243,9 @@ export function sessionReducer(session, action) {
         sessionId: action.payload?.sessionId ?? crypto.randomUUID(),
       };
       return advance(paid, "payment");
+    }
+    case "SET_PREPAID_COPIES": { // mode print di depan: jumlah cetak yang ikut dibayar bersama sesi (dicetak otomatis di layar hasil)
+      return { ...session, prepaidCopies: Math.max(0, Math.min(9, Math.round(Number(action.payload?.copies) || 0))) };
     }
     case "PAYMENT_EXPIRED": {
       return { ...session, paymentStatus: "expired" };

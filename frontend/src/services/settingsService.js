@@ -1,7 +1,7 @@
 import appConfig from "../config/appConfig";
 import { setFilters } from "../utils/filters";
 import { applyTheme } from "../state/kioskSettings";
-import { authHeader, handleAuthError } from "./authService";
+import { authHeader, handleAuthError, setPayUnlock } from "./authService";
 import { setBrand, refreshBrand } from "../state/brand";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
@@ -13,6 +13,7 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (auth && handleAuthError(res.status)) return null;
+  if (res.status === 423) { setPayUnlock(""); window.dispatchEvent(new Event("payment-locked")); } // menu Pembayaran terkunci lagi (kunci habis / dicabut)
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || data.reason || `Permintaan gagal (${res.status})`);
   return data;
@@ -39,6 +40,12 @@ export const getPublicSettings = () => request("/api/settings/public", { auth: f
 
 export const getAdminSettings = () => request("/api/settings");
 export const saveAdminSettings = (patch) => request("/api/settings", { method: "PUT", body: patch }).then((r) => { refreshBrand(); return r; }); // logo / nama baru langsung dipakai
+// ---------- PIN khusus menu Pembayaran ----------
+export const getPaymentPinStatus = () => request("/api/payment-pin/status");
+export const verifyPaymentPin = (pin) => request("/api/payment-pin/verify", { method: "POST", body: { pin } }).then((r) => { if (r) setPayUnlock(r.token || ""); return r; });
+export const lockPaymentMenu = () => request("/api/payment-pin/lock", { method: "POST", body: {} }).finally(() => setPayUnlock(""));
+export const setPaymentPin = ({ pin, current }) => request("/api/payment-pin/set", { method: "POST", body: { pin, current } }).then((r) => { setPayUnlock(""); return r; });
+export const clearPaymentPin = ({ current }) => request("/api/payment-pin/clear", { method: "POST", body: { current } }).then((r) => { setPayUnlock(""); return r; });
 export const setPaymentMode = (mode) => request("/api/settings/payment-mode", { method: "PUT", body: { mode } });
 export const regeneratePosApiKey = () => request("/api/settings/pos-api-key/regenerate", { method: "POST" });
 export const getCloudStatus = () => request("/api/cloud/status");

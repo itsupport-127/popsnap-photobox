@@ -42,6 +42,12 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 3 Des 2026: mode "Print di depan" + PIN khusus menu Pembayaran
+
+- **Print di depan**: Admin > Pengaturan > Cetak, centang "Mode print di depan". Di layar bayar tamu memilih jumlah cetak (0 sampai batas) dan membayar sesi + cetak sekaligus lewat satu QRIS. Total dihitung server (diskon hanya ke harga sesi, cetak tidak didiskon); batas = min(9, jumlah cetak) dikurangi cetak otomatis, dan mengikuti batas per sesi. Cetak yang sudah dibayar dicetak otomatis di layar hasil. Tombol Add Print lama tetap ada. Hanya QRIS (voucher tidak ikut). Kasir hanya melihat total; nama template diberi akhiran " + N cetak".
+- **PIN Pembayaran**: kunci kedua untuk menu Pembayaran. PIN terpisah dari password akun (4-32 karakter, disimpan ter-hash), terbuka 10 menit, salah 5x diblokir 5 menit. Dijaga di server: ubah mode bayar, regenerasi API key, dan simpan pengaturan pembayaran ditolak (423) saat terkunci; API key POS disamarkan. Belum ada PIN = menu tidak terkunci. Lupa PIN: belum ada pemulihan, hubungi pemilik/teknisi.
+- Tes: backend/test/payment-pin.js, backend/test/print-upfront.js; E2E browser untuk PIN lulus. **[belum teruji alat asli]**: layar pilih cetak belum dilihat di kiosk sungguhan; Remote Booth memakai spec baru `printing.upfront` (salin ke popsnap-remote/src/spec.js).
+
 ### 2 Des 2026: logo bawaan muncul saat autostart (backend belum siap)
 - Penyebab: jendela dibuka 1,5 dtk setelah backend dinyalakan; saat Windows baru login backend lebih lambat, jadi gambar logo unggahan (disajikan backend) gagal dimuat, dan BrandLogo menyimpan status "gagal" selamanya (logo bawaan menetap sampai layar dibuat ulang, mis. setelah login Admin).
 - Perbaikan: (1) BrandLogo mencoba memuat ulang diam-diam (2, 5, 10, lalu tiap 30 dtk) dan memakai logo unggahan begitu berhasil; (2) electron/main.js menunggu /api/settings/public menjawab (maks. 60 dtk) sebelum membuka jendela. Ikon / tooltip tray / nama di luar aplikasi sengaja tetap POPSNAP.
