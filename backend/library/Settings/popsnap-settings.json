@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-11-28T10:47:19.334Z",
+  "savedAt": "2026-12-03T09:15:09.613Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -80,6 +80,7 @@
       "auto": false,
       "autoCopies": 1,
       "showButton": true,
+      "upfront": false,
       "price": 0,
       "both": false,
       "autorotate": true,
@@ -138,6 +139,10 @@
         "canonAutoExposure": true,
         "canonBoost": 3,
         "asIs": false,
+        "idleOffSeconds": 30,
+        "warmup": true,
+        "warmSeconds": 240,
+        "restartMax": 3,
         "contrast": 100,
         "saturation": 100,
         "warmth": 0,
@@ -146,6 +151,9 @@
     },
     "editor": {
       "showNoFilter": true,
+      "protectDetail": true,
+      "outputScale": 2,
+      "sharpen": 25,
       "filters": [
         {
           "id": "bw",
@@ -347,6 +355,8 @@
         "payment": 45,
         "photoSession": 240,
         "photoSessionExtend": 60,
+        "review": 300,
+        "paymentExpired": 30,
         "editor": 180,
         "downloadQr": 30
       },

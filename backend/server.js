@@ -1409,6 +1409,14 @@ app.post("/api/print/record", (req, res) => {
   db.prepare("INSERT INTO print_jobs (session_id, printer, copies) VALUES (?, ?, ?)").run(String(req.body?.sessionId || "").slice(0, 80), String(req.body?.printer || "").slice(0, 200), copies);
   res.json(printQuota(req.body?.sessionId));
 });
+// Kiosk melapor: lembar yang SUDAH DIBAYAR tidak tercetak (batas cetak tercapai / printer gagal & tamu pergi). Hanya catatan untuk staf di Aktivitas; tidak mengubah uang atau hitungan cetak.
+app.post("/api/print/unprinted", (req, res) => {
+  const copies = Math.max(1, Math.min(9, Math.round(Number(req.body?.copies) || 1)));
+  const reason = ["quota", "printer", "left"].includes(req.body?.reason) ? req.body.reason : "printer";
+  const why = { quota: "batas cetak tercapai", printer: "printer gagal", left: "layar ditutup sebelum dicetak ulang" }[reason];
+  logActivity("booth (cetak)", "print.unprinted", String(req.body?.sessionId || "").slice(0, 80) || null, { lembar: copies, sebab: why }, req);
+  res.json({ ok: true });
+});
 app.post("/api/print/reset", requirePerm("settings.manage"), (req, res) => {
   db.prepare("DELETE FROM print_jobs").run();
   logActivity(req.user, "print.reset", "hitungan cetak event", null, req);
@@ -2144,11 +2152,18 @@ require("./sharePage").mount(app, { db, backendDir: config.dataDir, getStoreName
 // Buat transaksi QRIS baru. Harga diambil dari data template di DB
 // (BUKAN dari input klien) supaya harga tidak bisa dimanipulasi dari browser.
 /** Jumlah cetak maksimum yang boleh dipilih di mode print di depan: pilihan tombol PRINT (1-9), dikurangi cetak otomatis & dibatasi limit per sesi. */
-function upfrontMax(pr) {
-  let n = Math.max(1, Math.min(9, pr.copies || 1));
-  if (pr.limit?.enabled) n = Math.min(n, Math.max(0, (pr.limit.perSession || 0) - (pr.auto ? pr.autoCopies || 1 : 0)));
-  return n;
+// Berapa lembar cetak TAMBAHAN (berbayar) yang masih boleh dibeli. Satu hitungan untuk "print di depan" dan "Add Print" di akhir:
+//  - cetak otomatis (sudah termasuk harga template, gratis) memakai jatah: 1 pekerjaan cetak maks 9 lembar, plus batas per sesi / per event
+//  - yang dibeli tidak boleh lebih dari "Jumlah cetak maksimal" di pengaturan
+// upfront = sesi belum jalan: cetak otomatis BELUM tercatat tapi akan terpakai, jadi dikurangkan. Akhir sesi: otomatis sudah tercatat di print_jobs.
+function printRoom({ sessionId, upfront } = {}) {
+  const pr = settingsStore.load().printing;
+  const autoN = upfront && pr.auto ? Math.max(1, pr.autoCopies || 1) : 0;
+  const q = printQuota(upfront ? null : sessionId); // allowed = sisa per sesi & per event (99 bila batas mati)
+  const cap = Math.max(1, Math.min(9, pr.copies || 1));
+  return Math.max(0, Math.min(cap, 9 - autoN, q.allowed - autoN));
 }
+app.get("/api/print/room", (req, res) => res.json({ max: printRoom({ sessionId: req.query.sessionId, upfront: req.query.upfront === "1" }) }));
 app.post("/api/payment/qris", async (req, res) => {
   const { templateId, mode } = req.body ?? {};
   const isPrint = req.body?.kind === "print"; // Add Print: bayar cetakan tambahan di akhir sesi
@@ -2170,6 +2185,9 @@ app.post("/api/payment/qris", async (req, res) => {
     const pr = settingsStore.load().printing;
     if (!pr.enabled || !pr.showButton) return res.status(403).json({ error: "Add Print tidak aktif." });
     const copies = Math.max(1, Math.min(9, Math.round(Number(req.body?.copies) || 1)));
+    const room = printRoom({ sessionId: req.body?.sessionId });
+    if (room < 1) return res.status(409).json({ error: "Batas cetak tercapai, cetak tambahan tidak bisa dibeli." }); // jangan menagih untuk cetakan yang pasti ditolak
+    if (copies > room) return res.status(400).json({ error: `Cetak tambahan maksimal ${room} lembar.` });
     addPrintCopies = copies;
     grossAmount = (pr.price || 0) * copies;
     if (grossAmount <= 0) return res.status(400).json({ error: "Add Print gratis / belum diberi harga." });
@@ -2195,7 +2213,7 @@ app.post("/api/payment/qris", async (req, res) => {
   let printCopies = 0, printExtra = 0;
   if (!isPrint && !modeKey && Number(req.body?.printCopies) > 0) {
     const pr = settingsStore.load().printing;
-    const maxN = upfrontMax(pr);
+    const maxN = printRoom({ upfront: true });
     if (!pr.enabled || !pr.upfront || !(pr.price > 0) || maxN < 1) return res.status(403).json({ error: "Mode print di depan tidak aktif." });
     printCopies = Math.round(Number(req.body.printCopies));
     if (printCopies < 1 || printCopies > maxN) return res.status(400).json({ error: `Jumlah cetak harus 1-${maxN}.` });

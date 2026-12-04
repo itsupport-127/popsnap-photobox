@@ -34,6 +34,7 @@ const ACTIONS = {
   "voucher.rate_limited": ["Input voucher diblokir", "bad"],
   "kiosk.unlock": ["Layar penuh dibuka (PIN)", "warn"],
   "kiosk.pin_failed": ["PIN layar penuh salah", "bad"],
+  "print.unprinted": ["Cetak sudah dibayar tapi belum keluar", "bad"],
   "template.favorite": ["Tandai template favorit", ""],
   "template.unfavorite": ["Lepas template favorit", ""],
   "settings.upload": ["Unggah gambar pengaturan", ""],

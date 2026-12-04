@@ -6,6 +6,7 @@ import { flatPrice, previousStep } from "../state/sessionMachine";
 import useCountdown from "../hooks/useCountdown";
 import { createQrisPayment, checkPaymentStatus, validateVoucher, quoteDiscount } from "../services/paymentService";
 import { getPublicSettings } from "../services/settingsService";
+import { getPrintRoom } from "../services/printService";
 import OnScreenKeyboard from "../components/OnScreenKeyboard";
 import useCodeEntry, { extractCode, CODE_MAX } from "../hooks/useCodeEntry";
 import StepBadge from "../components/StepBadge";
@@ -54,8 +55,14 @@ export default function PaymentScreen({ session, dispatch }) {
         const pr = s.printing || {};
         let max = Math.max(1, Math.min(9, pr.copies || 1));
         if (pr.limit?.enabled) max = Math.min(max, Math.max(0, (pr.limit.perSession || 0) - (pr.auto ? pr.autoCopies || 1 : 0)));
-        const on = session.mode === "photo" && pr.enabled && pr.upfront && pr.price > 0 && max >= 1 && s.payment.methods.includes("qris") && !s.payment.qrisDown;
-        setUpfront(on ? { price: pr.price, max } : false);
+        const eligible = session.mode === "photo" && pr.enabled && pr.upfront && pr.price > 0 && s.payment.methods.includes("qris") && !s.payment.qrisDown;
+        if (!eligible) return setUpfront(false);
+        // Batas pilihan dihitung SERVER (cetak otomatis yang gratis ikut memakai jatah, plus batas per sesi / per event); rumus lokal hanya cadangan
+        getPrintRoom({ upfront: true }).then((room) => {
+          if (cancelled) return;
+          const m = room ?? max;
+          setUpfront(m >= 1 ? { price: pr.price, max: m } : false);
+        });
       })
       .catch(() => !cancelled && setMethods(["voucher"]));
     return () => { cancelled = true; };

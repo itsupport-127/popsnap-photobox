@@ -150,10 +150,10 @@ function toPayload(r) {
     order_no: r.order_no, template_id: r.template_id, template_name: r.template_name, category: r.category,
     mode: r.mode, method: r.method, voucher_code: r.voucher_code, amount: r.amount, status: r.status,
     paid_at: r.paid_at, created_at: r.created_at, session_id: r.session_id,
-    meta: r.voucher_ref || r.discount > 0 || r.print_copies > 0 ? {
+    meta: r.voucher_ref || r.discount > 0 || (r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0) ? {
       ...(r.voucher_ref ? { kasir_reference: r.voucher_ref } : {}),
       ...(r.discount > 0 ? { gross_amount: r.gross_amount, discount: r.discount, promo_code: r.promo_code, promo_name: r.promo_name } : {}),
-      ...(r.print_copies > 0 ? { print_copies: r.print_copies, print_amount: Math.min(r.print_amount || 0, r.amount) } : {}), // rincian: bagian cetak dari total (sisanya sesi)
+      ...(r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0 ? { print_copies: r.print_copies, print_amount: Math.min(r.print_amount || 0, r.amount) } : {}), // rincian: bagian cetak dari total (sisanya sesi)
     } : null,
     gallery_url: galleryUrlFor(r.session_id),
     is_test: !!r.is_test, // uang tidak asli (simulasi / sandbox): kasir menampilkannya dengan label TEST dan tidak menghitungnya sebagai pendapatan
@@ -337,7 +337,7 @@ function status() {
 
 function recent(limit = 30) {
   return db.prepare("SELECT * FROM tx_log ORDER BY created_at DESC, order_no DESC LIMIT ?").all(Math.min(200, limit))
-    .map((r) => ({ ...r, is_test: !!r.is_test, print_amount: Math.min(r.print_amount || 0, r.amount), synced: !!r.synced_at && r.synced_at >= r.updated_at && !r.sync_error }));
+    .map((r) => ({ ...r, is_test: !!r.is_test, print_amount: Math.min(r.print_amount || 0, r.amount), print_copies: Math.min(r.print_amount || 0, r.amount) > 0 ? r.print_copies : 0, synced: !!r.synced_at && r.synced_at >= r.updated_at && !r.sync_error }));
 }
 
 /** QRIS yang masih "pending" dan sudah lewat `minAgeMin` menit (kandidat dicek ulang ke gateway / dikedaluwarsakan). */

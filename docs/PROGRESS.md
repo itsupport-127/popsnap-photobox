@@ -42,6 +42,14 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 
 ## Log per tanggal (terbaru di atas)
 
+### 4 Des 2026: jatah cetak dihitung server (cetak otomatis + print di depan + Add Print)
+
+- Aturan harga: cetak otomatis (Admin > Cetak > Otomatis) sudah termasuk harga template dan tidak ditagih; hanya cetak TAMBAHAN (di depan atau Add Print di akhir) yang ditagih per lembar.
+- Sisa lembar tambahan yang boleh dibeli dihitung SERVER (`/api/print/room`): jatah 1 pekerjaan cetak = 9 lembar (cetak otomatis ikut memakai), batas per sesi, batas per event, dan "Jumlah cetak maksimal". Tamu tidak bisa lagi membayar lembar yang pasti terpotong; Add Print ditolak (409) bila jatah habis.
+- Cetak yang sudah dibayar tapi gagal (printer error) atau terpotong batas: pesan tetap tampil dan tombol Add Print berubah jadi "Cetak ulang N×" (gratis, tanpa bayar lagi). Terpotong batas menampilkan "Tercetak X dari Y lembar. Hubungi CS."
+- Perbaikan lanjutan (4 Des): tombol "Cetak ulang" hanya untuk printer gagal (bila terpotong BATAS cetak, tampil "Hubungi CS" tanpa tombol); timer layar hasil ditahan selama ada cetakan dibayar yang belum keluar (maks 3 menit lalu tutup sendiri); tes cetak/uji coba tidak lagi menghapus status "belum tercetak"; kiosk melapor ke Aktivitas ("Cetak sudah dibayar tapi belum keluar": batas tercapai / printer gagal / layar ditutup) lewat `/api/print/unprinted`; bagian cetak Rp 0 (nominal diedit di kasir) tidak lagi tampil "Cetak N× Rp 0" di photobox, kasir, Remote.
+- Tes: backend/test/print-upfront.js diperluas (otomatis + beli ≤ 9, batas per event, Add Print habis = 409). **[belum teruji alat asli]**: tombol Cetak ulang dan pesan terpotong di kiosk/printer sungguhan.
+
 ### 3 Des 2026: mode "Print di depan" + PIN khusus menu Pembayaran
 
 - **Print di depan**: Admin > Pengaturan > Cetak, centang "Mode print di depan". Di layar bayar tamu memilih jumlah cetak (0 sampai batas) dan membayar sesi + cetak sekaligus lewat satu QRIS. Total dihitung server (diskon hanya ke harga sesi, cetak tidak didiskon); batas = min(9, jumlah cetak) dikurangi cetak otomatis, dan mengikuti batas per sesi. Cetak yang sudah dibayar dicetak otomatis di layar hasil. Tombol Add Print lama tetap ada. Hanya QRIS (voucher tidak ikut). Kasir hanya melihat total; nama template diberi akhiran " + N cetak".

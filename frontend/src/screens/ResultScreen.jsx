@@ -13,7 +13,7 @@ import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import SesiDecor from "../components/SesiDecor";
 import ResultLoading from "../components/ResultLoading";
 import useShape from "../hooks/useShape";
-import { printFinal, printingCfg, printerProblem } from "../services/printService";
+import { printFinal, printingCfg, printerProblem, getPrintRoom, reportUnprinted } from "../services/printService";
 import { API_BASE } from "../services/settingsService";
 import { createPrintPayment, checkPaymentStatus } from "../services/paymentService";
 
@@ -63,12 +63,36 @@ export default function ResultScreen({ session, dispatch }) {
   const [staffWarn, setStaffWarn] = useState(null); // masalah di balik layar (filter gagal / foto mentah tak terkirim): teks kecil untuk staf, tidak mengganggu tamu
   const [printWarn, setPrintWarn] = useState(null); // printer offline / kertas habis -> "hubungi CS" (hanya peringatan, cetak tetap dicoba)
   const autoPrinted = useRef(false);
-  async function doPrint(copies) {
+  const [owed, setOwed] = useState(0); // lembar yang SUDAH DIBAYAR tapi belum tercetak (printer error / terpotong batas): tombol "Cetak ulang" tanpa bayar lagi
+  const owedRef = useRef(0); owedRef.current = owed;
+  useEffect(() => () => { if (owedRef.current > 0) reportUnprinted({ sessionId: session.sessionId, copies: owedRef.current, reason: "left" }); }, []); // layar ditutup padahal masih ada lembar dibayar yang belum tercetak -> catat untuk staf
+  useEffect(() => { // ada cetakan dibayar yang belum keluar: timer layar ditahan, tapi jangan tertahan selamanya (tamu pergi) -> tutup sendiri setelah 3 menit
+    if (!(owed > 0)) return undefined;
+    const t = setTimeout(() => dispatch({ type: "DONE" }), 180000);
+    return () => clearTimeout(t);
+  }, [owed]);
+  const [room, setRoom] = useState(null); // sisa lembar Add Print yang boleh dibeli (dari server)
+  async function doPrint(copies, paid = 0) {
     setStep("main");
     setPrintMsg({ t: "Mencetak…" });
     const r = await printFinal({ dataUrl: finalImage, sessionId: session.sessionId, copies, template: session.selectedTemplate });
-    setPrintMsg({ t: r.ok ? `Dikirim ke printer (${copies}x) ✓` : r.error, err: !r.ok });
-    setTimeout(() => setPrintMsg(null), 5000);
+    if (r.ok) {
+      const short = Math.max(0, (r.requested ?? copies) - (r.printed ?? copies)); // terpotong batas cetak
+      const owedNow = Math.min(paid, short); // yang dipotong paling dulu dianggap bagian yang dibayar (cetak otomatis gratis dicetak lebih dulu)
+      if (paid > 0) setOwed(0); // terpotong karena BATAS: cetak ulang tidak ada gunanya, jadi tidak ada tombolnya (staf yang membantu)
+      if (owedNow > 0) reportUnprinted({ sessionId: session.sessionId, copies: owedNow, reason: "quota" });
+      setPrintMsg(short > 0 ? { t: `Tercetak ${r.printed} dari ${r.requested} lembar (batas cetak tercapai). Hubungi CS.`, err: true, keep: owedNow > 0 } : { t: `Dikirim ke printer (${copies}x) ✓` });
+    } else if (paid > 0 && r.quota) {
+      setOwed(0);
+      reportUnprinted({ sessionId: session.sessionId, copies: paid, reason: "quota" });
+      setPrintMsg({ t: "Batas cetak tercapai. Hubungi CS untuk cetakan yang sudah dibayar.", err: true, keep: true });
+    } else if (paid > 0) {
+      setOwed(paid); // printer gagal: yang sudah dibayar jangan hangus, tamu boleh coba lagi gratis
+      setPrintMsg({ t: `${r.error} Cetakan yang sudah dibayar bisa dicetak ulang dengan tombol di bawah.`, err: true, keep: true });
+    } else {
+      setPrintMsg({ t: r.error, err: true }); // cetak gratis / uji coba: tidak mengubah status "belum tercetak" yang sudah ada
+    }
+    setTimeout(() => setPrintMsg((m) => (m?.keep ? m : null)), 5000); // pesan penting (ada yang dibayar tapi belum tercetak) tetap tampil
     window.dispatchEvent(new CustomEvent("popsnap:print-done", { detail: { ok: !!r.ok, error: r.error || "" } })); // dibaca Uji coba alur penuh
   }
   // Uji coba alur penuh meminta cetak 1 salinan (hanya didengar di layar ini)
@@ -91,7 +115,7 @@ export default function ResultScreen({ session, dispatch }) {
         if (payRef.current !== ticket) return;
         setPay((p) => p && { ...p, left: Math.max(0, 120 - (i + 1) * 2) });
         const st = await checkPaymentStatus(q.orderId);
-        if (st === "paid") { payRef.current++; setPay(null); return doPrint(copies); } // doPrint kembali ke layar hasil
+        if (st === "paid") { payRef.current++; setPay(null); return doPrint(copies, copies); } // doPrint kembali ke layar hasil
         if (st === "expired") break;
       }
       if (payRef.current === ticket) setPay((p) => p && { ...p, error: "Waktu pembayaran habis." });
@@ -100,6 +124,15 @@ export default function ResultScreen({ session, dispatch }) {
     }
   }
   const cancelPay = () => { payRef.current++; setPay(null); setStep("main"); };
+  // Buka pilihan jumlah Add Print: sisa jatah dihitung server (batas per sesi/event, cetak otomatis ikut terhitung). Habis -> jangan ditawarkan/ditagih.
+  async function openAddPrint() {
+    if (pcfg.price > 0) {
+      const r = await getPrintRoom({ sessionId: session.sessionId });
+      if (r !== null && r < 1) { setPrintMsg({ t: "Batas cetak tercapai, cetak tambahan tidak tersedia." , err: true }); setTimeout(() => setPrintMsg(null), 5000); return; }
+      setRoom(r);
+    } else setRoom(null);
+    setCopiesN(1); setStep("copies");
+  }
   useEffect(() => {
     if (!canPrint) return undefined;
     let dead = false;
@@ -110,7 +143,7 @@ export default function ResultScreen({ session, dispatch }) {
   useEffect(() => {
     // Cetak otomatis (pengaturan admin) + cetak yang sudah dibayar di depan (mode print di depan), digabung jadi satu pekerjaan cetak
     const totalAuto = (pcfg.auto ? pcfg.autoCopies || 1 : 0) + (session.prepaidCopies || 0);
-    if (canPrint && totalAuto > 0 && finalImage && session.sessionId && !autoPrinted.current) { autoPrinted.current = true; doPrint(Math.min(9, totalAuto)); }
+    if (canPrint && totalAuto > 0 && finalImage && session.sessionId && !autoPrinted.current) { autoPrinted.current = true; doPrint(Math.min(9, totalAuto), session.prepaidCopies || 0); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finalImage, session.sessionId]);
 
@@ -129,7 +162,7 @@ export default function ResultScreen({ session, dispatch }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingOn]);
   const loading = loadingOn && !error && !maxPassed && (!genDone || !minPassed);
-  const { remaining } = useCountdown(timeout || 1, () => timeout && (setHideQr(true), dispatch({ type: "DONE" })), timeout > 0 && !hideQr && step === "main" && !loading);
+  const { remaining } = useCountdown(timeout || 1, () => timeout && (setHideQr(true), dispatch({ type: "DONE" })), timeout > 0 && !hideQr && step === "main" && !loading && !(owed > 0));
 
   useEffect(() => {
     if (!isPhoto) return;
@@ -355,7 +388,8 @@ export default function ResultScreen({ session, dispatch }) {
         {/* Tombol akhir (desain): Add Print (merah) + Finish (hijau) berdampingan di bawah QR */}
         {(() => {
           const noPay = !!appConfig.settings?.payment?.free; // mode tanpa pembayaran: tidak ada cara bayar di booth, jadi cetak tambahan BERBAYAR disembunyikan (cetak gratis tetap ada)
-          const showAdd = canPrint && pcfg.showButton && !!finalImage && !(offline && pcfg.price > 0) && !(noPay && pcfg.price > 0); // Add Print berbayar butuh internet (QRIS)
+          const showRetry = canPrint && owed > 0 && !!finalImage; // cetak ulang gratis untuk lembar yang sudah dibayar
+          const showAdd = showRetry || canPrint && pcfg.showButton && !!finalImage && !(offline && pcfg.price > 0) && !(noPay && pcfg.price > 0); // Add Print berbayar butuh internet (QRIS)
           const showFin = !sharing.hideDone;
           const aw = P(297, 250), fw = P(260, 220), bh = P(69, 64), gap = P(103, 40), fs = P(40, 34);
           const total = (showAdd ? aw : 0) + (showAdd && showFin ? gap : 0) + (showFin ? fw : 0);
@@ -363,8 +397,8 @@ export default function ResultScreen({ session, dispatch }) {
           const y = previewOnly ? doneY : P(885, 1676, 954);
           const x0 = cx - total / 2;
           return (<>
-            {showAdd && <button type="button" className="strip-btn" onClick={() => { setCopiesN(1); setStep("copies"); }}
-              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(fs), background: "#E02843", color: "#fff" }}>Add Print</button>}
+            {showAdd && <button type="button" className="strip-btn" onClick={() => (showRetry ? doPrint(owed, owed) : openAddPrint())}
+              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(showRetry ? fs - 8 : fs), background: "#E02843", color: "#fff" }}>{showRetry ? `Cetak ulang ${owed}×` : "Add Print"}</button>}
             {showFin && <button type="button" className="strip-btn" onClick={() => dispatch({ type: "DONE" })}
               style={{ left: U(x0 + (showAdd ? aw + gap : 0)), top: U(y), width: U(fw), height: U(bh), fontSize: U(fs), background: "#ABDBAB", color: "#565656" }}>Finish</button>}
             {!printMsg && printWarn && <p style={{ left: U(cx - 300), top: U(y + bh + 14), width: U(600), margin: 0, textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: "#ffd0d0", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{printWarn}</p>}
@@ -408,7 +442,7 @@ export default function ResultScreen({ session, dispatch }) {
         {step === "copies" && (() => {
           const CH = P(1117, 1800, 1200), pw = P(882, 820), ph = 321;
           const x0 = CW / 2 - pw / 2, y0 = CH / 2 - 197.5;
-          const pillW = pw - 303, pillX = x0 + (pw - pillW) / 2, maxN = Math.max(1, pcfg.copies || 1);
+          const pillW = pw - 303, pillX = x0 + (pw - pillW) / 2, maxN = Math.max(1, Math.min(pcfg.copies || 1, room ?? 9));
           const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "#E02843", color: "#fff" };
           const total = (pcfg.price || 0) * copiesN;
           return (<>

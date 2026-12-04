@@ -69,6 +69,32 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-")); process.env.POPSN
     assert.deepStrictEqual([posted[idAdd]?.meta?.print_copies, posted[idAdd]?.meta?.print_amount], [2, 10000], "kasir menerima rincian Add Print");
     assert.strictEqual(posted[idDisc]?.meta?.print_amount, 10000); assert.strictEqual(posted[idDisc]?.meta?.discount, 2000);
     assert(!posted[idPlain]?.meta || posted[idPlain].meta.print_copies === undefined, "sesi polos tanpa rincian cetak");
+    // 8) SISA JATAH dari server: cetak otomatis (gratis, sudah di harga template) memakai jatah; per event & 9 lembar ikut dihitung
+    const room = async (q) => (await j("/api/print/room" + q)).body.max;
+    assert.strictEqual(await room("?upfront=1"), 3, "batas 4/sesi - 1 otomatis = 3");
+    await upd({ printing: { copies: 9, autoCopies: 2, limit: { enabled: false, perEvent: 5000, perSession: 4 } } });
+    assert.strictEqual(await room("?upfront=1"), 7, "tanpa batas: 9 - 2 otomatis = 7 (otomatis + beli tidak lebih dari 9 per cetak)");
+    p = await j("/api/payment/qris", { templateId: "t35", printCopies: 8 }); assert.strictEqual(p.status, 400, "8 + 2 otomatis = 10 > 9 ditolak");
+    p = await j("/api/payment/qris", { templateId: "t35", printCopies: 7 }); assert.strictEqual(p.status, 200); assert.strictEqual(p.body.amount, 35000 + 7 * 5000);
+    // batas per EVENT: 3 sudah tercetak (sesi lain), tersisa 2 untuk event
+    await upd({ printing: { copies: 5, auto: false, limit: { enabled: true, perEvent: 5, perSession: 9 } } });
+    assert.strictEqual((await j("/api/print/record", { sessionId: "S-lain", copies: 3 })).status, 200);
+    assert.strictEqual(await room("?upfront=1"), 2, "per event: 5 - 3 = 2");
+    p = await j("/api/payment/qris", { templateId: "t35", printCopies: 3 }); assert.strictEqual(p.status, 400, "3 > sisa event 2 ditolak (tidak boleh bayar lalu terpotong)");
+    p = await j("/api/payment/qris", { kind: "print", copies: 3, sessionId: "S-baru" }); assert.strictEqual(p.status, 400, "Add Print 3 > sisa 2 ditolak");
+    p = await j("/api/payment/qris", { kind: "print", copies: 2, sessionId: "S-baru" }); assert.strictEqual(p.status, 200, "Add Print 2 = sisa 2 boleh");
+    assert.strictEqual((await j("/api/print/record", { sessionId: "S-baru", copies: 2 })).status, 200);
+    assert.strictEqual(await room("?sessionId=S-baru"), 0, "jatah event habis");
+    p = await j("/api/payment/qris", { kind: "print", copies: 1, sessionId: "S-baru" }); assert.strictEqual(p.status, 409, "habis: tidak ditagih"); 
+    p = await j("/api/payment/qris", { templateId: "t35", printCopies: 1 }); assert.strictEqual(p.status, 403, "print di depan nonaktif bila jatah habis");
+    p = await j("/api/payment/qris", { templateId: "t35" }); assert.strictEqual(p.status, 200, "sesi biasa tetap bisa dibeli walau jatah cetak habis");
+    // 9) catatan untuk staf: lembar dibayar tapi tidak tercetak masuk Aktivitas (tanpa login, tidak mengubah hitungan cetak)
+    const before = (await j("/api/print/room?sessionId=S-baru")).body.max;
+    assert.strictEqual((await j("/api/print/unprinted", { sessionId: "S-baru", copies: 2, reason: "quota" })).status, 200);
+    assert.strictEqual((await j("/api/print/unprinted", { sessionId: "S-baru", copies: 99, reason: "ngawur" })).status, 200);
+    { const d = new (require("node:sqlite").DatabaseSync)(path.join(DATA, "db", "popsnap.db")); const rows = d.prepare("SELECT target, detail FROM activity_log WHERE action = 'print.unprinted' ORDER BY id").all(); d.close();
+      assert.strictEqual(rows.length, 2); assert(rows[0].detail.includes("batas cetak tercapai") && rows[0].detail.includes("2"), rows[0].detail); assert(rows[1].detail.includes("9") && rows[1].detail.includes("printer gagal"), "nilai ngawur dibatasi: " + rows[1].detail); }
+    assert.strictEqual((await j("/api/print/room?sessionId=S-baru")).body.max, before, "catatan tidak mengubah jatah cetak");
     console.log("ok  print-upfront: total sesi+cetak sekali bayar, batas dari server, diskon hanya ke sesi, ditolak bila nonaktif, Add Print lama tetap");
     done(0);
   } catch (e) { console.error("GAGAL:", e.message, "\n", log.split("\n").slice(-6).join("\n")); done(1); }

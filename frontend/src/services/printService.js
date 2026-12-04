@@ -74,12 +74,28 @@ export async function getQuota(sessionId) {
   try { return await fetch(`${API_BASE}/api/print/quota?sessionId=${encodeURIComponent(sessionId || "")}`).then((r) => r.json()); } catch { return { allowed: 99 }; }
 }
 
+/** Sisa lembar cetak TAMBAHAN yang boleh dibeli (dihitung server: batas per sesi/event, jatah 9 lembar, cetak otomatis). null = tidak bisa dicek. */
+export async function getPrintRoom({ sessionId, upfront = false } = {}) {
+  try {
+    const r = await fetch(`${API_BASE}/api/print/room?sessionId=${encodeURIComponent(sessionId || "")}${upfront ? "&upfront=1" : ""}`);
+    if (!r.ok) return null;
+    const d = await r.json();
+    return Number.isFinite(d.max) ? d.max : null;
+  } catch { return null; }
+}
+
+/** Lapor ke staf (menu Aktivitas): lembar yang sudah dibayar tapi tidak tercetak. Diam-diam; gagal kirim tidak mengganggu tamu. reason: quota | printer | left */
+export function reportUnprinted({ sessionId, copies, reason }) {
+  try { fetch(`${API_BASE}/api/print/unprinted`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, copies, reason }), keepalive: true }).catch(() => {}); } catch { /* abaikan */ }
+}
+
 /** Cetak hasil akhir. copies = jumlah salinan. Mengembalikan { ok, error? }. Hitungan cetak dicatat di backend (untuk batas per sesi / event). */
 export async function printFinal({ dataUrl, sessionId, copies = 1, template }) {
   const cfg = printingCfg();
   if (!cfg?.enabled) return { ok: false, error: "Cetak belum diaktifkan." };
   const q = await getQuota(sessionId);
-  if (q.allowed < 1) return { ok: false, error: "Batas cetak tercapai." };
+  if (q.allowed < 1) return { ok: false, error: "Batas cetak tercapai.", quota: true };
+  const requested = copies;
   copies = Math.min(copies, q.allowed);
   const unit = pickUnit(cfg, template);
   const dup = cfg.strip2x6 && (template?.canvasWidth ?? 0) > 0 && (template.canvasHeight / template.canvasWidth) >= 2.5;
@@ -92,6 +108,7 @@ export async function printFinal({ dataUrl, sessionId, copies = 1, template }) {
   else r = browserPrint(dataUrl);
   if (r.ok) {
     recordPrint({ sessionId, copies, printer: unit.name });
+    return { ...r, printed: copies, requested }; // printed < requested = terpotong batas cetak
   }
   return r;
 }
