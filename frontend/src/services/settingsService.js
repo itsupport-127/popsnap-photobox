@@ -46,7 +46,6 @@ export const verifyPaymentPin = (pin) => request("/api/payment-pin/verify", { me
 export const lockPaymentMenu = () => request("/api/payment-pin/lock", { method: "POST", body: {} }).finally(() => setPayUnlock(""));
 export const setPaymentPin = ({ pin, current }) => request("/api/payment-pin/set", { method: "POST", body: { pin, current } }).then((r) => { setPayUnlock(""); return r; });
 export const clearPaymentPin = ({ current }) => request("/api/payment-pin/clear", { method: "POST", body: { current } }).then((r) => { setPayUnlock(""); return r; });
-export const resetPaymentPin = ({ password }) => request("/api/payment-pin/reset", { method: "POST", body: { password } }).then((r) => { setPayUnlock(""); return r; });
 export const setPaymentMode = (mode) => request("/api/settings/payment-mode", { method: "PUT", body: { mode } });
 export const regeneratePosApiKey = () => request("/api/settings/pos-api-key/regenerate", { method: "POST" });
 export const getCloudStatus = () => request("/api/cloud/status");

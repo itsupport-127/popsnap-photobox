@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { getPaymentPinStatus, verifyPaymentPin, lockPaymentMenu, setPaymentPin, clearPaymentPin, resetPaymentPin } from "../services/settingsService";
+import { getPaymentPinStatus, verifyPaymentPin, lockPaymentMenu, setPaymentPin, clearPaymentPin } from "../services/settingsService";
 import { inputCls } from "./editorKit";
 import { Btn, Card, Notice, Page } from "./ui";
 
@@ -12,8 +12,6 @@ export default function PaymentLock({ children }) {
   const [pin, setPin] = useState("");
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [forgot, setForgot] = useState(false); // "Lupa PIN?": reset dengan password akun pemilik
-  const [pw, setPw] = useState("");
   const timer = useRef(null);
 
   const load = useCallback(async () => {
@@ -36,15 +34,6 @@ export default function PaymentLock({ children }) {
     finally { setBusy(false); }
   }
 
-  async function doReset(e) {
-    e?.preventDefault();
-    if (!pw) return;
-    setBusy(true); setErr(null);
-    try { await resetPaymentPin({ password: pw }); setPw(""); setForgot(false); await load(); }
-    catch (ex) { setErr(ex.message); setPw(""); }
-    finally { setBusy(false); }
-  }
-
   if (!st) return <Page title="Pembayaran">{err ? <Notice tone="warn">{err}</Notice> : <p className="text-[13px] text-[#6B7684]">Memeriksa…</p>}</Page>;
   if (st.set && !st.unlocked) {
     return (
@@ -53,21 +42,9 @@ export default function PaymentLock({ children }) {
           <form onSubmit={submit} className="p-4 flex flex-wrap items-center gap-2">
             <input type="password" autoFocus autoComplete="off" className={`${inputCls} !w-56`} value={pin} onChange={(e) => { setPin(e.target.value); setErr(null); }} placeholder="PIN Pembayaran" disabled={busy} />
             <Btn variant="primary" type="submit" disabled={busy || !pin}>Buka</Btn>
-            {err && !forgot && <span className="text-[13px] font-bold text-[#B81E36]">{err}</span>}
+            {err && <span className="text-[13px] font-bold text-[#B81E36]">{err}</span>}
           </form>
-          <div className="px-4 pb-4">
-            {!forgot ? (
-              <button type="button" className="text-[12px] font-bold text-[#E02843] hover:underline" onClick={() => { setForgot(true); setErr(null); }}>Lupa PIN?</button>
-            ) : (
-              <form onSubmit={doReset} className="flex flex-wrap items-center gap-2">
-                <span className="w-full text-[12px] text-[#55606E]">Khusus pemilik (akun yang boleh mengelola pengguna): masukkan PASSWORD akun Anda sendiri untuk menghapus PIN ini. Setelah itu buat PIN baru di halaman Pembayaran. Tercatat di Log.</span>
-                <input type="password" autoComplete="current-password" className={`${inputCls} !w-56`} value={pw} onChange={(e) => { setPw(e.target.value); setErr(null); }} placeholder="Password akun Anda" disabled={busy} />
-                <Btn variant="primary" type="submit" disabled={busy || !pw}>Reset PIN</Btn>
-                <button type="button" className="text-[12px] text-[#55606E] hover:underline" onClick={() => { setForgot(false); setPw(""); setErr(null); }}>Batal</button>
-                {err && <span className="w-full text-[13px] font-bold text-[#B81E36]">{err}</span>}
-              </form>
-            )}
-          </div>
+          <p className="px-4 pb-4 text-[12px] text-[#55606E]">Lupa PIN? Tidak bisa direset dari layar ini (supaya aman). Hubungi teknisi: reset lewat perintah di PC booth (lihat README, bagian "Kalau lupa PIN Pembayaran").</p>
         </Card>
       </Page>
     );

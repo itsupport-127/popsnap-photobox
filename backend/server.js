@@ -1526,26 +1526,6 @@ app.post("/api/payment-pin/set", requirePerm("payment.gateway"), (req, res) => {
   logActivity(req.user, had ? "payment_pin.change" : "payment_pin.create", "PIN menu Pembayaran", null, req);
   res.json({ ok: true, set: true });
 });
-// Lupa PIN Pembayaran: hanya akun yang boleh mengelola pengguna (pemilik), dengan memasukkan PASSWORD akunnya sendiri. PIN dihapus (bisa dibuat lagi),
-// semua kunci dibatalkan, dan tercatat di Log. Staf biasa (yang PIN-nya melindungi menu ini) tidak bisa memakainya.
-const payPinResetFails = new Map(); // uid -> [waktu salah]
-app.post("/api/payment-pin/reset", requirePerm("users.manage"), (req, res) => {
-  if (!settingsStore.hasPayPin()) return res.json({ ok: true, set: false });
-  const list = (payPinResetFails.get(req.user.id) || []).filter((t) => Date.now() - t < 5 * 60 * 1000);
-  payPinResetFails.set(req.user.id, list);
-  if (list.length >= 5) return res.status(429).json({ error: "Terlalu banyak percobaan. Tunggu 5 menit." });
-  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
-  const ok = row && verifyPassword(String(req.body?.password ?? ""), row.password_hash, row.password_salt);
-  if (!ok) {
-    list.push(Date.now());
-    logActivity(req.user, "payment_pin.reset_failed", "reset PIN Pembayaran: password salah", { percobaan: list.length }, req);
-    return res.status(403).json({ error: "Password akun salah." }); // 403 (bukan 401): klien logout otomatis pada 401
-  }
-  settingsStore.update({ general: { security: { clearPayPin: true } } });
-  payUnlocks.clear(); payPinFails.delete(req.user.id); payPinResetFails.delete(req.user.id);
-  logActivity(req.user, "payment_pin.reset", "PIN menu Pembayaran direset dengan password akun (lupa PIN)", null, req);
-  res.json({ ok: true, set: false });
-});
 app.post("/api/payment-pin/clear", requirePerm("payment.gateway"), (req, res) => {
   if (!settingsStore.hasPayPin()) return res.json({ ok: true, set: false });
   if (!payPinGate(req, res, req.body?.current, "hapus PIN Pembayaran")) return;

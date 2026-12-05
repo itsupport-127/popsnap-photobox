@@ -275,6 +275,15 @@ node reset-password.js admin passwordbaru123
 Kalau lupa juga username-nya, jalankan tanpa argumen yang benar (`node reset-password.js x y`)
 — nanti muncul daftar semua username yang ada.
 
+### Kalau lupa PIN Pembayaran
+Sengaja **tidak ada tombol** di aplikasi (supaya staf tidak bisa membukanya sendiri). Reset hanya bisa dari PC booth,
+dengan aplikasi POPSNAP **ditutup dulu**, di folder `backend`:
+```bash
+node reset-pay-pin.js
+```
+Hanya PIN Pembayaran yang dihapus (pengaturan lain, template, histori tetap aman) dan tercatat di Log. Setelah itu buka
+Admin > Pembayaran dan buat PIN baru. Untuk data aplikasi .exe, set `POPSNAP_DATA` ke folder datanya (sama seperti backend).
+
 **Cara nuklir (kalau di atas gak bisa dipakai)**: hapus file `backend/db/popsnap.db`,
 restart backend, akan diminta setup ulang dari awal (**PERHATIAN**: ini juga
 menghapus semua data template & histori yang tersimpan).
