@@ -286,3 +286,17 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Tes yang dijalankan dan hasilnya.
 - Yang belum teruji / risiko, tandai [belum teruji alat asli] bila perlu.
 ```
+
+## 5 Des (lanjutan 2)
+- Kamera Nikon: `LIVEVIEW_STOP` tidak lagi diulang tiap 3 dtk saat tidur (STOP ulang hanya bila ada frame baru setelah STOP terakhir). Tes: `backend/test/camera-sleep.js`.
+- `[lambat]` tidak lagi mencatat long-poll `/api/remote/ui-cmd`.
+- Zoom/geser: tombol "Lihat seluruh foto" di PhotoAdjustModal (foto utuh + bingkai slot, area gelap = terpotong). Batas zoom-out sudah dijaga `clampAdjust` (z minimal 1 = menutup slot).
+- Live/GIF template: klip yang jauh lebih pendek dari klip lain (<40%) dianggap foto diam, tidak memendekkan Live semua slot (`utils/animate.js`).
+- Editor: kalau sesi foto berakhir lebih awal (waktu habis) dan foto < slot, tombol NEXT tetap muncul begitu semua foto yang ada terpasang (dulu butuh semua slot terisi -> tamu menunggu timer editor). Slot sisa kosong.
+- Timer sesi foto: waktu hanya berjalan saat menunggu tamu (idle/menunggu ketukan), berhenti saat hitung mundur/kilatan/tampil foto/jeda, jadi foto yang sedang berjalan selalu selesai dulu sebelum popup "waktu habis". Peringatan 30 detik terakhir: banner merah berkedip + timer merah. Tambah waktu tetap satu kali.
+- QRIS: layar "Waktu pembayaran habis" tidak lagi menghentikan pengecekan QRIS; tamu yang membayar di detik terakhir langsung dilanjutkan ke sesi (selama layar itu masih tampil). Server sudah punya pelunasan otomatis untuk QRIS yang menggantung.
+- Cek tata letak thumbnail sesi foto untuk 9-20 foto (hitungan ukuran, bukan di browser): muat di area tanpa meluber; 16+ foto thumbnail kecil (portrait tegak sekitar 47-61 px).
+- Zoom/geser: pratinjau (Editor + jendela Zoom) kini menggeser FOTO UTUH seukuran cover (komponen baru `AdjustedPhoto`), sama dengan hasil akhir `composeImage`. Dulu foto sudah dipotong seukuran slot sebelum digeser, jadi geser kanan/kiri di zoom 100% memunculkan celah kosong (layar tampak abu-abu di sisi). Dicek geometri di Chromium untuk beberapa rasio foto/slot: tidak ada celah.
+- Jendela Zoom & geser: tampilan bawaan sekarang foto utuh + bingkai slot (gelap = terpotong, terang = masuk slot); zoom mengubah ukuran bingkai. Tombol untuk beralih ke "Lihat hasil di slot".
+- Preset pengaturan (Admin > Pengaturan > "Preset"): simpan pengaturan layar ini dengan nama (mis. "Event 1 slot", "Event 4 slot"), terapkan lagi kapan saja (dimuat ke layar, aktif setelah Save), hapus. Isi = ekspor pengaturan (tanpa pembayaran/PIN/kamera/nama printer). Disimpan di database (app_settings 'presets', maks 20), tercatat di Log. API /api/presets (izin settings.manage). Tes: backend/test/presets.js. Tampilan Admin baru lolos build, belum dicoba di browser.
+- Cek Siap Buka: status printer utama & kedua dari Windows (offline / kertas habis / macet / pintu terbuka) kini jadi peringatan. Pembacaan status belum teruji di Windows asli.

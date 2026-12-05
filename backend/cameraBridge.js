@@ -238,7 +238,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
   const loops = new Set(); // aliran yang sedang berjalan; hanya yang pertama (pemimpin) boleh menyalakan / menghidupkan ulang live view
   const touch = () => { lastActivityAt = Date.now(); };
   // Tidur: booth di layar Start tanpa tamu -> live view dimatikan walau ada aliran terbuka (lihat shouldSleepStream). Otomatis 'bangun' begitu layar bukan Start.
-  let sleepingFlag = false;
+  let sleepingFlag = false, sleepStopAt = 0;
   const isFrontIdle = () => { try { return !!(frontIdle && frontIdle()); } catch { return false; } };
   const isSleeping = () => sleepingFlag && isFrontIdle();
   const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && !isSleeping() && (!lastPutAt || Date.now() - lastPutAt > 6000) });
@@ -284,7 +284,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
         if (b) {
           // Nikon / Canon: setelah jepret, program perantara menyalakan live view sendiri. Mengganti ISO / mengirim LIVEVIEW_START tepat saat itu membuat kamera 'DeviceBusy' dan live view mati berulang-ulang (macet di tengah sesi). Tunggu live view jalan lagi (maks 2,5 dtk) dulu.
           const nikonSettle = !!b.native && capturing === 0 && captureEndedAt > 0; // Nikon & Canon: keduanya menyalakan live view sendiri setelah jepret
-          if (nikonSettle && !b.lvOn && (b.lastFrameAt || 0) > captureEndedAt) b.lvOn = true;
+          if (nikonSettle && !b.lvOn && !isSleeping() && (b.lastFrameAt || 0) > captureEndedAt) b.lvOn = true;
           const settling = nikonSettle && !b.lvOn && now - captureEndedAt < 2500;
           // Jadwal: ganti periode (mis. masuk jam malam) -> terapkan setelan baru di sela sesi, tidak pernah saat jepret
           const sk = activePeriod()?.id || "";
@@ -409,8 +409,8 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
       if (sleepingFlag && !fi) { sleepingFlag = false; log("live view bangun (layar booth bukan Start lagi)"); }
       else if (!sleepingFlag && shouldSleepStream({ ...st, frontIdle: fi })) {
         sleepingFlag = true; log(`live view ditidurkan (booth di layar Start, tanpa tamu${clients ? `, ${clients} aliran terbuka tidak menahan lagi` : ""})`);
-        if (lvNow) stopLV();
-      } else if (sleepingFlag && lvNow) stopLV(); // menyala sendiri (mis. setelah sambung ulang): tidurkan lagi
+        sleepStopAt = Date.now(); if (lvNow) stopLV();
+      } else if (sleepingFlag && lvNow && (dig || (b.lastFrameAt || 0) > sleepStopAt)) { sleepStopAt = Date.now(); stopLV(); } // ada frame BARU setelah STOP (menyala sendiri, mis. setelah sambung ulang): tidurkan lagi. Cukup sekali per kejadian, bukan tiap 3 dtk
       if (dig) {
         if (!sleepingFlag && shouldIdleOff({ ...st, lvOn })) { lvOn = false; log("live view dimatikan (booth menganggur)"); dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); }
         return;

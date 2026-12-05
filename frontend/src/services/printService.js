@@ -56,7 +56,7 @@ function pickUnit(cfg, template) {
 }
 
 // Status printer Windows (bitmask PRINTER_STATUS_*): error, kertas macet, kertas habis, masalah kertas, offline, pintu terbuka.
-const PRINTER_BAD = 0x2 | 0x8 | 0x10 | 0x20 | 0x80 | 0x400000;
+export const PRINTER_BAD = 0x2 | 0x8 | 0x10 | 0x20 | 0x80 | 0x400000;
 /** Peringatan untuk layar tamu: printer utama tidak terdeteksi / offline / kertas habis. null = tampak normal atau tidak bisa diperiksa. Hanya peringatan, tidak memblokir cetak. */
 export async function printerProblem(cfg = printingCfg(), which = "main") {
   const p = el();

@@ -82,7 +82,9 @@ export default function EditorScreen({ session, dispatch }) {
   // chosen[n] = indeks foto di slot n, atau null kalau slot kosong
   const chosen = Array.from({ length: requiredSlots }, (_, i) => session.photosForTemplate[i] ?? null);
   const filled = chosen.filter((v) => v != null).length;
-  const full = filled >= requiredSlots;
+  // "Penuh" = semua foto yang ADA sudah dipasang. Kalau sesi berakhir lebih awal (waktu habis) fotonya lebih sedikit dari slot,
+  // slot sisanya dibiarkan kosong — tanpa ini tombol NEXT tidak pernah muncul dan tamu terjebak menunggu timer editor.
+  const full = filled >= Math.max(1, Math.min(requiredSlots, session.shots.length));
   const { filter, mirror } = session.editorState;
   // Turunan: pilihan yang slotnya sudah kosong diabaikan; bingkai tidak penuh -> kembali ke langkah 1
   const selectedSlot = selectedSlotRaw != null && chosen[selectedSlotRaw] != null ? selectedSlotRaw : null;

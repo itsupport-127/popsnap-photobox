@@ -166,7 +166,7 @@ app.use(cors());
 {
   let slowLogged = 0, slowWindow = Date.now();
   app.use((req, res, next) => {
-    if (req.path === "/api/camera/dslr/stream") return next();
+    if (req.path === "/api/camera/dslr/stream" || req.path === "/api/remote/ui-cmd") return next(); // keduanya memang menahan koneksi lama (aliran / long-poll 20 dtk)
     const t0 = Date.now();
     res.on("finish", () => {
       const ms = Date.now() - t0;
@@ -1575,6 +1575,46 @@ app.put("/api/settings", requirePerm("settings.manage", "payment.gateway"), (req
 });
 
 // Admin DAN kasir boleh ganti mode pembayaran (misal: internet mati -> voucher saja).
+// ---------- Preset pengaturan (mis. "1 slot", "4 slot" untuk event) ----------
+// Isi preset = hasil ekspor pengaturan di Admin (tanpa pembayaran, PIN, perangkat kamera, nama printer). Disimpan di database (app_settings 'presets').
+// Menerapkan preset dilakukan di layar Admin (dimuat lalu ditekan Save), jadi server hanya menyimpan / membaca daftar.
+const PRESET_KEY = "presets", PRESET_MAX = 20, PRESET_BYTES = 300 * 1024;
+const loadPresets = () => { try { const v = JSON.parse(db.prepare("SELECT value FROM app_settings WHERE key = ?").get(PRESET_KEY)?.value || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+const savePresets = (o) => db.prepare("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(PRESET_KEY, JSON.stringify(o));
+const presetName = (n) => String(n || "").trim().replace(/\s+/g, " ").slice(0, 40);
+app.get("/api/presets", requirePerm("settings.manage"), (req, res) => {
+  const all = loadPresets();
+  res.json({ presets: Object.entries(all).map(([name, p]) => ({ name, savedAt: p.savedAt || null })).sort((a, b) => a.name.localeCompare(b.name)) });
+});
+app.get("/api/presets/:name", requirePerm("settings.manage"), (req, res) => {
+  const p = loadPresets()[presetName(req.params.name)];
+  if (!p) return res.status(404).json({ error: "Preset tidak ditemukan." });
+  res.json({ name: presetName(req.params.name), data: p.data });
+});
+app.put("/api/presets/:name", requirePerm("settings.manage"), (req, res) => {
+  const name = presetName(req.params.name);
+  const data = req.body?.data;
+  if (!name) return res.status(400).json({ error: "Nama preset kosong." });
+  if (!data || data.format !== "popsnap-settings" || typeof data.settings !== "object") return res.status(400).json({ error: "Isi preset bukan ekspor pengaturan POPSNAP." });
+  if (JSON.stringify(data).length > PRESET_BYTES) return res.status(413).json({ error: "Preset terlalu besar." });
+  const all = loadPresets();
+  const isNew = !all[name];
+  if (isNew && Object.keys(all).length >= PRESET_MAX) return res.status(400).json({ error: `Maksimal ${PRESET_MAX} preset. Hapus yang tidak dipakai.` });
+  all[name] = { savedAt: new Date().toISOString(), data };
+  savePresets(all);
+  logActivity(req.user, isNew ? "preset.create" : "preset.update", name, null, req);
+  res.json({ ok: true, name });
+});
+app.delete("/api/presets/:name", requirePerm("settings.manage"), (req, res) => {
+  const name = presetName(req.params.name);
+  const all = loadPresets();
+  if (!all[name]) return res.status(404).json({ error: "Preset tidak ditemukan." });
+  delete all[name];
+  savePresets(all);
+  logActivity(req.user, "preset.delete", name, null, req);
+  res.json({ ok: true });
+});
+
 app.put("/api/settings/payment-mode", requirePerm("payment.mode"), requirePayUnlock, async (req, res) => {
   const prevMode = settingsStore.load().payment.mode;
   if (!settingsStore.setPaymentMode(req.body?.mode)) {

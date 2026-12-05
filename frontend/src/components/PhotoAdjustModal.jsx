@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import FilteredImg from "./FilteredImg";
+import AdjustedPhoto from "./AdjustedPhoto";
 import { ADJ_MAX, clampAdjust, isNeutral, overflowFrac } from "../utils/photoAdjust";
 
 /**
@@ -14,6 +15,7 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
   const slot = slots.find((s) => s.n === cur) ?? slots[0];
   const [photoAR, setPhotoAR] = useState(null);
   const [a, setA] = useState({ z: 1, tx: 0, ty: 0 });
+  const [full, setFull] = useState(true); // bawaan: foto utuh + bingkai slot (area gelap di luar bingkai = terpotong); tombol untuk melihat hasil di slot
   const boxRef = useRef(null);
   const pts = useRef(new Map());
   const gest = useRef(null);
@@ -36,6 +38,7 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
   if (!slot) return null;
   const AR = slot.aspect || 1;
   const pAR = photoAR || AR;
+  const cwF = pAR > AR ? pAR / AR : 1, chF = pAR > AR ? 1 : AR / pAR;
   const clamp = (v) => clampAdjust(v, AR, pAR);
   const commit = (v) => onChange(cur, isNeutral(v) ? null : v);
   const apply = (v, save = false) => { const c = clamp(v); setA(c); if (save) commit(c); return c; };
@@ -58,7 +61,9 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
       const [p, q] = [...pts.current.values()];
       apply({ ...live.current, z: g.z0 * (Math.hypot(p.x - q.x, p.y - q.y) / g.d0) });
     } else if (g.mode === "pan") {
-      apply({ ...live.current, tx: g.tx0 + (e.clientX - g.x0) / g.w, ty: g.ty0 + (e.clientY - g.y0) / g.h });
+      const dx = (e.clientX - g.x0) / g.w, dy = (e.clientY - g.y0) / g.h;
+      if (full) apply({ ...live.current, tx: g.tx0 - dx * live.current.z * cwF, ty: g.ty0 - dy * live.current.z * chF });
+      else apply({ ...live.current, tx: g.tx0 + dx, ty: g.ty0 + dy });
     }
   };
   const up = (e) => {
@@ -72,6 +77,9 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
   const wheel = (e) => setZoom(live.current.z * Math.exp(-e.deltaY * 0.0015), true);
 
   const { fx, fy } = overflowFrac(a.z, AR, pAR);
+  // Bingkai slot di atas foto utuh (pecahan lebar/tinggi foto)
+  const wF = 1 / (a.z * cwF), hF = 1 / (a.z * chF);
+  const winL = 0.5 - a.tx / (a.z * cwF) - wF / 2, winT = 0.5 - a.ty / (a.z * chF) - hF / 2;
   const canPan = fx > 0.001 || fy > 0.001;
   const btn = "px-5 py-3 rounded-full font-bold text-[18px] border-2 border-black/80";
   const round = { width: 56, height: 56, borderRadius: "50%", border: "2px solid #000", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" };
@@ -88,15 +96,24 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
             ))}
           </div>
         )}
-        {/* Jendela slot: persis bentuk slot di template */}
+        {/* Jendela slot: persis bentuk slot di template — atau, kalau "Lihat seluruh foto" aktif, foto utuh dengan bingkai slot */}
+        {full ? (
+          <div ref={boxRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
+            style={{ position: "relative", overflow: "hidden", aspectRatio: String(pAR), width: `min(86vw, calc(44vh * ${pAR}))`, maxWidth: "100%", background: "#222", touchAction: "none", cursor: "grab", userSelect: "none" }}>
+            <FilteredImg src={slot.url} filterId={filterId} mirror={mirror} style={{ width: "100%", height: "100%", objectFit: "fill", display: "block", pointerEvents: "none" }} />
+            <div style={{ position: "absolute", left: `${winL * 100}%`, top: `${winT * 100}%`, width: `${wF * 100}%`, height: `${hF * 100}%`, boxSizing: "border-box", border: "2px solid rgba(255,255,255,.9)", boxShadow: "0 0 0 9999px rgba(0,0,0,.5)", pointerEvents: "none", borderRadius: 6 }} />
+          </div>
+        ) : (
         <div ref={boxRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
           style={{ position: "relative", overflow: "hidden", aspectRatio: String(AR), width: `min(86vw, calc(44vh * ${AR}))`, maxWidth: "100%", background: "#222", borderRadius: slot.radius || 0, border: "3px solid #E02843", touchAction: "none", cursor: canPan ? "grab" : "default", userSelect: "none" }}>
-          <div style={{ position: "absolute", inset: 0, transformOrigin: "center", transform: `translate(${a.tx * 100}%, ${a.ty * 100}%) scale(${a.z})` }}>
-            <FilteredImg src={slot.url} filterId={filterId} mirror={mirror} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", pointerEvents: "none" }} />
-          </div>
+          <AdjustedPhoto url={slot.url} slotAR={AR} adj={a} radius={0} mirror={mirror} filterId={filterId} />
         </div>
+        )}
+        <button type="button" className={btn} style={{ background: full ? "#111" : "#fff", color: full ? "#fff" : "#000", padding: "8px 18px", fontSize: 16 }} onClick={() => setFull((v) => !v)}>
+          {full ? "Lihat hasil di slot" : "Lihat seluruh foto"}
+        </button>
         <p style={{ margin: 0, fontSize: 15, color: "#55606E", textAlign: "center" }}>
-          {a.z <= 1.005 && !canPan ? "Perbesar dulu untuk menggeser foto" : canPan ? "Geser foto dengan jari · cubit atau tombol +/− untuk zoom" : "Geser tidak diperlukan"}
+          {full ? "Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit" : a.z <= 1.005 && !canPan ? "Perbesar dulu untuk menggeser foto" : canPan ? "Geser foto dengan jari · cubit atau tombol +/− untuk zoom" : "Geser tidak diperlukan"}
         </p>
         <div className="flex items-center gap-3 w-full" style={{ maxWidth: 420 }}>
           <button type="button" aria-label="Perkecil" onClick={() => setZoom(live.current.z - 0.25, true)} style={round}><Minus size={26} /></button>

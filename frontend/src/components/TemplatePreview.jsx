@@ -2,6 +2,7 @@ import { slotColor } from "../utils/slotColors";
 import FilteredImg from "./FilteredImg";
 import { STAR_POINTS } from "../utils/composeImage";
 import React from "react";
+import AdjustedPhoto from "./AdjustedPhoto";
 
 // ==========================================================
 // Renderer CSS bersama buat template. Semua ukuran (teks, garis tepi, radius)
@@ -103,15 +104,19 @@ export function LayerContent({ layer, canvasWidth, canvasHeight, photoUrl, filte
   if (layer.type === "photo-slot") {
     if (photoUrl) {
       const adj = adjust && (adjust.z > 1.001 || Math.abs(adjust.tx || 0) > 0.001 || Math.abs(adjust.ty || 0) > 0.001) ? adjust : null;
-      // Zoom & geser (Editor > Zoom / Geser): lapisan dalam digeser (persen dari ukuran slot) lalu diperbesar, dipotong tepi slot
-      const zoomWrap = (child) => adj ? (
-        <div style={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: radius, pointerEvents: "none" }}>
-          <div style={{ width: "100%", height: "100%", transformOrigin: "center", transform: `translate(${(adj.tx || 0) * 100}%, ${(adj.ty || 0) * 100}%) scale(${adj.z || 1})` }}>{child}</div>
-        </div>
-      ) : child;
+      // Zoom & geser (Editor > Zoom / Geser): foto utuh digeser (persen dari ukuran slot) lalu diperbesar, dipotong tepi slot — lihat AdjustedPhoto
+      if (adj) {
+        const slotAR = (layer.widthPct * canvasWidth) / Math.max(1e-6, layer.heightPct * canvasHeight);
+        return (
+          <>
+            <AdjustedPhoto url={photoUrl} slotAR={slotAR} adj={adj} radius={radius} mirror={mirror} filterId={filterId} filter={filter} />
+            {stroke}
+          </>
+        );
+      }
       return (
         <>
-          {zoomWrap(filterId !== undefined ? (
+          {(filterId !== undefined ? (
             <FilteredImg src={photoUrl} filterId={filterId} mirror={mirror} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: radius, pointerEvents: "none" }} />
           ) : (
             <img src={photoUrl} alt="" draggable={false}

@@ -137,6 +137,10 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
     const bmps = shotIdx == null ? [] : await clipBitmaps(getClip(shotIdx), cfg);
     perSlot.push({ shotIdx, bmps });
   }
+  // Klip yang jauh lebih pendek dari yang lain (kamera sempat macet / live view terhenti saat jepret) dianggap tidak ada:
+  // slotnya diisi foto diam, supaya SATU klip jelek tidak memendekkan Live semua slot (dulu jadi 1 frame / kedip).
+  const longest = Math.max(0, ...perSlot.map((p) => p.bmps.length));
+  for (const p of perSlot) if (p.bmps.length > 0 && p.bmps.length < Math.max(2, longest * 0.4)) { p.rawB = p.bmps; p.bmps = []; }
   const withClip = perSlot.filter((p) => p.bmps.length > 0);
   if (withClip.length === 0) return result; // tidak ada klip terekam (kamera DSLR / fitur baru dinyalakan) -> hanya foto biasa
   const count = Math.min(...withClip.map((p) => p.bmps.length));
@@ -169,13 +173,14 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
     if (lutF) { try { lut = await loadLut(lutF.url, lutF.size); } catch { lut = null; } }
     let done = 0;
     for (const p of perSlot) {
-      if (p.bmps.length === 0) continue;
-      const w = evenSize(p.bmps[0].width), h = evenSize(p.bmps[0].height);
+      const src0 = p.rawB ?? p.bmps; // klip pendek tetap jadi klip mentah sendiri
+      if (src0.length === 0) continue;
+      const w = evenSize(src0[0].width), h = evenSize(src0[0].height);
       const cv = document.createElement("canvas");
       cv.width = w; cv.height = h;
       const cx = cv.getContext("2d");
       const rendered = [];
-      for (const b of p.bmps) {
+      for (const b of src0) {
         cx.setTransform(1, 0, 0, 1, 0, 0);
         cx.clearRect(0, 0, w, h);
         if (editorState.mirror) { cx.translate(w, 0); cx.scale(-1, 1); }

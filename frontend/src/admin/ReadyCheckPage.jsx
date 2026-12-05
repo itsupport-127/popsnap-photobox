@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE } from "../services/settingsService";
 import { authHeader } from "../services/authService";
-import { listPrinters, printTestPage, canSilentPrint } from "../services/printService";
+import { listPrinters, printTestPage, canSilentPrint, PRINTER_BAD } from "../services/printService";
 import { useNavigate } from "react-router-dom";
 import { Btn, Card, Notice, Page } from "./ui";
 import { getTestInfo, startTestRun, setPendingRun } from "../services/testRunService";
@@ -86,7 +86,14 @@ async function runChecks() {
     const r = await listPrinters();
     const want = pr.main?.name;
     const found = r.ok && (want ? r.printers.some((p) => p.name === want) : r.printers.length > 0);
-    add("Printer", found ? "ok" : "bad", found ? `Terpasang: ${want || r.printers.find((p) => p.isDefault)?.name || r.printers[0].name}.` : want ? `Printer "${want}" tidak ditemukan di Windows.` : "Tidak ada printer di Windows.", found ? undefined : "Cek printer menyala dan terhubung, lalu Pengaturan > Cetak.");
+    const mainP = found ? (want ? r.printers.find((p) => p.name === want) : r.printers.find((p) => p.isDefault) || r.printers[0]) : null;
+    const sick = mainP && (Number(mainP.status) & PRINTER_BAD);
+    add("Printer", !found ? "bad" : sick ? "warn" : "ok", found ? `Terpasang: ${mainP.name}${sick ? ` — Windows melaporkan masalah (offline / kertas habis / macet / pintu terbuka, kode ${Number(mainP.status)}).` : "."}` : want ? `Printer "${want}" tidak ditemukan di Windows.` : "Tidak ada printer di Windows.", !found ? "Cek printer menyala dan terhubung, lalu Pengaturan > Cetak." : sick ? "Periksa kertas, tinta, kabel, dan antrean cetak di Windows (Printers & scanners)." : undefined);
+    if (found && pr.second?.name) {
+      const p2 = r.printers.find((p) => p.name === pr.second.name);
+      const sick2 = p2 && (Number(p2.status) & PRINTER_BAD);
+      add("Printer kedua", !p2 ? "bad" : sick2 ? "warn" : "ok", !p2 ? `Printer "${pr.second.name}" tidak ditemukan di Windows.` : sick2 ? `${p2.name} — Windows melaporkan masalah (kode ${Number(p2.status)}).` : `Terpasang: ${p2.name}.`, !p2 || sick2 ? "Periksa printer kedua, atau matikan cetak bergantian di Pengaturan > Cetak." : undefined);
+    }
   }
 
   // Galeri / kasir

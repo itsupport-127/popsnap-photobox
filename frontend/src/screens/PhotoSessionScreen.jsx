@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import appConfig from "../config/appConfig";
 import useCountdown from "../hooks/useCountdown";
 import useCamera from "../hooks/useCamera";
@@ -82,7 +82,6 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   const needed = session.shotIndex < totalShots;
   const paused = showTimeoutPopup || confirmCancel || previewIdx !== null;
 
-  const { remaining, addSeconds } = useCountdown(appConfig.timers.photoSession, () => setShowTimeoutPopup(true), needed);
 
   // Mode ketuk: "all" = tiap foto diketuk; "first" = ketuk sekali di foto pertama (atau saat retake), sisanya otomatis
   const scopeFirst = cap.manualTrigger !== false && cap.manualScope === "first";
@@ -115,6 +114,13 @@ export default function PhotoSessionScreen({ session, dispatch }) {
     },
     onCaptured: (photo) => dispatch({ type: "CAPTURE_SHOT", payload: { photo } }),
   });
+
+  // Waktu sesi hanya berjalan saat kita MENUNGGU tamu (menunggu ketukan / diam). Saat hitung mundur, kilatan, tampil foto, dan jeda
+  // (kamera yang bekerja) waktu berhenti -> kamera lambat tidak memakan waktu tamu, dan foto yang sedang berjalan selalu diselesaikan
+  // dulu: popup "waktu habis" baru muncul setelah itu, sebelum foto berikutnya dimulai.
+  const onTimeUp = useCallback(() => setShowTimeoutPopup(true), []);
+  const waitingForGuest = seq.phase === "idle" || seq.phase === "await";
+  const { remaining, addSeconds } = useCountdown(appConfig.timers.photoSession, onTimeUp, needed && !showTimeoutPopup && waitingForGuest);
 
   function handleRetake(index) {
     if (session.retakesUsed >= maxRetakes || session.retakeAt != null) return;
@@ -258,6 +264,8 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   const fullscreen = seq.phase === "countdown" || seq.phase === "flash" || (seq.phase === "await" && !reviewing);
 
   const taken = Math.min(session.shots.length, totalShots);
+  // Peringatan jelas 30 detik terakhir (tamu sering tidak melihat angka kecil di pojok)
+  const warnTime = !reviewing && needed && !showTimeoutPopup && remaining > 0 && remaining <= 30;
   const timerText = fmtT(reviewing ? Math.max(0, reviewLeft) : remaining);
 
   // Pratinjau akhir: ukuran tile
@@ -384,7 +392,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
 
         {/* Tombol batal (kiri atas) + hitung mundur sesi (kanan atas) */}
         {!cap.hideCancel && !(reviewReached && retakeAt == null) && <button onClick={() => (reviewReached ? dispatch({ type: "CANCEL_RETAKE" }) : setConfirmCancel(true))} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>✕ Batal</button>}
-        <div className="pay-timer" role="timer" style={{ left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
+        <div className="pay-timer" role="timer" style={{ ...(warnTime ? { background: "#E02843", color: "#fff" } : null), left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
 
         {/* Baris bawah (desain): Take | logo | Retake */}
         <div className="pay-timer" style={{ left: U(V(228, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(32)}`, fontSize: U(34), fontWeight: 700 }}>Take : {taken}/{totalShots}</div>
@@ -428,6 +436,14 @@ export default function PhotoSessionScreen({ session, dispatch }) {
               <button onClick={() => setPreviewIdx(null)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-6 py-2.5">Tutup</button>
               {retakesLeft > 0 && <button onClick={() => handleRetake(previewIdx)} className="btn-pop btn-flash px-6 py-2.5">↺ Retake foto ini</button>}
             </div>
+          </div>
+        </div>
+      )}
+
+      {warnTime && (
+        <div className="absolute left-0 right-0 z-20 flex justify-center pointer-events-none" style={{ top: "3%" }}>
+          <div className="animate-pulse" style={{ background: "#E02843", color: "#fff", fontWeight: 800, fontSize: "clamp(20px, 3.4vmin, 44px)", padding: "0.4em 1em", borderRadius: 999, border: "3px solid #fff", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
+            Sisa waktu {remaining} detik — segera ambil foto!
           </div>
         </div>
       )}

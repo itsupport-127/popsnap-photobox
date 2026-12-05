@@ -106,3 +106,9 @@ export { API_BASE };
 export const browseFolders = (dir = "") => request(`/api/system/browse?path=${encodeURIComponent(dir)}`);
 export const makeFolder = (parent, name) => request("/api/system/mkdir", { method: "POST", body: { parent, name } });
 export const pickFolderNative = (start = "") => request("/api/system/pick-folder", { method: "POST", body: { start } });
+
+// ---------- Preset pengaturan (mis. "1 slot" / "4 slot" untuk event) ----------
+export async function listPresets() { return (await request("/api/presets"))?.presets ?? []; }
+export async function getPreset(name) { return (await request(`/api/presets/${encodeURIComponent(name)}`))?.data ?? null; }
+export async function savePreset(name, data) { return request(`/api/presets/${encodeURIComponent(name)}`, { method: "PUT", body: { data } }); }
+export async function deletePreset(name) { return request(`/api/presets/${encodeURIComponent(name)}`, { method: "DELETE" }); }

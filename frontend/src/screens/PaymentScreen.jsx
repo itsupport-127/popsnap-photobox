@@ -32,6 +32,7 @@ export default function PaymentScreen({ session, dispatch }) {
   const [offline, setOffline] = useState(false); // internet booth mati -> QRIS cashless tidak bisa
   const [methods, setMethods] = useState(null); // null = lagi memeriksa; ["voucher"] / ["qris"] / ["voucher","qris"]
   const pollIntervalRef = useRef(null);
+  const expiredRef = useRef(false); // layar "waktu pembayaran habis" sedang tampil
   const autoPickedRef = useRef(false);
   // Diskon kasir (hanya kalau admin menyalakan & internet/kasir terhubung). quote = promo otomatis; codeRef = kode yang diketik tamu.
   const [discountOn, setDiscountOn] = useState(false);
@@ -97,7 +98,8 @@ export default function PaymentScreen({ session, dispatch }) {
   // Layar "Waktu pembayaran habis" tidak boleh menunggu selamanya kalau tamu sudah pergi: kembali otomatis setelah 30 detik
   useEffect(() => {
     if (session.paymentStatus !== "expired") return;
-    if (pollIntervalRef.current) { clearInterval(pollIntervalRef.current); pollIntervalRef.current = null; } // pembayaran sudah kedaluwarsa: hentikan pengecekan QRIS
+    // Pengecekan QRIS TIDAK dihentikan: tamu yang membayar di detik terakhir tetap dikenali selama layar "waktu habis" tampil (sampai kembali otomatis)
+    expiredRef.current = true;
     const t = setTimeout(goBack, (appConfig.timers.paymentExpired || 30) * 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,7 +162,7 @@ export default function PaymentScreen({ session, dispatch }) {
         if (status === "paid") {
           clearInterval(me); pollIntervalRef.current = null;
           setQrisPaid(true);
-          paidTimerRef.current = setTimeout(() => dispatch({ type: "PAYMENT_SUCCESS", payload: { sessionId: id } }), 2200);
+          paidTimerRef.current = setTimeout(() => dispatch({ type: "PAYMENT_SUCCESS", payload: { sessionId: id } }), expiredRef.current ? 0 : 2200);
           return;
         }
       }

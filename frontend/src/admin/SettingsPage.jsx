@@ -1,7 +1,7 @@
 import { buildExport, applyImport, downloadJson } from "./settingsTransfer";
 import useUnsavedGuard from "./useUnsavedGuard";
 import React, { useEffect, useRef, useState } from "react";
-import { getAdminSettings, getStoreSettings, saveAdminSettings, saveStoreSettings } from "../services/settingsService";
+import { getAdminSettings, getStoreSettings, saveAdminSettings, saveStoreSettings, listPresets, getPreset, savePreset, deletePreset } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
 import { Btn, Card, Notice, Page, useSavedFlag } from "./ui";
 import { Row } from "./settings/controls";
@@ -42,6 +42,31 @@ export default function SettingsPage() {
   const [q, setQ] = useState("");
   const bodyRef = useRef(null);
   const importRef = useRef(null);
+  // Preset pengaturan: simpan pengaturan di layar ini dengan nama, lalu terapkan kapan saja (diterapkan setelah Save)
+  const [presetOpen, setPresetOpen] = useState(false);
+  const [presets, setPresets] = useState([]);
+  const [presetName, setPresetName] = useState("");
+  const [presetMsg, setPresetMsg] = useState(null);
+  const loadPresetList = () => listPresets().then(setPresets).catch((e) => setPresetMsg(e.message));
+  async function doSavePreset() {
+    const n = presetName.trim();
+    if (!n) return setPresetMsg("Isi nama preset dulu.");
+    if (presets.some((p) => p.name === n) && !window.confirm(`Preset "${n}" sudah ada. Timpa dengan pengaturan di layar ini?`)) return;
+    try { await savePreset(n, buildExport(s)); setPresetMsg(`Preset "${n}" tersimpan.`); setPresetName(""); loadPresetList(); }
+    catch (e) { setPresetMsg(e.message); }
+  }
+  async function doApplyPreset(n) {
+    try {
+      const { next, changed } = applyImport(s, await getPreset(n));
+      if (!changed) return setPresetMsg(`Pengaturan "${n}" sama dengan yang sekarang. Tidak ada yang berubah.`);
+      setS(next); setError(null); setPresetOpen(false);
+      window.alert(`Preset "${n}": ${changed} pengaturan dimuat. Periksa lalu tekan Save untuk menerapkan (Cancel untuk membatalkan).`);
+    } catch (e) { setPresetMsg(e.message); }
+  }
+  async function doDeletePreset(n) {
+    if (!window.confirm(`Hapus preset "${n}"?`)) return;
+    try { await deletePreset(n); loadPresetList(); setPresetMsg(`Preset "${n}" dihapus.`); } catch (e) { setPresetMsg(e.message); }
+  }
   const [s, setS] = useState(null);
   const original = useRef(null);
   const [storeName, setStoreName] = useState("");
@@ -148,6 +173,7 @@ export default function SettingsPage() {
             <button type="button" onClick={exportSettings} className="text-[12px] text-[#4082AE] hover:underline" title="Unduh pengaturan booth ini sebagai berkas (tanpa data pembayaran, PIN, kamera & printer PC ini)">Ekspor</button>
             <button type="button" onClick={() => importRef.current?.click()} className="text-[12px] text-[#4082AE] hover:underline" title="Muat pengaturan dari berkas ekspor PC lain (diterapkan setelah Save)">Impor</button>
             <input ref={importRef} type="file" accept="application/json,.json" onChange={importSettings} className="hidden" aria-label="Berkas pengaturan" />
+            <button type="button" onClick={() => { setPresetOpen((v) => !v); setPresetMsg(null); if (!presetOpen) loadPresetList(); }} className="text-[12px] text-[#4082AE] hover:underline" title="Simpan / terapkan paket pengaturan, mis. untuk event 1 slot atau 4 slot">Preset</button>
           </div>
           <div className="relative w-full max-w-sm">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari pengaturan… (mis. countdown, printer, voucher)" aria-label="Cari pengaturan"
@@ -155,6 +181,23 @@ export default function SettingsPage() {
             {q && <button onClick={() => setQ("")} aria-label="Hapus pencarian" className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6B7684] hover:text-[#181B23] text-[16px] leading-none px-1">×</button>}
           </div>
         </div>
+        {presetOpen && (
+          <div className="mt-3 bg-white border border-[#C7D0DA] rounded-lg p-3 text-[13px] flex flex-col gap-2" data-testid="preset-panel">
+            <p className="text-[12px] text-[#55606E]">Preset = paket pengaturan (tanpa pembayaran, PIN, kamera & nama printer). Menyimpan memakai pengaturan yang sedang tampil di layar ini; menerapkan memuatnya ke layar lalu diterapkan setelah Save.</p>
+            {presets.length === 0 ? <p className="text-[#6B7684]">Belum ada preset.</p> : presets.map((p) => (
+              <div key={p.name} className="flex items-center gap-2">
+                <span className="flex-1 font-bold text-[#181B23]">{p.name}{p.savedAt ? <span className="font-normal text-[#6B7684]"> · {new Date(p.savedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span> : null}</span>
+                <button type="button" onClick={() => doApplyPreset(p.name)} className="px-3 py-1 rounded-full bg-[#4082AE] text-white text-[12px] font-bold">Terapkan</button>
+                <button type="button" onClick={() => doDeletePreset(p.name)} className="px-3 py-1 rounded-full border border-[#C7D0DA] text-[12px] text-red-600">Hapus</button>
+              </div>
+            ))}
+            <div className="flex items-center gap-2 pt-1 border-t border-[#E3E8EE]">
+              <input value={presetName} onChange={(e) => setPresetName(e.target.value)} maxLength={40} placeholder="Nama preset baru, mis. Event 4 slot" aria-label="Nama preset" className="flex-1 border border-[#C7D0DA] rounded-full px-3 py-1.5 outline-none focus:border-[#4082AE]" />
+              <button type="button" onClick={doSavePreset} className="px-3 py-1.5 rounded-full bg-[#181B23] text-white text-[12px] font-bold">Simpan pengaturan ini</button>
+            </div>
+            {presetMsg && <p className="text-[12px] text-[#55606E]" role="status">{presetMsg}</p>}
+          </div>
+        )}
         <div className="flex gap-1 mt-3 overflow-x-auto">
           {GROUPS.map((g) => (
             <button key={g.id} onClick={() => { setTab(g.id); setQ(""); }} className={`flex flex-col items-center gap-1 px-4 py-2 text-[12px] border-b-2 whitespace-nowrap ${!q && tab === g.id ? "border-[#4082AE] text-[#181B23]" : "border-transparent text-[#55606E] hover:text-[#181B23]"}`}>
