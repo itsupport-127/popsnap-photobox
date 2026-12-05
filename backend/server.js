@@ -150,7 +150,7 @@ const app = express();
 // admin dari perangkat lain (sudah wajib login), integrasi kasir (API key), dan webhook pembayaran.
 // Butuh akses kiosk dari perangkat lain? Isi POPSNAP_ALLOW_LAN=1 di .env.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record"];
+const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room"];
 app.use((req, res, next) => {
   if (process.env.POPSNAP_ALLOW_LAN === "1" || !KIOSK_ONLY.some((p) => req.path.startsWith(p))) return next();
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
@@ -1525,6 +1525,26 @@ app.post("/api/payment-pin/set", requirePerm("payment.gateway"), (req, res) => {
   payUnlocks.clear(); // PIN berubah: semua kunci lama tidak berlaku
   logActivity(req.user, had ? "payment_pin.change" : "payment_pin.create", "PIN menu Pembayaran", null, req);
   res.json({ ok: true, set: true });
+});
+// Lupa PIN Pembayaran: hanya akun yang boleh mengelola pengguna (pemilik), dengan memasukkan PASSWORD akunnya sendiri. PIN dihapus (bisa dibuat lagi),
+// semua kunci dibatalkan, dan tercatat di Log. Staf biasa (yang PIN-nya melindungi menu ini) tidak bisa memakainya.
+const payPinResetFails = new Map(); // uid -> [waktu salah]
+app.post("/api/payment-pin/reset", requirePerm("users.manage"), (req, res) => {
+  if (!settingsStore.hasPayPin()) return res.json({ ok: true, set: false });
+  const list = (payPinResetFails.get(req.user.id) || []).filter((t) => Date.now() - t < 5 * 60 * 1000);
+  payPinResetFails.set(req.user.id, list);
+  if (list.length >= 5) return res.status(429).json({ error: "Terlalu banyak percobaan. Tunggu 5 menit." });
+  const row = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id);
+  const ok = row && verifyPassword(String(req.body?.password ?? ""), row.password_hash, row.password_salt);
+  if (!ok) {
+    list.push(Date.now());
+    logActivity(req.user, "payment_pin.reset_failed", "reset PIN Pembayaran: password salah", { percobaan: list.length }, req);
+    return res.status(403).json({ error: "Password akun salah." }); // 403 (bukan 401): klien logout otomatis pada 401
+  }
+  settingsStore.update({ general: { security: { clearPayPin: true } } });
+  payUnlocks.clear(); payPinFails.delete(req.user.id); payPinResetFails.delete(req.user.id);
+  logActivity(req.user, "payment_pin.reset", "PIN menu Pembayaran direset dengan password akun (lupa PIN)", null, req);
+  res.json({ ok: true, set: false });
 });
 app.post("/api/payment-pin/clear", requirePerm("payment.gateway"), (req, res) => {
   if (!settingsStore.hasPayPin()) return res.json({ ok: true, set: false });

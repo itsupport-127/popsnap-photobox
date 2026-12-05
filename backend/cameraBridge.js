@@ -337,6 +337,8 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
             if (blackRuns >= 3) { blackPause = Date.now() + 30000; blackRuns = 0; }
             b.send("LIVEVIEW_STOP"); await wait(500); if (!alive) break; b.send("LIVEVIEW_START");
           }
+        } else if (isSleeping()) {
+          await wait(300); // booth di layar Start tanpa tamu: jangan menyalakan live view (bangun otomatis saat layar pindah)
         } else {
           if (!lvOn) { await startLiveView(); lvOn = true; }
           const f = await dcc("/liveview.jpg", { binary: true, timeout: 3000 });
@@ -399,17 +401,20 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     try {
       const lv = lvCfg(), c0 = cfg();
       const st = { now: Date.now(), idleOffSeconds: lv.idleOffSeconds ?? 30, clients, capturing, warmUntil, lastActivityAt };
-      if (c0.driver === "digicam") {
-        if (shouldIdleOff({ ...st, lvOn })) { lvOn = false; log("live view dimatikan (booth menganggur)"); dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); }
-        return;
-      }
-      const b = sdkBridge.get(c0.driver, c0.model);
+      const dig = c0.driver === "digicam";
+      const b = dig ? null : sdkBridge.get(c0.driver, c0.model);
       const fi = isFrontIdle();
+      const lvNow = dig ? lvOn : !!(b.proc && b.lvOn);
+      const stopLV = () => { if (dig) { lvOn = false; dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); } else b.send("LIVEVIEW_STOP"); };
       if (sleepingFlag && !fi) { sleepingFlag = false; log("live view bangun (layar booth bukan Start lagi)"); }
       else if (!sleepingFlag && shouldSleepStream({ ...st, frontIdle: fi })) {
         sleepingFlag = true; log(`live view ditidurkan (booth di layar Start, tanpa tamu${clients ? `, ${clients} aliran terbuka tidak menahan lagi` : ""})`);
-        if (b.proc && b.lvOn) b.send("LIVEVIEW_STOP");
-      } else if (sleepingFlag && b.proc && b.lvOn) b.send("LIVEVIEW_STOP"); // kamera menyalakan sendiri (mis. setelah sambung ulang): tidurkan lagi
+        if (lvNow) stopLV();
+      } else if (sleepingFlag && lvNow) stopLV(); // menyala sendiri (mis. setelah sambung ulang): tidurkan lagi
+      if (dig) {
+        if (!sleepingFlag && shouldIdleOff({ ...st, lvOn })) { lvOn = false; log("live view dimatikan (booth menganggur)"); dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); }
+        return;
+      }
       if (b.proc && !sleepingFlag && shouldIdleOff({ ...st, lvOn: !!b.lvOn })) { log("live view dimatikan (booth menganggur), menyala lagi saat sesi mulai"); b.send("LIVEVIEW_STOP"); }
     } catch { /* abaikan */ }
   }, 3000);

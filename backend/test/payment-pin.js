@@ -63,6 +63,17 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-")); process.env.POPSN
       assert.strictEqual((await call("POST", "/api/payment-pin/clear", { current: "x" })).status, 403);
       assert.strictEqual((await call("POST", "/api/payment-pin/clear", { current: "baru-4567" })).status, 200);
       assert.strictEqual((await call("PUT", "/api/settings/payment-mode", { mode: "voucher" })).status, 200);
+      // 7b. Lupa PIN: buat PIN lagi, reset dengan password AKUN (bukan PIN). Salah -> 403 (bukan 401), benar -> PIN hilang + kunci batal + tercatat
+      assert.strictEqual((await call("POST", "/api/payment-pin/set", { pin: "lupa-1234" })).status, 200);
+      assert.strictEqual((await call("POST", "/api/payment-pin/reset", { password: "salah-banget" })).status, 403, "password salah ditolak");
+      assert.strictEqual((await call("POST", "/api/payment-pin/reset", { password: "lupa-1234" })).status, 403, "PIN bukan password akun");
+      const rs = await call("POST", "/api/payment-pin/reset", { password: "Rahasia123!" });
+      assert.strictEqual(rs.status, 200); assert.strictEqual(rs.body.set, false);
+      assert.strictEqual((await call("GET", "/api/payment-pin/status")).body.set, false, "PIN terhapus");
+      assert.strictEqual((await call("PUT", "/api/settings/payment-mode", { mode: "voucher" })).status, 200, "menu terbuka lagi");
+      const acts = (await call("GET", "/api/admin/activity")).body; const al = Array.isArray(acts) ? acts : acts.items || acts.rows || [];
+      assert.ok(al.some((a) => a.action === "payment_pin.reset"), "reset tercatat di Log");
+      assert.ok(al.some((a) => a.action === "payment_pin.reset_failed"), "percobaan salah tercatat di Log");
       // 8. tanpa login ditolak
       assert.strictEqual((await fetch(B + "/api/payment-pin/status")).status, 401);
       console.log("ok  payment-pin: terkunci di server (423), token, batas 5x salah, ganti/hapus PIN, API key disembunyikan saat terkunci");

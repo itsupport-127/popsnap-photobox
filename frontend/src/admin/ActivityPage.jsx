@@ -35,6 +35,8 @@ const ACTIONS = {
   "kiosk.unlock": ["Layar penuh dibuka (PIN)", "warn"],
   "kiosk.pin_failed": ["PIN layar penuh salah", "bad"],
   "category.slotfill": ["Ubah isi slot kategori", ""],
+  "payment_pin.reset": ["PIN Pembayaran direset (lupa PIN)", ""],
+  "payment_pin.reset_failed": ["Reset PIN Pembayaran gagal (password salah)", ""],
   "print.unprinted": ["Cetak sudah dibayar tapi belum keluar", "bad"],
   "template.favorite": ["Tandai template favorit", ""],
   "template.unfavorite": ["Lepas template favorit", ""],

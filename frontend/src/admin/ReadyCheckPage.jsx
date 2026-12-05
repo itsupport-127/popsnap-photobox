@@ -68,7 +68,10 @@ async function runChecks() {
   try {
     const shots = Number(pub.session?.totalShots) || 0;
     const tpls = await j("/api/templates");
-    const live = (Array.isArray(tpls) ? tpls : []).filter((t) => t.favorite && Array.isArray(t.layers));
+    const ss = pub.display?.startScreen ?? {};
+    const all = (Array.isArray(tpls) ? tpls : []).filter((t) => Array.isArray(t.layers));
+    // Sama seperti layar Start: "single" = satu template yang dipilih; selain itu hanya template favorit yang tampil
+    const live = ss.templateChoice === "single" && all.some((t) => t.id === ss.singleTemplateId) ? all.filter((t) => t.id === ss.singleTemplateId) : all.filter((t) => t.favorite);
     const bad = shots > 0 ? live.filter((t) => photoSlotPlan(t.layers).count > shots) : [];
     if (!shots || !live.length) add("Jumlah foto vs template", "skip", live.length ? "Jumlah foto per sesi tidak terbaca." : "Belum ada template tampil (favorit).");
     else if (bad.length) add("Jumlah foto vs template", "warn", `Jumlah foto per sesi ${shots}, tapi ${bad.length} template tampil butuh lebih banyak foto berbeda: ${bad.slice(0, 5).map((t) => `${t.name} (${photoSlotPlan(t.layers).count})`).join(", ")}${bad.length > 5 ? ", ..." : ""}. Slot yang kelebihan akan kosong di hasil.`, "Naikkan Pengaturan > Umum > Jumlah foto per sesi, atau ubah nomor foto slot di template (slot sama nomor = foto sama).");
