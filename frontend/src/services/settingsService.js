@@ -87,9 +87,14 @@ export async function uploadSettingsAsset(file) {
 }
 export const testExportDir = (dir) => request("/api/settings/test-export-dir", { method: "POST", body: { dir } });
 export async function verifyKioskPin(pin) {
-  const res = await fetch(`${API_BASE}/api/kiosk/verify-pin`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok && data.ok, error: data.error };
+  // Batas 10 dtk + tangkap error: dulu backend yang sibuk membuat tombol "Buka" menggantung (busy) tanpa akhir
+  try {
+    const res = await fetch(`${API_BASE}/api/kiosk/verify-pin`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }), signal: AbortSignal.timeout(10000) });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok, error: data.error };
+  } catch (e) {
+    return { ok: false, error: e?.name === "TimeoutError" ? "Aplikasi sedang sibuk (tidak menjawab 10 detik). Coba lagi sebentar lagi." : "Tidak bisa menghubungi backend." };
+  }
 }
 
 export const getStoreSettings = () => request("/api/store/settings");

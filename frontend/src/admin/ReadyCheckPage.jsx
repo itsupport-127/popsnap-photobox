@@ -5,6 +5,7 @@ import { listPrinters, printTestPage, canSilentPrint } from "../services/printSe
 import { useNavigate } from "react-router-dom";
 import { Btn, Card, Notice, Page } from "./ui";
 import { getTestInfo, startTestRun, setPendingRun } from "../services/testRunService";
+import { photoSlotPlan } from "../utils/templatePhotos";
 
 // "Cek siap buka": satu halaman yang memeriksa semua yang dibutuhkan sebelum studio dibuka. Hijau = siap, kuning = perlu perhatian, merah = harus diperbaiki.
 // Pemeriksaan kamera & printer hanya akurat bila halaman ini dibuka di PC booth itu sendiri.
@@ -62,6 +63,17 @@ async function runChecks() {
     const st = await j("/api/settings", true);
     if (st?.payment?.qris?.simulate) add("Simulasi pembayaran", "bad", "Mode simulasi QRIS AKTIF: tamu bisa foto gratis tanpa membayar.", "Matikan di Pengaturan > Pembayaran > Mode simulasi QRIS.");
   } catch { /* tanpa izin membaca pengaturan: lewati */ }
+
+  // Template tampil (favorit) yang butuh foto lebih banyak daripada jumlah jepretan per sesi -> slot sisa kosong di hasil
+  try {
+    const shots = Number(pub.session?.totalShots) || 0;
+    const tpls = await j("/api/templates");
+    const live = (Array.isArray(tpls) ? tpls : []).filter((t) => t.favorite && Array.isArray(t.layers));
+    const bad = shots > 0 ? live.filter((t) => photoSlotPlan(t.layers).count > shots) : [];
+    if (!shots || !live.length) add("Jumlah foto vs template", "skip", live.length ? "Jumlah foto per sesi tidak terbaca." : "Belum ada template tampil (favorit).");
+    else if (bad.length) add("Jumlah foto vs template", "warn", `Jumlah foto per sesi ${shots}, tapi ${bad.length} template tampil butuh lebih banyak foto berbeda: ${bad.slice(0, 5).map((t) => `${t.name} (${photoSlotPlan(t.layers).count})`).join(", ")}${bad.length > 5 ? ", ..." : ""}. Slot yang kelebihan akan kosong di hasil.`, "Naikkan Pengaturan > Umum > Jumlah foto per sesi, atau ubah nomor foto slot di template (slot sama nomor = foto sama).");
+    else add("Jumlah foto vs template", "ok", `Semua template tampil cukup dengan ${shots} foto per sesi.`);
+  } catch { add("Jumlah foto vs template", "skip", "Tidak bisa diperiksa."); }
 
   // Printer
   const pr = pub.printing ?? {};

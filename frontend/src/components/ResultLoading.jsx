@@ -11,6 +11,7 @@ const TXT = {
 
 export default function ResultLoading({ photos, mirror, lang, steps, CW, CH, P }) {
   const [idx, setIdx] = useState(0);
+  const [ratio, setRatio] = useState(0); // rasio foto asli (lebar/tinggi): bingkai mengikuti foto, tidak memotongnya
   const n = photos.length;
   useEffect(() => {
     if (n < 2) return undefined;
@@ -19,14 +20,21 @@ export default function ResultLoading({ photos, mirror, lang, steps, CW, CH, P }
   }, [n]);
 
   const t = TXT[lang === "en" ? "en" : "id"], tEn = TXT.en;
-  const cw = P(420, 560, 500), ch = P(520, 700, 620);
+  const maxW = P(420, 560, 500), maxH = P(520, 700, 620);
+  const PADX = 18, PADT = 18, PADB = 60; // bingkai polaroid: sisi, atas, bawah (area titik animasi)
+  let cw = maxW, ch = maxH;
+  if (ratio > 0) { // foto dimuat utuh (tanpa crop) di dalam batas ukuran yang sama dengan sebelumnya
+    const aw = maxW - 2 * PADX, ah = maxH - PADT - PADB;
+    const w = Math.min(aw, ah * ratio), h = w / ratio;
+    cw = Math.round(w + 2 * PADX); ch = Math.round(h + PADT + PADB);
+  }
 
   return (
     <div className="rl-overlay" role="status" aria-live="polite" style={{ position: "absolute", inset: 0, zIndex: 40, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: U(P(44, 60, 44)), paddingBottom: U(P(20, 80, 20)) }}>
-      <div className="rl-card" style={{ position: "relative", flex: "none", width: U(cw), height: U(ch), padding: U(18), paddingBottom: U(60), borderRadius: U(22), boxSizing: "border-box" }}>
+      <div className="rl-card" style={{ position: "relative", flex: "none", width: U(cw), height: U(ch), padding: U(PADX), paddingTop: U(PADT), paddingBottom: U(PADB), borderRadius: U(22), boxSizing: "border-box" }}>
         <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", borderRadius: U(10), background: "#cfd6de" }}>
           {photos.map((src, i) => (
-            <img key={i} src={src} alt="" decoding="async" draggable={false}
+            <img key={i} src={src} alt="" decoding="async" draggable={false} onLoad={i === 0 ? (e) => { const { naturalWidth: nw, naturalHeight: nh } = e.currentTarget; if (nw > 0 && nh > 0) setRatio(nw / nh); } : undefined}
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: i === idx ? 1 : 0, transition: "opacity .7s ease", transform: mirror ? "scaleX(-1)" : undefined }} />
           ))}
         </div>

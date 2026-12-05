@@ -8,7 +8,7 @@ import {
   listTemplates, createTemplate, saveTemplate, uploadTemplateAsset, deleteTemplate, cleanupOrphanedFiles, auditTemplate, setTemplateFavorite, setTemplateAnimated,
 } from "../services/templateService";
 import { can } from "../services/authService";
-import { API_BASE } from "../services/settingsService";
+import { API_BASE, getPublicSettings } from "../services/settingsService";
 import { guessPaperFromImage } from "./paperGuess";
 import { detectHoles, mapToCanvas, growBox, twinNumbers, placeNewLayers } from "./slotDetect";
 import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW } from "../components/TemplatePreview";
@@ -91,6 +91,8 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState(null); // "new" | "accounts" | null
+  const [choiceAsk, setChoiceAsk] = useState(null); // dialog pilihan {title, intro, options[{id,label,hint}], res}
+  const askChoice = (cfg) => new Promise((res) => setChoiceAsk({ ...cfg, res })); // resolve id pilihan, atau null bila ditutup
   const { categories, reload: reloadCategories } = useCategories();
   const [catManager, setCatManager] = useState(false);
   const [dragLayerId, setDragLayerId] = useState(null);
@@ -304,8 +306,55 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       if (old && !confirm(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
       const bleed = Math.min(d.meta.canvasWidth, d.meta.canvasHeight) * 0.008; // dilebarkan sedikit ke tiap sisi: tidak ada celah transparan di tepi lubang
       const strict = twinNumbers(holes), twins = strict || twinNumbers(holes, 6);   // kalau tidak persis kembar, coba toleransi lebih longgar (6%) dan tanyakan
-      const useTwins = !!twins && confirm(`Terdeteksi ${holes.length} lubang yang ${strict ? "tampak" : "MIRIP (posisi/ukuran sedikit berbeda)"} seperti ${holes.length / (new Set(twins).size)} strip kembar (${new Set(twins).size} foto per strip).\n\nOK = lubang kembar memakai foto yang sama (pelanggan cukup memilih ${new Set(twins).size} foto).\nBatal = tiap lubang memakai foto sendiri (${holes.length} foto).`);
-      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight, !!hb.rotation), rotation: hb.rotation || 0, type: "photo-slot", shapeKind: "rectangle", photoOrder: useTwins ? twins[i] : i + 1, name: `Photo ${useTwins ? twins[i] : i + 1}` }));
+      let twins2 = twins;
+      let maxShots = 0; // "Jumlah foto per sesi" (Pengaturan > Umum): batas foto yang diambil tamu; 0 = tidak diketahui
+      try { maxShots = Number((await getPublicSettings())?.session?.totalShots) || 0; } catch { /* abaikan: tanpa pengecekan batas */ }
+      const over = (n) => maxShots > 0 && n > maxShots;
+      const pairsAll = twins || twinNumbers(holes, 15);
+      let useTwins = false;
+      const catFill = (categories.find((c) => c.id === d.meta.category)?.slotFill) || "auto"; // aturan dari Kelola Kategori
+      if (catFill === "twin") { // kategori "kiri-kanan sama": tanpa bertanya, pakai toleransi lebih longgar (10%)
+        const loose = strict || twinNumbers(holes, 10);
+        useTwins = !!loose; if (loose) twins2 = loose;
+        if (!loose) showToast("Kategori ini diatur 'kiri-kanan sama', tetapi lubang di gambar tidak berpasangan rapi: tiap lubang diisi foto sendiri. Periksa gambarnya atau ubah aturan kategori.");
+      } else if (catFill === "all") useTwins = false; // kategori "semua beda": tanpa bertanya
+      else if (holes.length >= 2) { // mode "tanya saya": SELALU tanya cara mengisi nomor foto (jangan menebak)
+        const pairs = twins || twinNumbers(holes, 15); // pasangan kiri-kanan (toleransi longgar 15% supaya strip yang sedikit meleset tetap ditawarkan)
+        if (pairs) twins2 = pairs;
+        const nP = pairs ? new Set(pairs).size : 0;
+        const optAll = { id: "all", label: `Semua slot BEDA (${holes.length} foto${over(holes.length) ? `, dibatasi ${maxShots}` : ""})`, hint: `Tiap lubang memakai foto sendiri. Cocok untuk 1 strip penuh.${over(holes.length) ? ` Jumlah foto per sesi saat ini ${maxShots}: slot ke-${maxShots + 1} dst. otomatis memakai ulang foto 1, 2, ... (urut dari atas).` : ""}` };
+        const optTwin = pairs && { id: "twin", label: `Kiri & kanan SAMA (${nP} foto${over(nP) ? `, dibatasi ${maxShots}` : ""})`, hint: `Lubang berpasangan (mis. 2 strip berdampingan) memakai foto yang sama. Tamu cukup memilih ${nP} foto, hasilnya tercopy ke semua strip.${strict ? "" : " Posisi/ukuran lubang sedikit berbeda, periksa hasilnya."}` };
+        const pick = await askChoice({
+          title: "Isi slot foto: pilih caranya",
+          intro: `Ditemukan ${holes.length} lubang foto. ${pairs ? `Sebagian berpasangan seperti ${holes.length / nP} strip kembar.` : "Tidak ada pasangan kiri-kanan yang terdeteksi (tampak 1 strip atau lubang berbeda)."} Pilih cara mengisi nomor fotonya:`,
+          options: optTwin ? [optTwin, optAll] : [optAll],
+        });
+        if (!pick) return showToast("Deteksi dibatalkan. Tidak ada yang diubah.");
+        useTwins = pick === "twin";
+      }
+      // Foto berbeda melebihi "Jumlah foto per sesi": slot di atas batas MEMAKAI ULANG foto dari nomor 1, 2, ... (urut dari atas), jadi tidak ada slot kosong.
+      const base = (i) => (useTwins ? twins2[i] : i + 1);
+      const count = useTwins ? new Set(twins2).size : holes.length;
+      const wrapped = over(count);
+      // Slot di atas batas foto: pilih sumber copy-nya (urut 1,2,3... / selalu foto 1 / 2 / 3). Hanya ditanya kalau memang kelebihan.
+      let extraFrom = "seq";
+      if (wrapped) {
+        const opt = (id, label, hint) => ({ id, label, hint });
+        const pickExtra = await askChoice({
+          title: "Slot kelebihan: copy dari foto yang mana?",
+          intro: `Template punya ${count} foto berbeda, tapi "Jumlah foto per sesi" hanya ${maxShots}. Slot ke-${maxShots + 1} dan seterusnya tidak punya foto sendiri, jadi akan MENGULANG foto yang sudah diambil. Pilih fotonya:`,
+          options: [
+            opt("seq", "Urut dari foto 1 (1, 2, 3, ...)", `Slot ke-${maxShots + 1} = foto 1, ke-${maxShots + 2} = foto 2, dst. Cocok kalau kelebihannya sedikit.`),
+            opt("1", "Selalu foto 1", "Semua slot kelebihan memakai foto nomor 1."),
+            ...(maxShots >= 2 ? [opt("2", "Selalu foto 2", "Semua slot kelebihan memakai foto nomor 2.")] : []),
+            ...(maxShots >= 3 ? [opt("3", "Selalu foto 3", "Semua slot kelebihan memakai foto nomor 3.")] : []),
+          ],
+        });
+        if (!pickExtra) return showToast("Deteksi dibatalkan. Tidak ada yang diubah.");
+        extraFrom = pickExtra;
+      }
+      const numOf = (i) => { const b = base(i); if (!wrapped || b <= maxShots) return b; return extraFrom === "seq" ? ((b - 1) % maxShots) + 1 : Math.min(Number(extraFrom), maxShots); };
+      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight, !!hb.rotation), rotation: hb.rotation || 0, type: "photo-slot", shapeKind: "rectangle", photoOrder: numOf(i), name: `Photo ${numOf(i)}` }));
       mutateLayers((ls) => {
         const rest = ls.filter((l) => l.type !== "photo-slot");
         const at = Math.max(0, rest.findIndex((l) => l.id === src.id));
@@ -314,7 +363,8 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       setSelectedIds(slots.map((x) => x.id));
       const tilted = holes.filter((x) => x.rotation).length;
       const odd = holes.filter((x) => x.fill < 0.9 && !x.rotation).length;
-      showToast(`${holes.length} slot foto dibuat dari gambar${useTwins ? ` (${new Set(twins).size} foto, lubang kembar bernomor sama)` : ""}${tilted ? `. ${tilted} lubang miring: slot ikut diputar (foto ikut miring)` : ""}${odd ? `. ${odd} lubang bukan persegi panjang (bulat): slot memakai kotak pembungkusnya` : ""}. Slot dilebarkan sedikit (±0,8%) supaya tidak ada celah. Periksa urutan nomornya; Undo untuk membatalkan.`);
+      const distinct = new Set(holes.map((_, i) => numOf(i))).size;
+      showToast(`${holes.length} slot foto dibuat dari gambar (${distinct} foto${useTwins ? ", lubang kembar bernomor sama" : ", tiap lubang foto sendiri"}${wrapped ? `; melebihi batas ${maxShots} foto per sesi, jadi slot ke-${maxShots + 1} dst. ${extraFrom === "seq" ? "memakai ulang foto 1, 2, ... urut" : `memakai foto ${extraFrom}`}` : ""})${tilted ? `. ${tilted} lubang miring: slot ikut diputar (foto ikut miring)` : ""}${odd ? `. ${odd} lubang bukan persegi panjang (bulat): slot memakai kotak pembungkusnya` : ""}. Slot dilebarkan sedikit (±0,8%) supaya tidak ada celah. Periksa urutan nomornya; Undo untuk membatalkan.`);
     } catch (err) { showToast(`Gagal mendeteksi: ${err.message}`); }
   }
   function addText() {
@@ -1125,6 +1175,20 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
 
       {toast && (
         <div role="status" className="fixed bottom-4 right-4 z-50 max-w-md bg-[#E6F6EE] border-l-4 border-emerald-600 text-emerald-900 text-[13px] px-4 py-3 shadow-xl break-all">{toast}</div>
+      )}
+      {choiceAsk && (
+        <Modal title={choiceAsk.title} onClose={() => { choiceAsk.res(null); setChoiceAsk(null); }} width="w-[560px]">
+          <p className="text-[13px] text-[#262A38] mb-3">{choiceAsk.intro}</p>
+          <div className="flex flex-col gap-2">
+            {choiceAsk.options.map((o) => (
+              <button key={o.id} onClick={() => { choiceAsk.res(o.id); setChoiceAsk(null); }} className="text-left border border-[#C9D2DC] hover:border-[#E02843] hover:bg-[#FFF3F5] px-4 py-3">
+                <span className="block text-[14px] font-bold text-[#181B23]">{o.label}</span>
+                <span className="block text-[12px] text-[#55606E] mt-0.5">{o.hint}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end mt-4"><button onClick={() => { choiceAsk.res(null); setChoiceAsk(null); }} className="px-4 py-2 bg-[#E8EEF4] hover:bg-[#DCE5EE] text-[#181B23]">Batal</button></div>
+        </Modal>
       )}
       {importReport && (
         <Modal title={importReport.title} onClose={() => setImportReport(null)} width="w-[560px]">

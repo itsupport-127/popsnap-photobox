@@ -57,4 +57,16 @@ function shouldIdleOff(s) {
   return s.now - s.lastActivityAt >= s.idleOffSeconds * 1000;
 }
 
-module.exports = { createRestartGuard, shouldIdleOff };
+/** Booth sedang di layar Start (tidak ada tamu), tapi masih ada aliran live view terbuka yang menahan kamera tetap menyala
+ *  (log 4 Des: live view menyala 4 jam tanpa sesi -> kamera "jekrek" tiap 10 menit saat Nikon menutupnya sendiri).
+ *  Kalau begitu live view DITIDURKAN walau ada aliran; bangun lagi begitu layar pindah dari Start / dipanaskan / jepret.
+ *  s = { now, idleOffSeconds, frontIdle, capturing, warmUntil, lastActivityAt } (murni, diuji di test/lv-guard.js) */
+function shouldSleepStream(s) {
+  if (!(s.idleOffSeconds > 0)) return false;              // fitur dimatikan admin (0)
+  if (!s.frontIdle) return false;                         // layar kiosk tidak melapor "Start" (sesi jalan / Admin / kiosk belum terbuka)
+  if (s.capturing > 0) return false;
+  if (s.now < s.warmUntil) return false;
+  return s.now - s.lastActivityAt >= Math.max(s.idleOffSeconds, 60) * 1000; // minimal 60 dtk: tamu yang baru lewat tidak memicu tidur-bangun
+}
+
+module.exports = { createRestartGuard, shouldIdleOff, shouldSleepStream };

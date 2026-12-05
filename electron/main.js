@@ -147,7 +147,7 @@ function showWindow() {
 let pinResolve = null;
 let pinWin = null;
 async function pinIsSet() {
-  try { const r = await fetch(`${BACKEND_URL}/api/settings/public`); const j = await r.json(); return !!j?.general?.pinSet; }
+  try { const r = await fetch(`${BACKEND_URL}/api/settings/public`, { signal: AbortSignal.timeout(6000) }); const j = await r.json(); return !!j?.general?.pinSet; }
   catch { return true; } // backend tidak terjawab: anggap PIN ada (aman)
 }
 /** true = boleh lanjut. Tanpa PIN terpasang -> langsung boleh (admin diperingatkan di pengaturan untuk membuat PIN). */
@@ -172,12 +172,15 @@ async function guard(title) {
   return ok;
 }
 ipcMain.handle("pin:submit", async (_e, pin) => {
+  const t0 = Date.now();
   try {
-    const r = await fetch(`${BACKEND_URL}/api/kiosk/verify-pin`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: String(pin ?? "").slice(0, 12) }) });
+    // Batas waktu 10 dtk: backend yang sibuk / menggantung tidak boleh membuat jendela PIN "Memeriksa…" tanpa akhir
+    const r = await fetch(`${BACKEND_URL}/api/kiosk/verify-pin`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: String(pin ?? "").slice(0, 12) }), signal: AbortSignal.timeout(10000) });
+    if (Date.now() - t0 > 2000) appLog(`PIN: backend menjawab lambat (${((Date.now() - t0) / 1000).toFixed(1)} dtk)`);
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) { const done = pinResolve; pinResolve = null; done?.(true); pinWin?.close(); return { ok: true }; }
     return { ok: false, error: j.error || "PIN salah." };
-  } catch { return { ok: false, error: "Tidak bisa menghubungi backend." }; }
+  } catch (e) { appLog(`PIN: gagal menghubungi backend setelah ${((Date.now() - t0) / 1000).toFixed(1)} dtk: ${e?.name || e}`); return { ok: false, error: e?.name === "TimeoutError" ? "Aplikasi sedang sibuk (tidak menjawab 10 detik). Coba lagi sebentar lagi." : "Tidak bisa menghubungi backend." }; }
 });
 ipcMain.on("pin:cancel", () => pinWin?.close());
 

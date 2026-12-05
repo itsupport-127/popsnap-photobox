@@ -63,3 +63,17 @@ const { createRestartGuard, shouldIdleOff } = require("../lvGuard");
   assert.strictEqual(shouldIdleOff({ ...base, lvOn: false }), false, "sudah mati");
 }
 console.log("ok  lv-guard: restart dibatasi (maks N, jeda makin lama, menyerah + cooldown), pulih saat ada frame, mati otomatis saat menganggur");
+
+// 6. Tidur saat booth di layar Start walau ada aliran live view terbuka (log 4 Des: menyala 4 jam tanpa sesi)
+{
+  const { shouldSleepStream } = require("../lvGuard");
+  const base = { now: 1_000_000, idleOffSeconds: 30, frontIdle: true, capturing: 0, warmUntil: 0, lastActivityAt: 1_000_000 - 120_000 };
+  assert.strictEqual(shouldSleepStream(base), true, "Start + 2 menit tanpa aktivitas -> tidur");
+  assert.strictEqual(shouldSleepStream({ ...base, lastActivityAt: base.now - 40_000 }), false, "minimal 60 dtk walau idleOff 30");
+  assert.strictEqual(shouldSleepStream({ ...base, frontIdle: false }), false, "layar bukan Start / kiosk tak melapor -> jangan tidur");
+  assert.strictEqual(shouldSleepStream({ ...base, capturing: 1 }), false, "sedang jepret");
+  assert.strictEqual(shouldSleepStream({ ...base, warmUntil: base.now + 1000 }), false, "sedang dipanaskan");
+  assert.strictEqual(shouldSleepStream({ ...base, idleOffSeconds: 0 }), false, "fitur dimatikan admin");
+  assert.strictEqual(shouldSleepStream({ ...base, idleOffSeconds: 300, lastActivityAt: base.now - 200_000 }), false, "ikut jeda admin kalau > 60 dtk");
+}
+console.log("lv-guard: semua lolos");

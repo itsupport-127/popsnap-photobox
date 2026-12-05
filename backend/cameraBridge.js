@@ -13,7 +13,7 @@
 // ==========================================================
 const net = require("net");
 const sdkBridge = require("./sdkBridge");
-const { createRestartGuard, shouldIdleOff } = require("./lvGuard");
+const { createRestartGuard, shouldIdleOff, shouldSleepStream } = require("./lvGuard");
 const { requirePerm } = require("./auth");
 const DEFAULT_HOST = "http://localhost:5513";
 
@@ -60,7 +60,7 @@ function httpGet(urlStr, timeout) {
   });
 }
 
-function mount(app, { settingsStore, remoteTools, sessionActive }) {
+function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const cfg = () => {
     const d = settingsStore.load().camera?.dslr ?? {};
@@ -237,7 +237,11 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
   let lastActivityAt = Date.now(), warmUntil = 0, lastWarmAt = 0, loopSeq = 0, gaveUpLogged = false;
   const loops = new Set(); // aliran yang sedang berjalan; hanya yang pertama (pemimpin) boleh menyalakan / menghidupkan ulang live view
   const touch = () => { lastActivityAt = Date.now(); };
-  const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && (!lastPutAt || Date.now() - lastPutAt > 6000) });
+  // Tidur: booth di layar Start tanpa tamu -> live view dimatikan walau ada aliran terbuka (lihat shouldSleepStream). Otomatis 'bangun' begitu layar bukan Start.
+  let sleepingFlag = false;
+  const isFrontIdle = () => { try { return !!(frontIdle && frontIdle()); } catch { return false; } };
+  const isSleeping = () => sleepingFlag && isFrontIdle();
+  const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && !isSleeping() && (!lastPutAt || Date.now() - lastPutAt > 6000) });
   const TAIL = Buffer.from("\r\n");
   app.get("/api/camera/dslr/stream", async (req, res) => {
     const c = cfg();
@@ -291,7 +295,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
           const conn = b.connected !== false;                    // kamera hilang (NO_CAMERA / dicabut): jangan menyalakan live view terus
           if (conn && !wasConn) guard.ok();                      // baru tersambung kembali: mulai bersih
           wasConn = conn;
-          if (!b.lvOn && lead && conn && now - lastStart > 2000 && capturing === 0 && !settling) {
+          if (!b.lvOn && lead && conn && now - lastStart > 2000 && capturing === 0 && !settling && !isSleeping()) {
             // START pertama gratis (mulai sesi / panaskan); START berikutnya tanpa ada frame sama saja dengan restart -> kena batas
             const fresh = startsNoFrame === 0 && guard.state().fails === 0; // belum pernah gagal sejak frame terakhir (layar yang buka-ulang aliran bukan START "baru")
             if (fresh || guard.allow(now)) {
@@ -315,7 +319,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
           // Waktu pengaturan profil (ISO / shutter / aperture, tiap properti bisa 0,5-1 dtk) dan LIVEVIEW_START tidak dihitung sebagai 'macet': dulu pemantau menghitungnya dan menyalakan ulang live view berulang-ulang (sampai 10x), layar tampak beku
           const ref = Math.max(b.lastFrameAt || 0, startedAt, captureEndedAt, lastRecover, viewBump);
           const stallMs = ref === viewBump || (ref === captureEndedAt && b.native) ? STALL_MS + 3000 : STALL_MS; // baru saja LIVEVIEW_START: Canon butuh beberapa detik untuk mengirim frame pertama
-          if (capturing === 0 && lead && conn && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {
+          if (capturing === 0 && lead && conn && !isSleeping() && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {
             if (guard.allow()) {
               lastRecover = Date.now(); recoveries++;
               const r = guard.attempt();
@@ -326,7 +330,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
               log("live view: berhenti menghidupkan ulang (batas restart tercapai). Cek kabel USB / baterai / kamera tidur. Kamera tidak diganggu lagi sampai pulih.");
             }
           }
-          if (smallSince && capturing === 0 && lead && conn && Date.now() - smallSince > BLACK_MS && Date.now() > blackPause) {
+          if (smallSince && capturing === 0 && lead && conn && !isSleeping() && Date.now() - smallSince > BLACK_MS && Date.now() > blackPause) {
             blackRuns++; recoveries++;
             log(`live view hitam ${Math.round((Date.now() - smallSince) / 100) / 10} dtk (frame ${b.frame ? b.frame.length : "?"} byte) -> hidupkan ulang (#${recoveries}, percobaan ${blackRuns}/3)`);
             smallSince = Date.now();
@@ -379,7 +383,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
     if (c0.driver === "digicam" || (settingsStore.load().camera?.liveSource ?? "camera") === "webcam") return res.json({ ok: true, skipped: "tidak perlu" });
     const now = Date.now();
     if (now - lastWarmAt < 2000) return res.json({ ok: true, skipped: "baru saja" }); // layar yang memanggil beruntun tidak menyentuh kamera berulang
-    lastWarmAt = now; touch(); warmUntil = now + (lv.warmSeconds ?? 240) * 1000;
+    lastWarmAt = now; touch(); sleepingFlag = false; warmUntil = now + (lv.warmSeconds ?? 240) * 1000;
     try {
       const b = sdkBridge.get(c0.driver, c0.model);
       await b.ensure(c0.model, c0.zModel);
@@ -400,9 +404,15 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
         return;
       }
       const b = sdkBridge.get(c0.driver, c0.model);
-      if (b.proc && shouldIdleOff({ ...st, lvOn: !!b.lvOn })) { log("live view dimatikan (booth menganggur), menyala lagi saat sesi mulai"); b.send("LIVEVIEW_STOP"); }
+      const fi = isFrontIdle();
+      if (sleepingFlag && !fi) { sleepingFlag = false; log("live view bangun (layar booth bukan Start lagi)"); }
+      else if (!sleepingFlag && shouldSleepStream({ ...st, frontIdle: fi })) {
+        sleepingFlag = true; log(`live view ditidurkan (booth di layar Start, tanpa tamu${clients ? `, ${clients} aliran terbuka tidak menahan lagi` : ""})`);
+        if (b.proc && b.lvOn) b.send("LIVEVIEW_STOP");
+      } else if (sleepingFlag && b.proc && b.lvOn) b.send("LIVEVIEW_STOP"); // kamera menyalakan sendiri (mis. setelah sambung ulang): tidurkan lagi
+      if (b.proc && !sleepingFlag && shouldIdleOff({ ...st, lvOn: !!b.lvOn })) { log("live view dimatikan (booth menganggur), menyala lagi saat sesi mulai"); b.send("LIVEVIEW_STOP"); }
     } catch { /* abaikan */ }
-  }, 5000);
+  }, 3000);
   idleTimer.unref?.();
 
   // ---- Jepret (satu per satu) ----
@@ -482,7 +492,8 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
 
   let busy = Promise.resolve();
   app.post("/api/camera/dslr/capture", (req, res) => {
-    capturing++; touch(); // selama jepret live view memang berhenti: pemantau macet jangan ikut campur
+    capturing++; touch(); sleepingFlag = false; const capT0 = Date.now(); log(`jepret: permintaan masuk (antrean ${capturing})`);
+    // selama jepret live view memang berhenti: pemantau macet jangan ikut campur
     const job = busy.then(async () => {
       let buf;
       const c0 = cfg();
@@ -506,7 +517,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive }) {
     });
     busy = job.catch(() => {});
     job.finally(() => { capturing = Math.max(0, capturing - 1); captureEndedAt = Date.now(); touch(); }).catch(() => {});
-    job.then((image) => res.json({ image })).catch((err) => { log("jepret gagal:", err.message); res.status(502).json({ error: err.message || "Gagal jepret." }); });
+    job.then((image) => { log(`jepret: selesai ${((Date.now() - capT0) / 1000).toFixed(1)} dtk`); res.json({ image }); }).catch((err) => { log(`jepret gagal setelah ${((Date.now() - capT0) / 1000).toFixed(1)} dtk:`, err.message); res.status(502).json({ error: err.message || "Gagal jepret." }); });
   });
 }
 

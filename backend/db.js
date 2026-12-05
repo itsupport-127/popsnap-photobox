@@ -188,6 +188,8 @@ if (db.prepare("SELECT COUNT(*) c FROM categories").get().c === 0) {
 const hadSubtitle = db.prepare("PRAGMA table_info(categories)").all().some((c) => c.name === "subtitle");
 ensureColumn("categories", "subtitle", "TEXT");
 if (!hadSubtitle) db.prepare("UPDATE categories SET subtitle = ? WHERE id = 'strip2' AND subtitle IS NULL").run("you will get 2× photo strips");
+// Cara "Deteksi slot dari gambar" mengisi nomor foto untuk template di kategori ini: auto (tanya bila ada lubang kembar) | twin (kiri-kanan sama) | all (tiap lubang foto sendiri)
+ensureColumn("categories", "slot_fill", "TEXT");
 ensureColumn("categories", "icon", "TEXT");
 ensureColumn("categories", "icon_white", "INTEGER NOT NULL DEFAULT 1"); // 1 = gambar unggahan dijadikan siluet putih
 for (const r of db.prepare("SELECT DISTINCT category FROM templates WHERE category NOT IN (SELECT id FROM categories)").all()) {

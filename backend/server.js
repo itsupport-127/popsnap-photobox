@@ -161,6 +161,30 @@ app.use((req, res, next) => { // perubahan template apa pun -> cermin ulang fold
   next();
 });
 app.use(cors());
+// Diagnosa macet (log 4 Des: tamu tidak bisa jepret ±6 menit + PIN keluar lambat, tanpa jejak di log): catat permintaan yang lambat
+// dan saat backend sendiri tersendat (event loop). Aliran live view sengaja diabaikan (memang berjalan lama). Dibatasi supaya log tidak banjir.
+{
+  let slowLogged = 0, slowWindow = Date.now();
+  app.use((req, res, next) => {
+    if (req.path === "/api/camera/dslr/stream") return next();
+    const t0 = Date.now();
+    res.on("finish", () => {
+      const ms = Date.now() - t0;
+      if (ms < 2000 || /\/dslr\/capture$/.test(req.path)) return; // jepret punya log sendiri
+      if (Date.now() - slowWindow > 60000) { slowWindow = Date.now(); slowLogged = 0; }
+      if (++slowLogged <= 20) console.log(`[lambat] ${req.method} ${req.path} ${(ms / 1000).toFixed(1)} dtk (HTTP ${res.statusCode})`);
+    });
+    next();
+  });
+  let lagLast = Date.now(), lagLogged = 0, lagWindow = Date.now();
+  const lagTimer = setInterval(() => {
+    const now = Date.now(), lag = now - lagLast - 1000; lagLast = now;
+    if (lag < 1500) return;
+    if (now - lagWindow > 60000) { lagWindow = now; lagLogged = 0; }
+    if (++lagLogged <= 10) console.log(`[tersendat] backend sempat tidak merespons ${(lag / 1000).toFixed(1)} dtk (PC sibuk / proses lain memakai CPU, disk, atau USB)`);
+  }, 1000);
+  lagTimer.unref?.();
+}
 // Hasil sesi = gambar akhir + SEMUA foto mentah (data URL). Kamera beresolusi tinggi (4K / DSLR) bisa melewati 50 MB, jadi
 // khusus rute ini batasnya longgar (server ini hanya menerima dari booth sendiri di komputer yang sama).
 app.use("/api/session/finish", express.json({ limit: "400mb" }));
@@ -582,9 +606,9 @@ app.post("/api/settings/test-export-dir", requirePerm("settings.manage"), (req, 
 // List semua template (dipakai kiosk utk pilih template, & admin editor)
 // ---------- KATEGORI TEMPLATE ----------
 function listCategories() {
-  return db.prepare(`SELECT c.id, c.label, c.subtitle, c.icon, c.icon_white AS iconWhite, (SELECT COUNT(*) FROM templates t WHERE t.category = c.id) AS count,
+  return db.prepare(`SELECT c.id, c.label, c.subtitle, c.icon, c.icon_white AS iconWhite, c.slot_fill AS slotFill, (SELECT COUNT(*) FROM templates t WHERE t.category = c.id) AS count,
       (SELECT COUNT(*) FROM templates t WHERE t.category = c.id AND t.favorite = 1) AS liveCount
-    FROM categories c ORDER BY c.sort, c.rowid`).all().map((c) => ({ ...c, iconWhite: !!c.iconWhite }));
+    FROM categories c ORDER BY c.sort, c.rowid`).all().map((c) => ({ ...c, iconWhite: !!c.iconWhite, slotFill: ["twin", "all"].includes(c.slotFill) ? c.slotFill : "auto" }));
 }
 // Nama ikon galeri (gambarnya ada di frontend: components/categoryIcons.js)
 const CATEGORY_ICON_PRESETS = ["heart", "star", "camera", "gift", "cake", "balloon", "ring", "cap", "users", "flower", "crown", "music"];
@@ -644,7 +668,7 @@ app.put("/api/categories/order", requirePerm("template.manage"), (req, res) => {
   res.json({ categories: listCategories() });
 });
 
-// Ubah sebagian: { label?, subtitle?, icon?, iconWhite? }
+// Ubah sebagian: { label?, subtitle?, icon?, iconWhite?, slotFill? }
 app.put("/api/categories/:id", requirePerm("template.manage"), (req, res) => {
   const cur = db.prepare("SELECT * FROM categories WHERE id = ?").get(req.params.id);
   if (!cur) return res.status(404).json({ error: "Kategori tidak ditemukan." });
@@ -658,6 +682,12 @@ app.put("/api/categories/:id", requirePerm("template.manage"), (req, res) => {
       db.prepare("UPDATE categories SET label = ? WHERE id = ?").run(label, cur.id);
       logActivity(req.user, "category.rename", cur.label, { menjadi: label }, req);
     }
+  }
+  if (body.slotFill !== undefined) {
+    const fill = ["auto", "twin", "all"].includes(body.slotFill) ? body.slotFill : null;
+    if (!fill) return res.status(400).json({ error: "Isi slot harus auto, twin, atau all." });
+    db.prepare("UPDATE categories SET slot_fill = ? WHERE id = ?").run(fill === "auto" ? null : fill, cur.id);
+    logActivity(req.user, "category.slotfill", cur.label, { isi_slot: { auto: "tanya", twin: "kiri-kanan sama", all: "semua beda" }[fill] }, req);
   }
   if (body.subtitle !== undefined) {
     const subtitle = cleanCategorySubtitle(body.subtitle);
@@ -2144,7 +2174,7 @@ app.post("/api/session/clip", express.raw({ type: () => true, limit: "60mb" }), 
 });
 
 // Halaman unduh /s/<token> (+ files.json, all.zip)
-require("./cameraBridge").mount(app, { settingsStore, remoteTools: (t, f) => require("./remoteAgent").registerTool(t, f), sessionActive: () => require("./remoteAgent").sessionActive() });
+require("./cameraBridge").mount(app, { settingsStore, remoteTools: (t, f) => require("./remoteAgent").registerTool(t, f), sessionActive: () => require("./remoteAgent").sessionActive(), frontIdle: () => require("./remoteAgent").frontIdle() });
 require("./sharePage").mount(app, { db, backendDir: config.dataDir, getStoreName: () => settingsStore.load().event?.name || db.prepare("SELECT store_name FROM store_settings WHERE id = 1").get()?.store_name || "POPSNAP" });
 
 // ---------- PAYMENT (QRIS via Midtrans) ----------

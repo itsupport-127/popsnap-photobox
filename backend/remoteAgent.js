@@ -245,4 +245,6 @@ function mount(app, requirePerm) {
 }
 
 const sessionActive = () => frontAlive() && !!st.ui.screen && st.ui.screen !== "WELCOME";
-module.exports = { sessionActive, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };
+/** Layar kiosk hidup dan sedang di layar Start (tidak ada tamu). */
+const frontIdle = () => frontAlive() && st.ui.screen === "WELCOME";
+module.exports = { sessionActive, frontIdle, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };

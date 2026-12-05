@@ -8,7 +8,8 @@
       "sort": 0,
       "icon": null,
       "icon_white": 1,
-      "subtitle": "you will get 2× photo strips"
+      "subtitle": "you will get 2× photo strips",
+      "slot_fill": null
     },
     {
       "id": "print4r",
@@ -16,7 +17,8 @@
       "sort": 1,
       "icon": null,
       "icon_white": 1,
-      "subtitle": "you will get 1x 4R"
+      "subtitle": "you will get 1x 4R",
+      "slot_fill": null
     },
     {
       "id": "custom",
@@ -24,7 +26,8 @@
       "sort": 2,
       "icon": null,
       "icon_white": 1,
-      "subtitle": "you will get 1x custom template"
+      "subtitle": "you will get 1x custom template",
+      "slot_fill": null
     },
     {
       "id": "personalize",
@@ -32,7 +35,8 @@
       "sort": 3,
       "icon": null,
       "icon_white": 1,
-      "subtitle": "you will get 1x celebration package template"
+      "subtitle": "you will get 1x celebration package template",
+      "slot_fill": null
     }
   ]
 }

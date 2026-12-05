@@ -25,6 +25,13 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 | Log aplikasi + log aktivitas | Selesai |
 | Audit keamanan sebelum produksi | **Belum selesai** (kasir sudah, galeri & photobox belum) |
 
+### 5 Des: kamera tidur saat menganggur, jejak macet, pilihan copy slot
+- Log Studio Vintage 4 Des: live view Nikon D7100 menyala 4 jam tanpa sesi dan mati sendiri tiap 10 menit (batas live view kamera), jadi kamera "jekrek" terus saat menganggur. Penyebab: ada aliran live view terbuka yang menahan kamera. Sekarang kalau layar booth di layar Start tanpa tamu (>= 60 dtk), live view DITIDURKAN walau ada aliran terbuka; bangun otomatis begitu layar pindah dari Start, saat dipanaskan, atau jepret. Berkas: backend/lvGuard.js (shouldSleepStream), cameraBridge.js, remoteAgent.js (frontIdle), server.js.
+- Jejak untuk macet "tidak bisa jepret" dan PIN lambat (penyebab pastinya BELUM terbukti dari log): backend mencatat permintaan >2 dtk (`[lambat]`), backend tersendat (`[tersendat]`), dan tiap jepret (masuk/selesai/gagal + lama). Jendela PIN (Electron) dan PIN di layar kini punya batas waktu 10 dtk dengan pesan jelas dan tidak menggantung.
+- Slot foto: bila slot lebih banyak dari "Jumlah foto per sesi", deteksi menanyakan slot kelebihan copy dari foto mana (urut / selalu foto 1, 2, 3). Cek Siap Buka memperingatkan template tampil yang butuh foto lebih banyak daripada jumlah jepretan.
+- Tes: node backend/test/lv-guard.js (aturan tidur), category-slotfill, print-upfront, payment-pin lolos; vite build lolos.
+- [belum teruji alat asli] tidur/bangun live view di Nikon D7100, jendela PIN Electron, dialog copy slot di browser/exe. Setel juga di kamera: Custom Setting c4 > Live view > paling lama.
+
 ### 30 Nov 2026: QRIS DOKU lebih toleran + tombol "Cek ulang"; lubang miring; petunjuk ⌫
 - `doku.queryStatus`: kode tak dikenal tapi `paidTime` terisi (dan bukan 05/06) dianggap lunas. Tes `backend/test/doku-status.js`.
 - Admin > Pembayaran > Kasir Online > riwayat: tombol **Cek ulang** untuk QRIS pending/kedaluwarsa (`POST /api/cloud/transactions/:orderNo/recheck`, izin `payment.gateway`); lunas -> status diperbaiki + aktivitas `payment.qris.recheck`.
@@ -41,6 +48,12 @@ Log ini merangkum seluruh pengerjaan per tanggal (dari riwayat git, 24 Okt - 25 
 ---
 
 ## Log per tanggal (terbaru di atas)
+
+### 4 Des 2026 (siang): layar tunggu mengikuti rasio foto + pilihan deteksi slot kembar
+
+- Layar "Foto kamu sedang disiapkan": bingkai polaroid kini mengikuti rasio foto asli (landscape/portrait/persegi) dan memuat foto utuh tanpa crop; ukuran maksimal sama seperti sebelumnya.
+- Template Editor > "Deteksi slot dari gambar": bila ada lubang kembar (mis. 2 strip berdampingan) muncul dialog pilihan "Strip kiri & kanan SAMA (N foto)" atau "Semua lubang BEDA (M foto)" (sebelumnya OK/Batal biasa). Template 1 strip / tanpa kembar: tiap lubang foto sendiri, tanpa pertanyaan. Dialog ditutup = batal, tidak ada yang diubah.
+- Deteksi slot juga mengikuti "Jumlah foto per sesi": bila foto berbeda yang dibutuhkan melebihi batas itu, slot di atas batas otomatis MEMAKAI ULANG foto dari nomor 1, 2, ... (urut dari atas), jadi tidak ada slot kosong; opsi di dialog diberi tanda "dibatasi N" dan toast menjelaskan. Aturan per kategori: Template Editor > Kelola Kategori, pilihan "Slot: tanya saya / kiri-kanan sama / semua beda" di tiap kategori (kolom `categories.slot_fill`, bawaan = tanya). Dialog "Isi slot foto: pilih caranya" SELALU muncul di mode "tanya saya" (opsi "Kiri & kanan SAMA" hanya bila ada pasangan lubang, toleransi 15%; opsi "Semua slot BEDA" selalu ada). Deteksi slot memakai aturan kategori template: kiri-kanan sama = langsung dikembarkan tanpa tanya (toleransi 10%), semua beda = tiap lubang foto sendiri, tanya saya = dialog di atas. Tes: backend/test/category-slotfill.js.
 
 ### 4 Des 2026: jatah cetak dihitung server (cetak otomatis + print di depan + Add Print)
 
