@@ -145,14 +145,38 @@ function galleryUrlFor(sessionId) {
   } catch { return null; }
 }
 
+/**
+ * Hitung lembar cetak GRATIS sebuah sesi = total lembar yang tercetak (print_jobs) - lembar yang dibayar (print_copies di transaksinya),
+ * simpan di transaksi sesi itu lalu kirim ulang ke kasir. Dipanggil setiap selesai mencetak. Aman dipanggil berulang.
+ * id sesi dari kiosk bisa nomor transaksi (sebelum unggah) atau id sesi server (sesudah unggah): keduanya dicocokkan.
+ */
+function recordFreePrints(printSessionId) {
+  try {
+    const sid = String(printSessionId || "");
+    if (!sid) return null;
+    const row = db.prepare("SELECT * FROM tx_log WHERE (session_id = ? OR order_no = ?) AND mode != 'addprint' AND status = 'paid' ORDER BY created_at DESC LIMIT 1").get(sid, sid);
+    if (!row) return null;
+    const ids = [...new Set([sid, row.order_no, row.session_id].filter(Boolean))];
+    const ph = ids.map(() => "?").join(",");
+    const printed = db.prepare(`SELECT COALESCE(SUM(copies),0) n FROM print_jobs WHERE session_id IN (${ph})`).get(...ids).n;
+    const paid = db.prepare(`SELECT COALESCE(SUM(print_copies),0) n FROM tx_log WHERE status = 'paid' AND (order_no = ? OR (mode = 'addprint' AND session_id IN (${ph})))`).get(row.order_no, ...ids).n;
+    const free = Math.max(0, Math.min(99, printed - paid));
+    if (free === row.free_copies) return row.order_no;
+    db.prepare("UPDATE tx_log SET free_copies = ?, updated_at = ? WHERE order_no = ?").run(free, nowIso(), row.order_no);
+    nudge();
+    return row.order_no;
+  } catch { return null; }
+}
+
 function toPayload(r) {
   return {
     order_no: r.order_no, template_id: r.template_id, template_name: r.template_name, category: r.category,
     mode: r.mode, method: r.method, voucher_code: r.voucher_code, amount: r.amount, status: r.status,
     paid_at: r.paid_at, created_at: r.created_at, session_id: r.session_id,
-    meta: r.voucher_ref || r.discount > 0 || (r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0) ? {
+    meta: r.voucher_ref || r.discount > 0 || r.free_copies > 0 || (r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0) ? {
       ...(r.voucher_ref ? { kasir_reference: r.voucher_ref } : {}),
       ...(r.discount > 0 ? { gross_amount: r.gross_amount, discount: r.discount, promo_code: r.promo_code, promo_name: r.promo_name } : {}),
+      ...(r.free_copies > 0 ? { free_copies: r.free_copies } : {}), // lembar cetak gratis (otomatis) — hanya hitungan, tidak ada uang
       ...(r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0 ? { print_copies: r.print_copies, print_amount: Math.min(r.print_amount || 0, r.amount) } : {}), // rincian: bagian cetak dari total (sisanya sesi)
     } : null,
     gallery_url: galleryUrlFor(r.session_id),
@@ -368,4 +392,4 @@ async function quoteDiscount(amount, code) {
 }
 function discountEnabled() { return !!cfg().discountEnabled && ready(); }
 
-module.exports = { stalePendingQris, recentExpiredQris, quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };
+module.exports = { recordFreePrints, toPayload, stalePendingQris, recentExpiredQris, quoteDiscount, discountEnabled, create, setStatus, attachSession, newOrderNo, pushPending, pullChanges, applyChange, purgeGalleries, todayRevenue, setOnChanged, backfillGalleryLinks, testConnection, status, recent, start, ready };

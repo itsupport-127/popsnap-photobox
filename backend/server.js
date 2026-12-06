@@ -1437,6 +1437,7 @@ app.post("/api/print/record", (req, res) => {
   const q = printQuota(req.body?.sessionId);
   if (copies > q.allowed) return res.status(429).json({ error: "Batas cetak tercapai.", ...q });
   db.prepare("INSERT INTO print_jobs (session_id, printer, copies) VALUES (?, ?, ?)").run(String(req.body?.sessionId || "").slice(0, 80), String(req.body?.printer || "").slice(0, 200), copies);
+  cloud.recordFreePrints(String(req.body?.sessionId || "").slice(0, 80)); // lembar gratis ikut dicatat ke transaksi (laporan kasir)
   res.json(printQuota(req.body?.sessionId));
 });
 // Kiosk melapor: lembar yang SUDAH DIBAYAR tidak tercetak (batas cetak tercapai / printer gagal & tamu pergi). Hanya catatan untuk staf di Aktivitas; tidak mengubah uang atau hitungan cetak.

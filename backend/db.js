@@ -125,6 +125,7 @@ ensureColumn("tx_log", "promo_name", "TEXT");
 ensureColumn("tx_log", "kasir_deleted_at", "TEXT");
 // Rincian cetak dalam satu transaksi: jumlah kopi & nominalnya (sudah termasuk di amount). Sesi = amount - print_amount. Add Print: seluruh amount adalah cetak.
 ensureColumn("tx_log", "print_copies", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("tx_log", "free_copies", "INTEGER NOT NULL DEFAULT 0"); // lembar cetak GRATIS (otomatis) di sesi ini = total tercetak - yang dibayar
 ensureColumn("tx_log", "print_amount", "INTEGER NOT NULL DEFAULT 0");
 ensureColumn("tx_log", "gallery_purged", "INTEGER NOT NULL DEFAULT 0"); // 0 = galeri belum dibersihkan, 1 = sudah / tidak ada
 
