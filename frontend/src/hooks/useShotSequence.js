@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { diag } from "../services/diag";
 
 /**
  * Urutan pemotretan otomatis ala dslrBooth:  hitung mundur -> jepret -> tampilkan foto -> (hitung mundur lagi...)
@@ -35,9 +36,9 @@ export default function useShotSequence({ active, needed, shotCount, manual = fa
     setPhase("flash");
     await new Promise((r) => setTimeout(r, 140)); // kilatan putih menutup layar; jepret tepat di puncak kilatan
     let photo = null;
-    try { photo = await latest.current.capture(); } catch { /* ditangani di bawah */ }
+    try { photo = await latest.current.capture(); } catch (e) { diag("jepret-gagal", String(e?.message || e)); /* ditangani di bawah */ }
     busy.current = false;
-    if (!photo) { setPhase("idle"); return; }
+    if (!photo) { diag("jepret-kosong", "tidak ada foto -> kembali menunggu"); setPhase("idle"); return; }
     setLastPhoto(photo);
     const secs = latest.current.displaySeconds;
     ownChange.current = true;

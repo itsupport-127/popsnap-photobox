@@ -33,6 +33,7 @@ import useClipRecorder from "../hooks/useClipRecorder";
 import { clearClips } from "../utils/clipStore";
 import useShape from "../hooks/useShape";
 import { autoLightPhoto } from "../utils/photoLight";
+import { diag } from "../services/diag";
 
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
@@ -119,6 +120,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   // (kamera yang bekerja) waktu berhenti -> kamera lambat tidak memakan waktu tamu, dan foto yang sedang berjalan selalu diselesaikan
   // dulu: popup "waktu habis" baru muncul setelah itu, sebelum foto berikutnya dimulai.
   const onTimeUp = useCallback(() => setShowTimeoutPopup(true), []);
+  useEffect(() => { diag("sesi-fase", { fase: seq.phase, foto: session.shots.length }); }, [seq.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const waitingForGuest = seq.phase === "idle" || seq.phase === "await";
   const { remaining, addSeconds } = useCountdown(appConfig.timers.photoSession, onTimeUp, needed && !showTimeoutPopup && waitingForGuest);
 

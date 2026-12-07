@@ -6,7 +6,8 @@ import appConfig from "../config/appConfig";
 import useCountdown from "../hooks/useCountdown";
 import { uploadSession, uploadMedia, uploadClip, uploadLive } from "../services/sessionService";
 import { buildAnimatedAssets, buildRevealGif } from "../utils/animate";
-import { whenClipsReady, hasClips } from "../utils/clipStore";
+import { whenClipsReady, hasClips, clipSummary, pendingCount } from "../utils/clipStore";
+const diag = (tag, data) => { try { fetch(`${API_BASE}/api/kiosk/diag`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tag, data }) }).catch(() => {}); } catch { /* abaikan */ } };
 import { consumeComposeWarnings, composeImage } from "../utils/composeImage";
 import { getQualityCfg } from "../utils/filters";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
@@ -182,6 +183,7 @@ export default function ResultScreen({ session, dispatch }) {
         if (cancelled) return;
         const cw = consumeComposeWarnings();
         setFinalImage(composed);
+        diag("hasil-mulai", { foto: chosenPhotos.length });
         const up = await uploadSession({ ...session, finalImage: composed });
         if (cancelled) return;
         if (up.offline) setOffline(true);
@@ -193,10 +195,12 @@ export default function ResultScreen({ session, dispatch }) {
 
         const anim = s.animated ?? {};
         // Klip momen terakhir baru selesai beberapa detik SETELAH jepretan -> tunggu dulu baru putuskan Live ada atau tidak
+        const pend0 = pendingCount();
         if (R.live) await whenClipsReady();
         const animated = !!(R.live && hasClips()); // Live = fitur sendiri: cukup dinyalakan di Hasil Akhir
         const wantLive = animated;
         // Petunjuk kalau tombol Live tidak muncul (lihat Console / log): fitur mati, template belum "animasi", atau klip tidak terekam
+        diag("result", { live: !!R.live, gif: !!R.gif, foto: chosenPhotos.length, klip: clipSummary(), menungguKlip: pend0, masihMenunggu: pendingCount(), adaKlip: hasClips(), buatLive: wantLive, buatGif: R.gif && chosenPhotos.length >= 2 });
         if (!wantLive) console.info("[result] Live tidak dibuat:", { hasilLiveAktif: !!R.live, adaKlip: hasClips() });
         if (up.shareUrl) setShareUrl(up.shareUrl);
 
@@ -215,7 +219,7 @@ export default function ResultScreen({ session, dispatch }) {
             const r = await uploadMedia(main, "gif", ids);
             if (!cancelled) setGif({ previewUrl: URL.createObjectURL(main), url: r.downloadUrl });
             if (style === "both" && !cancelled) { const pb = await plain(); await uploadLive(pb, ids, "gifplain").catch((e) => console.warn("[result] GIF polos gagal diunggah:", e.message)); }
-          } catch (err) { console.warn("[result] GIF gagal dibuat (foto tetap tersedia):", err.message); }
+          } catch (err) { console.warn("[result] GIF gagal dibuat (foto tetap tersedia):", err.message); diag("gif-gagal", err.message); }
           finally { if (!cancelled) setGifBusy(false); }
         };
         if (animated && wantLive) {
@@ -236,7 +240,7 @@ export default function ResultScreen({ session, dispatch }) {
             if (wantGif && !gifTried && !cancelled) await makeGif(); // tidak ada klip yang bisa dipakai -> tetap buat GIF
             await Promise.all(bg);
           } catch (err) {
-            console.warn("[result] Animasi gagal dibuat (foto tetap tersedia):", err.message);
+            console.warn("[result] Animasi gagal dibuat (foto tetap tersedia):", err.message); diag("live-gagal", err.message);
           } finally { if (!cancelled) setAnimating(false); }
         } else if (animated) {
           if (wantGif) await makeGif(); // Live dimatikan admin: hanya GIF
@@ -244,6 +248,7 @@ export default function ResultScreen({ session, dispatch }) {
           await makeGif();
         }
       } catch (err) {
+        diag("hasil-gagal", err.message || String(err));
         if (!cancelled) { setError(err.message || "Gagal menyiapkan hasil."); window.dispatchEvent(new CustomEvent("popsnap:result-error", { detail: err.message || "Gagal menyiapkan hasil." })); }
       } finally { if (!cancelled) setGenDone(true); }
     })();

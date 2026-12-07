@@ -1456,6 +1456,14 @@ app.post("/api/print/reset", requirePerm("settings.manage"), (req, res) => {
 
 // PIN keluar dari layar penuh. Dibatasi 5 salah per menit (dengan jeda) supaya tidak bisa ditebak dari layar.
 let pinFails = [];
+// Diagnostik Live/GIF dari layar kiosk -> log aplikasi (agar "Live/GIF tidak muncul" bisa dilacak dari log, bukan dari Console browser)
+app.post("/api/kiosk/diag", (req, res) => {
+  const b = req.body || {};
+  const tag = String(b.tag || "diag").replace(/[^\w.-]/g, "").slice(0, 30) || "diag";
+  let data = ""; try { data = JSON.stringify(b.data ?? "").slice(0, 600); } catch { /* abaikan */ }
+  console.log(`[kiosk:${tag}] ${data}`);
+  res.json({ ok: true });
+});
 app.post("/api/kiosk/verify-pin", (req, res) => {
   pinFails = pinFails.filter((t) => Date.now() - t < 60000);
   if (pinFails.length >= 5) return res.status(429).json({ ok: false, error: "Terlalu banyak percobaan. Tunggu 1 menit." });

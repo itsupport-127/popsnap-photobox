@@ -12,6 +12,9 @@ export const putClip = (index, clip) => { clips.set(index, clip); };
 export const getClip = (index) => clips.get(index) ?? null;
 // Klip tanpa frame (kamera sempat macet saat jepret) tidak dihitung: kalau semuanya kosong, Live dilewati dan GIF tetap dibuat
 export const hasClips = () => [...clips.values()].some((c) => (c.frames?.length ?? 0) >= 2);
+/** Ringkasan untuk diagnostik: jumlah frame tiap klip + fps. */
+export const clipSummary = () => [...clips.entries()].map(([n, c]) => ({ n, frames: c.frames?.length ?? 0, fps: c.fps ?? null }));
+export const pendingCount = () => pending;
 export const clearClips = () => { clips.clear(); };
 export const beginPending = () => { pending++; };
 export const endPending = () => {

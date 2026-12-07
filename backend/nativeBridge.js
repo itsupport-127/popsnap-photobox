@@ -171,14 +171,17 @@ class NativeBridge {
 
   send(cmd) { if (cmd === "LIVEVIEW_START") this.syncBoost(true); /* selalu kirim ulang: live view yang dimulai ulang (pulih macet / layar baru) tidak boleh kehilangan kecerahan tambahan */ this.log("> " + cmd); try { this.proc?.stdin.write(cmd + "\n"); } catch { /* proses sudah mati */ } }
 
-  async ensure(model) {
+  async ensure(model, _zModel, maxMs = 12000) {
     const err = this.start(model);
     if (err) throw new Error(err);
     const t0 = Date.now();
-    while (!this.connected && Date.now() - t0 < 12000) {
+    let lastConnectAt = Date.now();
+    while (!this.connected && Date.now() - t0 < maxMs) {
       if (!this.proc) throw new Error(this.error || "Program perantara berhenti. Cek kabel USB & tutup aplikasi kamera lain.");
-      if (this.error && this.ready) { await wait(1500); if (!this.connected && this.proc) this.send("CONNECT"); } // coba sambung ulang sekali-dua kali
-      else await wait(200);
+      if (this.ready && Date.now() - lastConnectAt >= 2500) { // putus tanpa pesan ERROR (log CCM 6 Des): dulu tidak pernah mencoba sambung lagi
+        lastConnectAt = Date.now(); this.send("CONNECT");
+      }
+      await wait(200);
     }
     if (!this.connected) throw new Error(this.error || "Kamera belum tersambung (timeout). Nyalakan kamera & colok USB.");
   }

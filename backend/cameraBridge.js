@@ -175,7 +175,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     const c = cfg();
     if (c.driver !== "digicam") {
       const b = sdkBridge.get(c.driver, c.model);
-      try { await b.ensure(c.model, c.zModel); } catch (e) { return res.json({ online: !!sdkBridge.findDir(c.driver, c.model), driver: c.driver, cameras: [], sdkError: e.message, sdk: b.status() }); }
+      try { await b.ensure(c.model, c.zModel, 4000); } catch (e) { return res.json({ online: !!sdkBridge.findDir(c.driver, c.model), driver: c.driver, cameras: [], sdkError: e.message, sdk: b.status() }); }
       return res.json({ online: true, driver: c.driver, cameras: b.camera ? [b.camera] : ["(kamera)"], sdk: b.status(), fps: Date.now() - fpsT < 4000 ? fps : 0, stream: streamHealth() });
     }
     sdkBridge.stopAll(); // mode digiCamControl: pastikan program SDK tidak ikut memegang kamera
@@ -238,9 +238,13 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
   const loops = new Set(); // aliran yang sedang berjalan; hanya yang pertama (pemimpin) boleh menyalakan / menghidupkan ulang live view
   const touch = () => { lastActivityAt = Date.now(); };
   // Tidur: booth di layar Start tanpa tamu -> live view dimatikan walau ada aliran terbuka (lihat shouldSleepStream). Otomatis 'bangun' begitu layar bukan Start.
-  let sleepingFlag = false, sleepStopAt = 0;
+  let sleepingFlag = false, sleepStopAt = 0, wakeAt = 0;
   const isFrontIdle = () => { try { return !!(frontIdle && frontIdle()); } catch { return false; } };
-  const isSleeping = () => sleepingFlag && isFrontIdle();
+  const isSleeping = () => {
+    // Layar sudah bukan Start -> bangun SEKARANG (log CCM 7 Des: pemantau macet jalan 3 dtk sebelum timer idle sempat bangun -> 'macet 5877 dtk' + restart sia-sia)
+    if (sleepingFlag && !isFrontIdle()) { sleepingFlag = false; wakeAt = Date.now(); log("live view bangun (layar booth bukan Start lagi)"); }
+    return sleepingFlag;
+  };
   const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && !isSleeping() && (!lastPutAt || Date.now() - lastPutAt > 6000) });
   const TAIL = Buffer.from("\r\n");
   app.get("/api/camera/dslr/stream", async (req, res) => {
@@ -251,7 +255,9 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     clients++; loops.add(myId); touch();
     guard.configure({ max: lvCfg().restartMax ?? 3 });
     req.on("close", gone);
+    res.on("close", gone); // log CCM 7 Des: 'N aliran terbuka' naik 1 tiap sesi (1..5) -> aliran yang sudah ditinggal browser tidak terhitung putus. Dengarkan juga res/socket.
     res.on("error", gone);
+    req.socket?.on("close", gone);
     let b = null;
     try { if (c.driver !== "digicam") { b = sdkBridge.get(c.driver, c.model); await b.ensure(c.model, c.zModel); } }
     catch (err) { gone(); return res.status(503).json({ error: err.message }); }
@@ -279,6 +285,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     };
     let lastStart = 0, lastProfile = 0, viewBump = 0; // viewBump: kapan terakhir kali booth sendiri sibuk mengatur kamera / menyalakan live view (bukan kamera macet)
     while (alive) {
+      if (res.destroyed || res.writableEnded || req.socket?.destroyed) { gone(); break; } // sambungan sudah mati tapi event close terlewat
       try {
         const now = Date.now();
         if (b) {
@@ -317,8 +324,8 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
           else await wait(0);
           // Pemantau macet (mis. Nikon menolak live view lagi setelah jepret, atau kabel/driver tersendat sesaat)
           // Waktu pengaturan profil (ISO / shutter / aperture, tiap properti bisa 0,5-1 dtk) dan LIVEVIEW_START tidak dihitung sebagai 'macet': dulu pemantau menghitungnya dan menyalakan ulang live view berulang-ulang (sampai 10x), layar tampak beku
-          const ref = Math.max(b.lastFrameAt || 0, startedAt, captureEndedAt, lastRecover, viewBump);
-          const stallMs = ref === viewBump || (ref === captureEndedAt && b.native) ? STALL_MS + 3000 : STALL_MS; // baru saja LIVEVIEW_START: Canon butuh beberapa detik untuk mengirim frame pertama
+          const ref = Math.max(b.lastFrameAt || 0, startedAt, captureEndedAt, lastRecover, viewBump, wakeAt);
+          const stallMs = ref === viewBump || ref === wakeAt || (ref === captureEndedAt && b.native) ? STALL_MS + 3000 : STALL_MS; // baru saja LIVEVIEW_START: Canon butuh beberapa detik untuk mengirim frame pertama
           if (capturing === 0 && lead && conn && !isSleeping() && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {
             if (guard.allow()) {
               lastRecover = Date.now(); recoveries++;
@@ -385,7 +392,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     if (c0.driver === "digicam" || (settingsStore.load().camera?.liveSource ?? "camera") === "webcam") return res.json({ ok: true, skipped: "tidak perlu" });
     const now = Date.now();
     if (now - lastWarmAt < 2000) return res.json({ ok: true, skipped: "baru saja" }); // layar yang memanggil beruntun tidak menyentuh kamera berulang
-    lastWarmAt = now; touch(); sleepingFlag = false; warmUntil = now + (lv.warmSeconds ?? 240) * 1000;
+    lastWarmAt = now; touch(); if (sleepingFlag) wakeAt = now; sleepingFlag = false; warmUntil = now + (lv.warmSeconds ?? 240) * 1000;
     try {
       const b = sdkBridge.get(c0.driver, c0.model);
       await b.ensure(c0.model, c0.zModel);
@@ -406,7 +413,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
       const fi = isFrontIdle();
       const lvNow = dig ? lvOn : !!(b.proc && b.lvOn);
       const stopLV = () => { if (dig) { lvOn = false; dcc("/?CMD=LiveViewWnd_Hide").catch(() => {}); } else b.send("LIVEVIEW_STOP"); };
-      if (sleepingFlag && !fi) { sleepingFlag = false; log("live view bangun (layar booth bukan Start lagi)"); }
+      if (sleepingFlag && !fi) { sleepingFlag = false; wakeAt = Date.now(); log("live view bangun (layar booth bukan Start lagi)"); }
       else if (!sleepingFlag && shouldSleepStream({ ...st, frontIdle: fi })) {
         sleepingFlag = true; log(`live view ditidurkan (booth di layar Start, tanpa tamu${clients ? `, ${clients} aliran terbuka tidak menahan lagi` : ""})`);
         sleepStopAt = Date.now(); if (lvNow) stopLV();
@@ -497,7 +504,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
 
   let busy = Promise.resolve();
   app.post("/api/camera/dslr/capture", (req, res) => {
-    capturing++; touch(); sleepingFlag = false; const capT0 = Date.now(); log(`jepret: permintaan masuk (antrean ${capturing})`);
+    capturing++; touch(); if (sleepingFlag) wakeAt = Date.now(); sleepingFlag = false; const capT0 = Date.now(); log(`jepret: permintaan masuk (antrean ${capturing})`);
     // selama jepret live view memang berhenti: pemantau macet jangan ikut campur
     const job = busy.then(async () => {
       let buf;

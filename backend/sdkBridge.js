@@ -92,7 +92,7 @@ class SdkBridge {
     if (/^ERROR\||^CAPTURE_SKIPPED|failed/i.test(line)) for (const w of this.waiters.splice(0)) w.reject(new Error(line.replace(/^ERROR\|/, "")));
   }
 
-  async ensure(model, zModel) {
+  async ensure(model, zModel, maxMs = maxMs) {
     const err = this.start(model, zModel);
     if (err) throw new Error(err);
     const t0 = Date.now();

@@ -303,3 +303,15 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 
 ## 6 Des
 - Cetak GRATIS ke laporan kasir: setiap selesai mencetak, booth menghitung lembar gratis sesi itu = total tercetak (print_jobs) - lembar yang dibayar (print di depan + Add Print), simpan di tx_log.free_copies, lalu kirim ulang ke kasir (meta.free_copies, hanya hitungan, tanpa uang). Kasir menampilkannya di kartu "Cetak gratis (otomatis)" di Transaksi Photobox. Tes: backend/test/free-prints.js + PhotoboxSyncTest. Belum dicoba dengan printer & kasir asli.
+
+## 6 Des 2026 — Log Studio CCM Music (Canon 3000D, app baru)
+- nativeBridge.ensure: kamera putus TANPA pesan ERROR kini dicoba CONNECT lagi tiap 2,5 dtk (dulu tidak pernah); parameter batas waktu. `/api/camera/dslr/status` memakai batas 4 dtk (dulu menahan 12 dtk, muncul `[lambat] ... 12.0 dtk`).
+- cameraBridge: `wakeAt` — saat live view bangun dari tidur, pemantau "macet" memberi waktu seperti habis START (tidak lagi memakai jatah restart #3–#5 tepat saat bangun).
+- Diagnostik Live/GIF: kiosk -> POST /api/kiosk/diag -> log aplikasi (`[kiosk:result]`: klip per foto, menunggu klip, buatLive/buatGif; `[kiosk:gif-gagal]`, `[kiosk:live-gagal]`).
+- Belum teruji di Canon asli. Status BUSY 0x81 yang macet butuh kamera dimatikan-nyalakan; disconnect berulang kemungkinan USB/daya/kabel.
+
+## 7 Des 2026 — Log CCM: "macet 5877 dtk" saat bangun + diagnostik sesi foto
+- Temuan: tiap bangun dari tidur, pemantau macet berjalan SEBELUM timer idle sempat membangunkan (layar sudah bukan Start) -> "live view macet 5877 dtk" + restart sia-sia (#1–#5, menghabiskan jatah). `isSleeping()` kini membangunkan langsung & mengisi `wakeAt`.
+- Diagnostik kiosk -> log aplikasi: `[kiosk:sesi-fase]` (idle/countdown/await/flash/review/wait + jumlah foto), `[kiosk:jepret-gagal]`, `[kiosk:jepret-kosong]` (jepret gagal dulu diam-diam kembali ke idle).
+- Belum teruji di kamera asli. Penyebab sesi 16:08 (voucher dipakai, tak ada jepretan) & 16:28 (5 foto lalu berhenti) belum bisa dipastikan dari log lama.
+- Aliran live view menumpuk (log CCM 7 Des: "N aliran terbuka" 1→5, naik 1 tiap sesi): `gone` kini juga dipicu res 'close' / socket 'close' / cek `res.destroyed` di loop. Penyebab pasti belum terbukti (browser membatasi 6 koneksi per alamat; 5 aliran nyangkut + ui-cmd 20 dtk bisa membuat permintaan lain antre -> sesi 'stack'). ResultScreen: `[kiosk:hasil-mulai]`, `[kiosk:hasil-gagal]`.
