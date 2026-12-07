@@ -247,12 +247,16 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
   };
   const streamHealth = () => ({ clients, frameAgeMs: lastPutAt ? Date.now() - lastPutAt : null, recoveries, gaveUp: guard.state().gaveUp, capturing: capturing > 0, stalled: clients > 0 && capturing === 0 && !isSleeping() && (!lastPutAt || Date.now() - lastPutAt > 6000) });
   const TAIL = Buffer.from("\r\n");
+  const streamConns = new Map(); // id -> { res, gone }: batas aliran serentak (browser hanya ~6 koneksi per alamat; aliran nyangkut membuat permintaan lain antre)
+  const MAX_STREAMS = 4;
   app.get("/api/camera/dslr/stream", async (req, res) => {
     const c = cfg();
     let alive = true;
     const myId = ++loopSeq;
-    const gone = () => { if (alive) { alive = false; clients = Math.max(0, clients - 1); loops.delete(myId); touch(); } };
+    const gone = () => { streamConns.delete(myId); if (alive) { alive = false; clients = Math.max(0, clients - 1); loops.delete(myId); touch(); } };
     clients++; loops.add(myId); touch();
+    streamConns.set(myId, { res, gone });
+    while (streamConns.size > MAX_STREAMS) { const [oid, o] = streamConns.entries().next().value; streamConns.delete(oid); log(`aliran live view terlalu banyak (>${MAX_STREAMS}): aliran paling lama ditutup`); try { o.res.destroy(); } catch { /* sudah mati */ } o.gone(); }
     guard.configure({ max: lvCfg().restartMax ?? 3 });
     req.on("close", gone);
     res.on("close", gone); // log CCM 7 Des: 'N aliran terbuka' naik 1 tiap sesi (1..5) -> aliran yang sudah ditinggal browser tidak terhitung putus. Dengarkan juga res/socket.
@@ -291,7 +295,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
         if (b) {
           // Nikon / Canon: setelah jepret, program perantara menyalakan live view sendiri. Mengganti ISO / mengirim LIVEVIEW_START tepat saat itu membuat kamera 'DeviceBusy' dan live view mati berulang-ulang (macet di tengah sesi). Tunggu live view jalan lagi (maks 2,5 dtk) dulu.
           const nikonSettle = !!b.native && capturing === 0 && captureEndedAt > 0; // Nikon & Canon: keduanya menyalakan live view sendiri setelah jepret
-          if (nikonSettle && !b.lvOn && !isSleeping() && (b.lastFrameAt || 0) > captureEndedAt) b.lvOn = true;
+          if (nikonSettle && !b.lvOn && !isSleeping() && (b.lastFrameAt || 0) > Math.max(captureEndedAt, sleepStopAt)) b.lvOn = true; // frame LAMA sebelum tidur bukan tanda live view menyala (dulu: setelah bangun lvOn dianggap menyala -> tak ada START, baru pulih lewat 'macet')
           const settling = nikonSettle && !b.lvOn && now - captureEndedAt < 2500;
           // Jadwal: ganti periode (mis. masuk jam malam) -> terapkan setelan baru di sela sesi, tidak pernah saat jepret
           const sk = activePeriod()?.id || "";
@@ -324,6 +328,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
           else await wait(0);
           // Pemantau macet (mis. Nikon menolak live view lagi setelah jepret, atau kabel/driver tersendat sesaat)
           // Waktu pengaturan profil (ISO / shutter / aperture, tiap properti bisa 0,5-1 dtk) dan LIVEVIEW_START tidak dihitung sebagai 'macet': dulu pemantau menghitungnya dan menyalakan ulang live view berulang-ulang (sampai 10x), layar tampak beku
+          isSleeping(); // bangun lebih dulu (mengisi wakeAt) SEBELUM waktu referensi 'macet' dihitung
           const ref = Math.max(b.lastFrameAt || 0, startedAt, captureEndedAt, lastRecover, viewBump, wakeAt);
           const stallMs = ref === viewBump || ref === wakeAt || (ref === captureEndedAt && b.native) ? STALL_MS + 3000 : STALL_MS; // baru saja LIVEVIEW_START: Canon butuh beberapa detik untuk mengirim frame pertama
           if (capturing === 0 && lead && conn && !isSleeping() && Date.now() - ref > stallMs && Date.now() - lastRecover > STALL_MS) {

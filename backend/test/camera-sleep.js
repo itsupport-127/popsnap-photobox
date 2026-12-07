@@ -67,6 +67,25 @@ const openStream = () => new Promise((res) => { const q = http.get({ port: srv.a
   for (let i = 0; i < 80 && count("LIVEVIEW_START") === startsBefore; i++) await sleep(50);
   assert.ok(count("LIVEVIEW_START") > startsBefore, "bangun: live view menyala lagi saat sesi mulai");
 
+  // 3b) bangun TIDAK boleh dianggap "macet" (log CCM 7 Des: macet 5877 dtk + STOP/START sia-sia tiap bangun)
+  await sleep(600);
+  assert.strictEqual(count("LIVEVIEW_STOP"), 1, "bangun tidak memicu restart 'macet' (STOP dapat " + count("LIVEVIEW_STOP") + ")");
+
+  // 3c) aliran yang ditinggalkan browser harus terhitung putus (log CCM: 'N aliran terbuka' naik 1 tiap sesi)
+  const clientsNow = async () => (await new Promise((res) => http.get({ port: srv.address().port, path: "/api/camera/dslr/status" }, (r) => { let b = ""; r.on("data", (d) => (b += d)); r.on("end", () => res(JSON.parse(b))); }))).stream.clients;
+  const c0 = await clientsNow();
+  const extra = [await openStream(), await openStream(), await openStream()];
+  await sleep(300);
+  assert.strictEqual(await clientsNow(), c0 + 3, "3 aliran baru terhitung");
+  extra.forEach((x) => x.destroy());
+  await sleep(1200);
+  assert.strictEqual(await clientsNow(), c0, "aliran yang ditutup browser terhitung putus (dapat " + (await clientsNow()) + ", seharusnya " + c0 + ")");
+
+  // 3d) aliran yang tak pernah ditutup browser: dibatasi maks 4 (yang paling lama ditutup server)
+  const many = []; for (let i = 0; i < 7; i++) many.push(await openStream());
+  await sleep(500);
+  assert.ok((await clientsNow()) <= 4, "aliran serentak dibatasi (dapat " + (await clientsNow()) + ")");
+  many.forEach((x) => x.destroy());
   stream.destroy(); Date.now = realNow;
   console.log("ok  camera-sleep: tidur sekali (bukan tiap 3 dtk), aliran terbuka tidak membangunkan, bangun saat sesi mulai");
   process.exit(0);
