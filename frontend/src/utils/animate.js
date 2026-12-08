@@ -5,6 +5,9 @@ import { photoSlotPlan } from "./templatePhotos";
 import { getClip } from "./clipStore";
 import { composeImage } from "./composeImage";
 import { dataUrlToImageData, encodeGif } from "./gif";
+import { filterCss, getLutFilter } from "./filters";
+import { applyLut, loadLut } from "./lut";
+import appConfig from "../config/appConfig";
 
 // ==========================================================
 // Template Animasi — dari klip per foto jadi: (1) GIF/MP4 seluruh template yang bergerak, (2) klip mentah per foto.
@@ -166,7 +169,11 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
 
   // --- Klip mentah per foto (yang dipakai di template, urut nomor foto) ---
   if (cfg.rawClips) {
-    // Klip MENTAH = tanpa filter/LUT (sama seperti foto mentah: hanya mirror pilihan tamu yang diikuti). Dulu ikut difilter (laporan CCM 8 Des).
+    // Klip MENTAH mengikuti Pengaturan Umum > "Filter pada foto mentah" (sama dengan foto mentah). Bawaan MATI: polos, hanya mirror pilihan tamu.
+    const withFilter = !!appConfig.settings?.general?.rawFilter && !!editorState.filter && editorState.filter !== "none";
+    const lutF = withFilter ? getLutFilter(editorState.filter) : null;
+    let lut = null;
+    if (lutF) { try { lut = await loadLut(lutF.url, lutF.size); } catch { lut = null; } }
     let done = 0;
     for (const p of perSlot) {
       const src0 = p.rawB ?? p.bmps; // klip pendek tetap jadi klip mentah sendiri
@@ -180,7 +187,11 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
         cx.setTransform(1, 0, 0, 1, 0, 0);
         cx.clearRect(0, 0, w, h);
         if (editorState.mirror) { cx.translate(w, 0); cx.scale(-1, 1); }
-        cx.drawImage(b, 0, 0, w, h);
+        let src = b;
+        if (lut) { try { src = applyLut(b, lut, lutF.intensity ?? 100, 1280); } catch { src = b; } }
+        if (withFilter) cx.filter = filterCss(editorState.filter);
+        cx.drawImage(src, 0, 0, w, h);
+        cx.filter = "none";
         rendered.push(await createImageBitmap(cv));
       }
       const ord = playOrder(rendered.length, cfg.loop);

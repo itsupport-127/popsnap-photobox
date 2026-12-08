@@ -117,7 +117,7 @@ const SECTIONS = [
   // ------------------------------------------------------------------ Sesi Foto
   { id: "sesi", title: "Sesi Foto", desc: "Jumlah foto, hitung mundur, mode ketuk, dan batas waktu.", groups: [
     { id: "rules", title: "Aturan sesi", fields: [
-      B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
+      B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto & klip Live mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
       B("editor.protectDetail", "Jaga detail foto saat filter dipasang", { hint: "Hidup (disarankan): filter tidak memotong bagian gelap/terang jadi hitam/putih rata di hasil cetak." }),
       I("editor.outputScale", "Resolusi hasil akhir (kelipatan ukuran template)", 1, 4, { unit: "×", hint: "1 = sama dengan template (1200×1800). 2 = 2400×3600 (disarankan, foto jauh lebih tajam). Makin besar, file makin berat & proses makin lama." }),
       I("editor.sharpen", "Pertajam foto di template (0 = mati)", 0, 100, { hint: "Pertajam tipis setelah foto diperkecil ke slot. 25 = halus; naikkan bila masih kurang tajam." }),
