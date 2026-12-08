@@ -2,8 +2,6 @@ import { GIFEncoder, quantize, applyPalette } from "gifenc";
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 import { createAnimatedComposer } from "./composeImage";
 import { photoSlotPlan } from "./templatePhotos";
-import { filterCss, getLutFilter } from "./filters";
-import { applyLut, loadLut } from "./lut";
 import { getClip } from "./clipStore";
 import { composeImage } from "./composeImage";
 import { dataUrlToImageData, encodeGif } from "./gif";
@@ -168,9 +166,7 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
 
   // --- Klip mentah per foto (yang dipakai di template, urut nomor foto) ---
   if (cfg.rawClips) {
-    const lutF = getLutFilter(editorState.filter);
-    let lut = null;
-    if (lutF) { try { lut = await loadLut(lutF.url, lutF.size); } catch { lut = null; } }
+    // Klip MENTAH = tanpa filter/LUT (sama seperti foto mentah: hanya mirror pilihan tamu yang diikuti). Dulu ikut difilter (laporan CCM 8 Des).
     let done = 0;
     for (const p of perSlot) {
       const src0 = p.rawB ?? p.bmps; // klip pendek tetap jadi klip mentah sendiri
@@ -184,11 +180,7 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
         cx.setTransform(1, 0, 0, 1, 0, 0);
         cx.clearRect(0, 0, w, h);
         if (editorState.mirror) { cx.translate(w, 0); cx.scale(-1, 1); }
-        let src = b;
-        if (lut) { try { src = applyLut(b, lut, lutF.intensity ?? 100, 1280); } catch { src = b; } }
-        if (editorState.filter && editorState.filter !== "none") cx.filter = filterCss(editorState.filter);
-        cx.drawImage(src, 0, 0, w, h);
-        cx.filter = "none";
+        cx.drawImage(b, 0, 0, w, h);
         rendered.push(await createImageBitmap(cv));
       }
       const ord = playOrder(rendered.length, cfg.loop);
