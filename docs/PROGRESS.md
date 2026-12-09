@@ -320,3 +320,8 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 ## 8 Des 2026 — Klip Live mentahan tidak boleh berfilter
 - Laporan CCM: di halaman galeri, "Live" per foto (mentahan) tampil hitam-putih (filter template ikut). `animate.js`: klip mentah kini TANPA filter/LUT; hanya mirror pilihan tamu yang diikuti (sama seperti foto mentah di `sessionService`). "Live frame" (hasil template) tetap berfilter. Klip yang sudah terunggah sebelumnya tidak berubah.
 - Revisi: klip Live mentah tidak dipaksa polos; mengikuti sakelar yang SUDAH ada, Pengaturan Umum > "Filter pada foto & klip Live mentah" (`general.rawFilter`, bawaan MATI = polos). Satu sakelar untuk foto mentah dan klip mentah. Label di admin & Remote diperbarui.
+
+## 9 Des 2026 — Deteksi slot: kembar ATAS-BAWAH (strip landscape bertumpuk)
+- Dulu hanya "kembar kiri-kanan" (nomor per BARIS). Template landscape: 2 strip bertumpuk (tiap strip 3 lubang berjajar) salah dinomori [1,1,1,2,2,2]. Kini ada `twinNumbersTB` ([1,2,3,1,2,3], kolom sama = foto sama) dan `twinChoices` (rekomendasi: jumlah salinan 2 menang; 2x2 ambigu ikut bentuk kanvas).
+- Dialog "Isi slot foto" menawarkan "Kiri & kanan SAMA" dan/atau "Atas & bawah SAMA" (yang direkomendasikan di atas) + "Semua slot BEDA". Kategori aturan "kembar" memilih otomatis. Label kategori diubah. Perilaku kiri-kanan lama tidak berubah (tes).
+- Teruji dengan gambar sintetis; belum dicoba pada template landscape asli di editor.

@@ -10,7 +10,7 @@ import {
 import { can } from "../services/authService";
 import { API_BASE, getPublicSettings } from "../services/settingsService";
 import { guessPaperFromImage } from "./paperGuess";
-import { detectHoles, mapToCanvas, growBox, twinNumbers, placeNewLayers } from "./slotDetect";
+import { detectHoles, mapToCanvas, growBox, twinChoices, placeNewLayers } from "./slotDetect";
 import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW } from "../components/TemplatePreview";
 import { photoSlotPlan } from "../utils/templatePhotos";
 import TemplatePicker from "./TemplatePicker";
@@ -305,32 +305,36 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       const old = d.layers.filter((l) => l.type === "photo-slot").length;
       if (old && !confirm(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
       const bleed = Math.min(d.meta.canvasWidth, d.meta.canvasHeight) * 0.008; // dilebarkan sedikit ke tiap sisi: tidak ada celah transparan di tepi lubang
-      const strict = twinNumbers(holes), twins = strict || twinNumbers(holes, 6);   // kalau tidak persis kembar, coba toleransi lebih longgar (6%) dan tanyakan
-      let twins2 = twins;
+      const landscape = d.meta.canvasWidth > d.meta.canvasHeight;
+      const chStrict = twinChoices(holes, 2, landscape);
+      const chOf = (tol) => (chStrict.prefer ? chStrict : twinChoices(holes, tol, landscape)); // tidak persis kembar -> coba toleransi lebih longgar dan tanyakan
+      let twins2 = null;
       let maxShots = 0; // "Jumlah foto per sesi" (Pengaturan > Umum): batas foto yang diambil tamu; 0 = tidak diketahui
       try { maxShots = Number((await getPublicSettings())?.session?.totalShots) || 0; } catch { /* abaikan: tanpa pengecekan batas */ }
       const over = (n) => maxShots > 0 && n > maxShots;
-      const pairsAll = twins || twinNumbers(holes, 15);
       let useTwins = false;
       const catFill = (categories.find((c) => c.id === d.meta.category)?.slotFill) || "auto"; // aturan dari Kelola Kategori
-      if (catFill === "twin") { // kategori "kiri-kanan sama": tanpa bertanya, pakai toleransi lebih longgar (10%)
-        const loose = strict || twinNumbers(holes, 10);
+      if (catFill === "twin") { // kategori "kembar" (kiri-kanan / atas-bawah sama): tanpa bertanya, pakai toleransi lebih longgar (10%)
+        const ch = chOf(10), loose = ch.prefer ? ch[ch.prefer] : null;
         useTwins = !!loose; if (loose) twins2 = loose;
-        if (!loose) showToast("Kategori ini diatur 'kiri-kanan sama', tetapi lubang di gambar tidak berpasangan rapi: tiap lubang diisi foto sendiri. Periksa gambarnya atau ubah aturan kategori.");
+        if (!loose) showToast("Kategori ini diatur 'kembar (kiri-kanan / atas-bawah sama)', tetapi lubang di gambar tidak berpasangan rapi: tiap lubang diisi foto sendiri. Periksa gambarnya atau ubah aturan kategori.");
       } else if (catFill === "all") useTwins = false; // kategori "semua beda": tanpa bertanya
       else if (holes.length >= 2) { // mode "tanya saya": SELALU tanya cara mengisi nomor foto (jangan menebak)
-        const pairs = twins || twinNumbers(holes, 15); // pasangan kiri-kanan (toleransi longgar 15% supaya strip yang sedikit meleset tetap ditawarkan)
-        if (pairs) twins2 = pairs;
-        const nP = pairs ? new Set(pairs).size : 0;
+        const ch = chOf(15); // toleransi longgar 15% supaya strip yang sedikit meleset tetap ditawarkan
+        const nOf = (t) => (t ? new Set(t).size : 0);
         const optAll = { id: "all", label: `Semua slot BEDA (${holes.length} foto${over(holes.length) ? `, dibatasi ${maxShots}` : ""})`, hint: `Tiap lubang memakai foto sendiri. Cocok untuk 1 strip penuh.${over(holes.length) ? ` Jumlah foto per sesi saat ini ${maxShots}: slot ke-${maxShots + 1} dst. otomatis memakai ulang foto 1, 2, ... (urut dari atas).` : ""}` };
-        const optTwin = pairs && { id: "twin", label: `Kiri & kanan SAMA (${nP} foto${over(nP) ? `, dibatasi ${maxShots}` : ""})`, hint: `Lubang berpasangan (mis. 2 strip berdampingan) memakai foto yang sama. Tamu cukup memilih ${nP} foto, hasilnya tercopy ke semua strip.${strict ? "" : " Posisi/ukuran lubang sedikit berbeda, periksa hasilnya."}` };
+        const loosen = chStrict.prefer ? "" : " Posisi/ukuran lubang sedikit berbeda, periksa hasilnya.";
+        const optLR = ch.lr && { id: "twin", label: `Kiri & kanan SAMA (${nOf(ch.lr)} foto${over(nOf(ch.lr)) ? `, dibatasi ${maxShots}` : ""})`, hint: `Lubang yang sebaris (mis. 2 strip berdampingan) memakai foto yang sama. Tamu cukup memilih ${nOf(ch.lr)} foto, hasilnya tercopy ke semua strip.${loosen}` };
+        const optTB = ch.tb && { id: "twinTB", label: `Atas & bawah SAMA (${nOf(ch.tb)} foto${over(nOf(ch.tb)) ? `, dibatasi ${maxShots}` : ""})`, hint: `Strip yang bertumpuk (mis. 2 strip landscape di atas & di bawah) memakai foto yang sama, kolom demi kolom. Tamu cukup memilih ${nOf(ch.tb)} foto, hasilnya tercopy ke semua strip.${loosen}` };
+        const twinOpts = (ch.prefer === "tb" ? [optTB, optLR] : [optLR, optTB]).filter(Boolean);
         const pick = await askChoice({
           title: "Isi slot foto: pilih caranya",
-          intro: `Ditemukan ${holes.length} lubang foto. ${pairs ? `Sebagian berpasangan seperti ${holes.length / nP} strip kembar.` : "Tidak ada pasangan kiri-kanan yang terdeteksi (tampak 1 strip atau lubang berbeda)."} Pilih cara mengisi nomor fotonya:`,
-          options: optTwin ? [optTwin, optAll] : [optAll],
+          intro: `Ditemukan ${holes.length} lubang foto. ${twinOpts.length ? `Sebagian berpasangan seperti strip kembar${ch.lr && ch.tb ? " (bisa kiri-kanan ATAU atas-bawah, pilih yang sesuai gambar)" : ""}.` : "Tidak ada pasangan kembar yang terdeteksi (tampak 1 strip atau lubang berbeda)."} Pilih cara mengisi nomor fotonya:`,
+          options: [...twinOpts, optAll],
         });
         if (!pick) return showToast("Deteksi dibatalkan. Tidak ada yang diubah.");
-        useTwins = pick === "twin";
+        useTwins = pick === "twin" || pick === "twinTB";
+        if (pick === "twin") twins2 = ch.lr; else if (pick === "twinTB") twins2 = ch.tb;
       }
       // Foto berbeda melebihi "Jumlah foto per sesi": slot di atas batas MEMAKAI ULANG foto dari nomor 1, 2, ... (urut dari atas), jadi tidak ada slot kosong.
       const base = (i) => (useTwins ? twins2[i] : i + 1);

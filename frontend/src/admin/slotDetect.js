@@ -122,6 +122,42 @@ export function twinNumbers(holes, tol = 2) {
   return out;
 }
 
+/** Kembar ATAS-BAWAH: dua strip (atau lebih) bertumpuk, tiap kolom berisi foto yang sama. Mis. 2 strip landscape (3 lubang
+ *  berjajar) di atas & di bawah -> [1,2,3,1,2,3]. Kebalikan twinNumbers (kembar kiri-kanan, bernomor per BARIS). */
+export function twinNumbersTB(holes, tol = 2) {
+  if (holes.length < 4) return null;
+  const cols = [];
+  for (const h of holes) {
+    const c = cols.find((x) => Math.abs(x[0].xPct + x[0].widthPct / 2 - (h.xPct + h.widthPct / 2)) < x[0].widthPct * 0.4);
+    if (c) c.push(h); else cols.push([h]);
+  }
+  const m = cols[0].length;
+  if (m < 2 || cols.length < 2 || cols.some((c) => c.length !== m)) return null;
+  cols.sort((a, b) => a[0].xPct - b[0].xPct);
+  cols.forEach((c) => c.sort((a, b) => a.yPct - b.yPct));
+  const near = (a, b) => Math.abs(a - b) <= tol;
+  const first = cols[0];
+  for (const c of cols) for (let i = 0; i < m; i++) {
+    if (!near(c[i].yPct, first[i].yPct) || !near(c[i].heightPct, first[i].heightPct) || !near(c[i].widthPct, first[0].widthPct)) return null;
+  }
+  const idx = new Map(); cols.forEach((c, ci) => c.forEach((h) => idx.set(h, ci + 1)));
+  return holes.map((h) => idx.get(h));
+}
+
+/** Pilihan nomor foto untuk lubang kembar: { lr, tb, prefer }. prefer = yang paling masuk akal ("lr" | "tb" | null):
+ *  jumlah salinan 2 (2 strip) menang; kalau sama-sama 2 (grid 2x2) atau tidak ada yang 2, ikut bentuk kanvas
+ *  (landscape -> atas-bawah, portrait -> kiri-kanan). Admin tetap ditanya, ini cuma urutan/rekomendasi. */
+export function twinChoices(holes, tol = 2, landscape = false) {
+  const lr = twinNumbers(holes, tol), tb = twinNumbersTB(holes, tol);
+  const copies = (t) => (t ? holes.length / new Set(t).size : 0);
+  let prefer = null;
+  if (lr && tb) {
+    const cl = copies(lr), ct = copies(tb);
+    prefer = cl === 2 && ct !== 2 ? "lr" : ct === 2 && cl !== 2 ? "tb" : landscape ? "tb" : "lr";
+  } else if (lr) prefer = "lr"; else if (tb) prefer = "tb";
+  return { lr, tb, prefer };
+}
+
 /** Tempat menyisipkan slot foto baru: tepat di bawah gambar template yang DIKUNCI (bingkai / "Background"), supaya foto selalu
  *  berada di belakang bingkai. Kalau belum ada gambar terkunci, di paling atas seperti biasa. */
 export function slotInsertIndex(layers) {

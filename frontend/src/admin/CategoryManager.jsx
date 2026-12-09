@@ -108,7 +108,7 @@ export default function CategoryManager({ onClose, onChanged }) {
                     title="Dipakai tombol 'Deteksi slot dari gambar' di Template Editor untuk template di kategori ini."
                     className="text-[11px] border border-[#C9D2DC] bg-white px-1 py-1 w-[132px]">
                     <option value="auto">Slot: tanya saya</option>
-                    <option value="twin">Slot: kiri-kanan sama</option>
+                    <option value="twin">Slot: kembar (kiri-kanan / atas-bawah sama)</option>
                     <option value="all">Slot: semua beda</option>
                   </select>
                   <span className="text-[11px] text-[#6B7684] whitespace-nowrap w-36 text-right" title="Live = favorit ★ (tampil di booth). Draft = belum favorit (tidak tampil).">{c.count} template{c.count > 0 ? ` · ${c.liveCount ?? 0} live · ${c.count - (c.liveCount ?? 0)} draft` : ""}</span>

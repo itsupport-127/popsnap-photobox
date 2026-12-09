@@ -1,6 +1,6 @@
 // node test/slot-detect.mjs : uji deteksi lubang foto pada gambar template sintetis
 import assert from "node:assert";
-import { detectHoles, mapToCanvas, growBox, twinNumbers, slotInsertIndex, placeNewLayers } from "../src/admin/slotDetect.js";
+import { detectHoles, mapToCanvas, growBox, twinNumbers, twinNumbersTB, twinChoices, slotInsertIndex, placeNewLayers } from "../src/admin/slotDetect.js";
 
 function img(w, h, fn) { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[(y * w + x) * 4 + 3] = fn(x, y) ? 0 : 255; return d; }
 const inRect = (r) => (x, y) => x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
@@ -93,3 +93,37 @@ console.log("ok  deteksi lubang foto: strip 4, grid 2x2 berurutan, tepi & noda d
   assert.strictEqual(c1.rotation, 0, "bulat tidak diputar");
   console.log("ok  lubang miring terdeteksi dengan sudut + ukuran benar; lurus/bulat tetap tanpa rotasi");
 }
+
+// kembar ATAS-BAWAH: 2 strip landscape bertumpuk (tiap strip 3 lubang berjajar) -> kolom sama = foto sama (permintaan 9 Des)
+{
+  const Wl = 1796, Hl = 1205, rowsL = [[40, 60, 300, 520], [40, 640, 300, 520]], xsL = [40, 620, 1200];
+  const rr = []; for (const [, ry, , rh] of rowsL) for (const cx of xsL) rr.push([cx, ry, 556, rh]);
+  const hs = detectHoles(img(Wl, Hl, (x, y) => rr.some((q) => inRect(q)(x, y))), Wl, Hl);
+  assert.strictEqual(hs.length, 6, "6 lubang landscape");
+  assert.deepStrictEqual(twinNumbersTB(hs), [1, 2, 3, 1, 2, 3], "atas-bawah: kolom sama = foto sama");
+  assert.deepStrictEqual(twinNumbers(hs), [1, 1, 1, 2, 2, 2], "kiri-kanan (per baris) tetap ada, tapi bukan yang dimaksud di sini");
+  const c = twinChoices(hs, 2, true);
+  assert.strictEqual(c.prefer, "tb", "2 strip bertumpuk -> rekomendasi atas-bawah (juga di kanvas portrait)");
+  assert.strictEqual(twinChoices(hs, 2, false).prefer, "tb", "jumlah salinan 2 mengalahkan bentuk kanvas");
+}
+// portrait 2 strip berdampingan x 3 baris: tetap kiri-kanan (perilaku lama tidak berubah)
+{
+  const rr = []; for (const cx of [0, 604]) for (const ry of [58, 509, 960]) rr.push([cx, ry, 601, 424]);
+  const hs = detectHoles(img(1205, 1796, (x, y) => rr.some((q) => inRect(q)(x, y))), 1205, 1796);
+  assert.deepStrictEqual(twinNumbers(hs), [1, 1, 2, 2, 3, 3]);
+  assert.strictEqual(twinChoices(hs, 2, false).prefer, "lr", "2 kolom -> kiri-kanan");
+}
+// grid 2x2 ambigu: ikut bentuk kanvas, dan KEDUA pilihan tersedia untuk ditanyakan
+{
+  const hs = detectHoles(img(600, 640, (x, y) => [[40, 40, 200, 250], [360, 40, 200, 250], [40, 340, 200, 250], [360, 340, 200, 250]].some((q) => inRect(q)(x, y))), 600, 640);
+  const l = twinChoices(hs, 2, true), p = twinChoices(hs, 2, false);
+  assert(l.lr && l.tb && p.lr && p.tb, "2x2: dua-duanya valid");
+  assert.strictEqual(l.prefer, "tb"); assert.strictEqual(p.prefer, "lr");
+  assert.deepStrictEqual(twinNumbersTB(hs), [1, 2, 1, 2]);
+}
+// 1 strip vertikal 4 lubang: bukan kembar (tidak ada tawaran twin)
+{
+  const hs = detectHoles(img(600, 1800, (x, y) => [[50, 60, 500, 360], [50, 460, 500, 360], [50, 860, 500, 360], [50, 1260, 500, 360]].some((q) => inRect(q)(x, y))), 600, 1800);
+  assert.strictEqual(twinChoices(hs, 2, false).prefer, null);
+}
+console.log("ok  kembar atas-bawah (landscape bertumpuk), kiri-kanan tetap, 2x2 ambigu, 1 strip bukan kembar");
