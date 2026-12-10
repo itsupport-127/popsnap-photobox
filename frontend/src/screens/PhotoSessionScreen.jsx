@@ -34,6 +34,7 @@ import { clearClips } from "../utils/clipStore";
 import useShape from "../hooks/useShape";
 import { autoLightPhoto } from "../utils/photoLight";
 import { diag } from "../services/diag";
+import { backupShot } from "../services/sessionService";
 
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
@@ -68,6 +69,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
     cfg: { secondsBefore: animCfg.secondsBefore ?? 3, secondsAfter: animCfg.secondsAfter ?? 4, fps: animCfg.fps ?? 10, clipWidth: animCfg.clipWidth ?? 640, look: { brightness: animCfg.liveBrightness ?? 100, contrast: animCfg.liveContrast ?? 100, sharpness: animCfg.liveSharpness ?? 0 } },
   });
   const shotIndexNow = useRef(0);
+  const capN = useRef(0); // nomor tangkapan (naik terus, retake tidak menimpa) untuk salinan pengaman di disk
   shotIndexNow.current = session.retakeAt ?? session.shots.length;
   // Sesi baru (belum ada foto): buang klip sisa sesi sebelumnya
   useEffect(() => { if (session.shots.length === 0) clearClips(); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,7 +115,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       if (photo) lumaOfImage(photo).then((l) => camera.learnPhotoLuma(l)).catch(() => {});
       return photo;
     },
-    onCaptured: (photo) => dispatch({ type: "CAPTURE_SHOT", payload: { photo } }),
+    onCaptured: (photo) => { backupShot(session.sessionId, ++capN.current, photo); dispatch({ type: "CAPTURE_SHOT", payload: { photo } }); },
   });
 
   // Waktu sesi hanya berjalan saat kita MENUNGGU tamu (menunggu ketukan / diam). Saat hitung mundur, kilatan, tampil foto, dan jeda

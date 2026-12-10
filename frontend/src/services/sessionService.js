@@ -59,6 +59,17 @@ async function finalToJpeg(src) {
   } catch { return undefined; }
 }
 
+/** Simpan SALINAN foto begitu dijepret (sebelum render) ke folder sesi di PC booth: ...\<tanggal>\<id sesi>\tangkapan\. Tidak pernah melempar / menghambat jepret. */
+export function backupShot(sessionId, n, photo) {
+  try {
+    if (!sessionId || !String(photo || "").startsWith("data:image")) return;
+    const body = JSON.stringify({ sessionId, n, photo });
+    const send = (left) => fetch(`${API_BASE}/api/session/capture-backup`, { method: "POST", headers: { "Content-Type": "application/json" }, body })
+      .then((r) => { if (!r.ok && left > 0) setTimeout(() => send(left - 1), 1500); }).catch(() => { if (left > 0) setTimeout(() => send(left - 1), 1500); });
+    send(2);
+  } catch { /* abaikan */ }
+}
+
 /** Kirim hasil sesi FOTO (gambar akhir + semua foto mentah). Mengembalikan { downloadUrl, sessionId, uploadKey }. */
 export async function uploadSession(session) {
   // Foto mentah ikut pilihan tamu: kalau memilih Mirror, file mentah yang diunduh juga terbalik seperti yang mereka lihat
@@ -90,9 +101,9 @@ export async function uploadSession(session) {
 
   const CHUNK = 12 * 1024 * 1024; // ~12 MB data URL per permintaan
   let batch = [], size = 0, offset = 0, rawFailed = 0;
-  const flush = async () => {
+  const flush = async (last = false) => {
     if (!batch.length) return;
-    const body = JSON.stringify({ sessionId: data.sessionId, key: data.uploadKey, offset, shots: batch });
+    const body = JSON.stringify({ sessionId: data.sessionId, key: data.uploadKey, offset, shots: batch, done: last && rawFailed === 0 });
     let sent = false;
     for (let attempt = 0; attempt < 5 && !sent; attempt++) {
       try { const r = await fetch(`${API_BASE}/api/session/shots`, { method: "POST", headers: { "Content-Type": "application/json" }, body }); sent = r.ok; } catch { /* coba lagi */ }
@@ -105,7 +116,8 @@ export async function uploadSession(session) {
     if (batch.length && size + String(shot).length > CHUNK) await flush();
     batch.push(shot); size += String(shot).length;
   }
-  await flush();
+  await flush(true);
+  // done=true hanya dikirim bila TIDAK ada kiriman yang gagal sebelumnya
   return rawFailed ? { ...data, rawFailed } : data; // rawFailed = jumlah foto mentah yang tidak sampai (hasil akhir tetap tersimpan)
 }
 

@@ -2004,6 +2004,22 @@ function saveRawShots(id, stamp, shots, offset) {
   return saved;
 }
 
+// Salinan pengaman: SETIAP foto langsung ditulis begitu dijepret (sebelum render), supaya render gagal / sesi dibatalkan tidak membuat foto hilang.
+// Lokasi: <folder hasil>/<tanggal>/<id sesi>/tangkapan/foto-N.jpg. Setelah semua foto mentah sesi tersimpan normal (raw/shot-N.jpg), folder ini dihapus.
+app.post("/api/session/capture-backup", express.json({ limit: "60mb" }), (req, res) => {
+  const id = String(req.body?.sessionId ?? ""), n = Math.round(Number(req.body?.n));
+  if (!SAFE_ID.test(id) || !(n >= 1 && n <= 99)) return res.status(400).json({ error: "Data tidak valid." });
+  const m = DATA_IMG.exec(String(req.body?.photo ?? ""));
+  if (!m) return res.status(400).json({ error: "Foto harus berupa data URL gambar." });
+  if (testRun.isTestSession(id)) return res.json({ ok: true, skipped: true });
+  try {
+    const dir = path.join(archiveFolder(id), "tangkapan");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `foto-${n}.${m[1] === "png" ? "png" : "jpg"}`), Buffer.from(m[2], "base64"));
+    res.json({ ok: true });
+  } catch (e) { console.error("[output] Gagal simpan salinan foto:", e.message); res.status(500).json({ error: "Gagal menyimpan salinan foto." }); }
+});
+
 // Foto mentah dikirim BERTAHAP (beberapa foto per permintaan) setelah hasil akhir tersimpan, supaya sesi dengan kamera beresolusi tinggi
 // tidak pernah terpental karena satu permintaan terlalu besar. Kunci sesi sama dengan unggah GIF / video.
 app.post("/api/session/shots", express.json({ limit: "100mb" }), (req, res) => {
@@ -2014,6 +2030,8 @@ app.post("/api/session/shots", express.json({ limit: "100mb" }), (req, res) => {
   const off = Math.max(0, Math.min(39, Number(offset) || 0));
   let saved = 0;
   try { saved = saveRawShots(id, localDate(), shots, off); } catch (e) { console.error("[output] Gagal simpan foto mentah:", e.message); return res.status(500).json({ error: "Gagal menyimpan foto mentah." }); }
+  // Batch terakhir & tidak ada yang gagal -> semua foto mentah sudah di raw/, salinan pengaman tidak diperlukan lagi
+  if (req.body?.done === true && saved) { try { fs.rmSync(path.join(archiveFolder(id), "tangkapan"), { recursive: true, force: true }); } catch { /* biarkan */ } }
   const tok = db.prepare("SELECT share_token FROM sessions WHERE id = ?").get(id)?.share_token;
   if (tok && saved && (!testRun.isTestSession(id) || testRun.galleryAllowed(id))) gallery.enqueue(id, tok, "photo"); // file baru -> sinkron ke galeri lagi
   res.json({ ok: true, saved });

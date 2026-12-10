@@ -325,3 +325,9 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Dulu hanya "kembar kiri-kanan" (nomor per BARIS). Template landscape: 2 strip bertumpuk (tiap strip 3 lubang berjajar) salah dinomori [1,1,1,2,2,2]. Kini ada `twinNumbersTB` ([1,2,3,1,2,3], kolom sama = foto sama) dan `twinChoices` (rekomendasi: jumlah salinan 2 menang; 2x2 ambigu ikut bentuk kanvas).
 - Dialog "Isi slot foto" menawarkan "Kiri & kanan SAMA" dan/atau "Atas & bawah SAMA" (yang direkomendasikan di atas) + "Semua slot BEDA". Kategori aturan "kembar" memilih otomatis. Label kategori diubah. Perilaku kiri-kanan lama tidak berubah (tes).
 - Teruji dengan gambar sintetis; belum dicoba pada template landscape asli di editor.
+
+## 10 Des 2026 — Foto langsung tersimpan saat dijepret (salinan pengaman)
+- Masalah: foto mentah baru ditulis ke disk SETELAH render berhasil (lewat /api/session/finish + /shots). Render gagal / sesi di-unlock = foto hilang.
+- Kini tiap jepretan langsung dikirim ke `POST /api/session/capture-backup` (tanpa menghambat jepret, coba ulang 2x) dan ditulis ke `<folder hasil>\<tanggal>\<id sesi>\tangkapan\foto-N.jpg` (N naik terus; retake tidak menimpa). Sesi uji coba dilewati.
+- Alur lama tidak berubah (final.png + raw\shot-N.jpg). Folder `tangkapan` dihapus otomatis hanya bila batch foto mentah TERAKHIR terkirim dan tidak ada kiriman yang gagal (`done:true`); selain itu dibiarkan sebagai cadangan.
+- Belum ada tombol "Buat ulang hasil" / `sesi.json` (tahap berikutnya). Teruji di server (test/capture-backup.js); jepret dengan kamera asli belum dicoba.
