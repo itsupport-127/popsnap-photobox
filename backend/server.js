@@ -2740,8 +2740,23 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: msg });
 });
 
+
+// Windows CMD: klik / blok teks di jendela (QuickEdit) MEMBEKUKAN proses Node sampai ditekan Enter -> backend "tersendat" bermenit-menit
+// dan render hasil ikut menggantung. Matikan QuickEdit untuk console ini (best-effort; tidak berlaku di exe tanpa jendela CMD).
+function disableConsoleQuickEdit() {
+  if (process.platform !== "win32" || !process.stdin.isTTY || process.env.POPSNAP_KEEP_QUICKEDIT === "1") return;
+  try {
+    const ps = "Add-Type -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern IntPtr GetStdHandle(int h); [DllImport(\"kernel32.dll\")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport(\"kernel32.dll\")] public static extern bool SetConsoleMode(IntPtr h, uint m);' -Name K -Namespace W; "
+      + "$h=[W.K]::GetStdHandle(-10); $m=[uint32]0; if ([W.K]::GetConsoleMode($h,[ref]$m)) { $m=($m -band (-bnot 0x40)) -bor 0x80; [void][W.K]::SetConsoleMode($h,$m) }";
+    const { spawn } = require("child_process");
+    const c = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { stdio: ["inherit", "ignore", "ignore"], windowsHide: true });
+    c.on("error", () => {});
+  } catch { /* abaikan */ }
+}
+
 app.listen(config.port, () => {
   console.log(`POPSNAP backend jalan di http://localhost:${config.port}`);
+  disableConsoleQuickEdit();
   console.log(`Alamat LAN buat QR/gambar (dites bisa diakses HP lain di WiFi sama): http://${config.publicHost}:${config.port}`);
   console.log(`Arsip foto permanen tersimpan di: ${outputDir()}`);
   if (config.publicHost === "localhost") {
