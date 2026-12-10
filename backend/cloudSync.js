@@ -59,7 +59,7 @@ const MODE_NAME = { gif: "GIF", boomerang: "Boomerang", video: "Video", addprint
 
 /**
  * Catat transaksi baru.
- * @param {{orderNo?:string, method:'qris'|'voucher'|'free', mode?:string, templateId?:string, amount?:number, status?:string,
+ * @param {{orderNo?:string, method:'qris'|'voucher'|'free'|'cash', mode?:string, templateId?:string, amount?:number, status?:string,
  *          voucherCode?:string, voucherRef?:string, sessionId?:string, isTest?:boolean, nameSuffix?:string, printCopies?:number, printAmount?:number}} t
  * isTest = uang tidak asli (simulasi / sandbox): tetap dikirim ke kasir (muncul di riwayat dengan label TEST) tapi tidak dihitung sebagai pendapatan.
  */

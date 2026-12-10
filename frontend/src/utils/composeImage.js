@@ -328,12 +328,14 @@ function roundedRectPath(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
 }
 
-function loadImage(src) {
+function loadImage(src, timeoutMs = 30000) {
+  // Tanpa timeout, gambar yang tidak pernah selesai dimuat membuat render menggantung selamanya.
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const t = setTimeout(() => { img.onload = img.onerror = null; reject(new Error("Gambar terlalu lama dimuat (timeout)")); }, timeoutMs);
     img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = reject;
+    img.onload = () => { clearTimeout(t); resolve(img); };
+    img.onerror = () => { clearTimeout(t); reject(new Error("Gambar gagal dimuat: " + String(src).slice(0, 60))); };
     img.src = src;
   });
 }

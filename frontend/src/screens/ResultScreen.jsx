@@ -7,6 +7,7 @@ import useCountdown from "../hooks/useCountdown";
 import { uploadSession, uploadMedia, uploadClip, uploadLive } from "../services/sessionService";
 import { buildAnimatedAssets, buildRevealGif } from "../utils/animate";
 import { whenClipsReady, hasClips, clipSummary, pendingCount } from "../utils/clipStore";
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 const diag = (tag, data) => { try { fetch(`${API_BASE}/api/kiosk/diag`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tag, data }) }).catch(() => {}); } catch { /* abaikan */ } };
 import { consumeComposeWarnings, composeImage } from "../utils/composeImage";
 import { getQualityCfg } from "../utils/filters";
@@ -16,7 +17,9 @@ import ResultLoading from "../components/ResultLoading";
 import useShape from "../hooks/useShape";
 import { printFinal, printingCfg, printerProblem, getPrintRoom, reportUnprinted } from "../services/printService";
 import { API_BASE } from "../services/settingsService";
-import { createPrintPayment, checkPaymentStatus } from "../services/paymentService";
+import { createPrintPayment, checkPaymentStatus, confirmCashPrint } from "../services/paymentService";
+import PinModal from "../components/PinModal";
+import { createPortal } from "react-dom";
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
 const U = (n) => `calc(var(--u) * ${n})`;
@@ -102,8 +105,20 @@ export default function ResultScreen({ session, dispatch }) {
   // Add Print: gratis -> langsung cetak; berbayar -> QRIS dulu (dibayar di layar ini), lunas -> cetak otomatis
   const [pay, setPay] = useState(null); // { copies, amount, qrString?, qrImageUrl?, error?, left }
   const payRef = useRef(0);
+  // Cara bayar cetak berbayar diatur sendiri (printing.payMethod: qris | cash | both), tidak ikut mode pembayaran sesi.
+  const payMethod = pcfg?.payMethod || "qris";
+  const qrisOkForPrint = !offline && (appConfig.settings?.payment?.qrisUsable ?? !!appConfig.settings?.payment?.methods?.includes("qris"));
+  const printPayOpts = !(pcfg?.price > 0) ? ["free"] : [payMethod !== "cash" && qrisOkForPrint ? "qris" : null, payMethod !== "qris" ? "cash" : null].filter(Boolean);
+  const [cashFor, setCashFor] = useState(null); // jumlah lembar yang sedang dikonfirmasi tunai (PIN kasir)
+  const [chooseFor, setChooseFor] = useState(null); // jumlah lembar menunggu pilihan QRIS / tunai
   async function addPrint(copies) {
     if (!(pcfg.price > 0)) return doPrint(copies);
+    if (printPayOpts.length === 2) { setChooseFor(copies); return; }
+    if (printPayOpts[0] === "cash") { setCashFor(copies); return; }
+    if (printPayOpts.length === 0) { setPrintMsg({ t: "Pembayaran cetak sedang tidak tersedia. Hubungi CS.", err: true }); setTimeout(() => setPrintMsg(null), 5000); setStep("main"); return; }
+    return startQris(copies);
+  }
+  async function startQris(copies) {
     setStep("pay");
     const ticket = ++payRef.current;
     setPay({ copies, amount: pcfg.price * copies, left: 120 });
@@ -163,7 +178,7 @@ export default function ResultScreen({ session, dispatch }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingOn]);
   const loading = loadingOn && !error && !maxPassed && (!genDone || !minPassed);
-  const { remaining } = useCountdown(timeout || 1, () => timeout && (setHideQr(true), dispatch({ type: "DONE" })), timeout > 0 && !hideQr && step === "main" && !loading && !(owed > 0));
+  const { remaining } = useCountdown(timeout || 1, () => timeout && (setHideQr(true), dispatch({ type: "DONE" })), timeout > 0 && !hideQr && step === "main" && !loading && !(owed > 0) && (!isPhoto || !!finalImage || !!error));
 
   useEffect(() => {
     if (!isPhoto) return;
@@ -175,11 +190,21 @@ export default function ResultScreen({ session, dispatch }) {
         const chosen = session.photosForTemplate.map((i) => (i == null ? undefined : session.shots[i])); // slot kosong = undefined
         const chosenPhotos = chosen.filter(Boolean);
         // Render hasil final — SEMUA layer sesuai urutan depan-belakang yang diatur admin (sama dengan layar Editor)
-        const composed = await composeImage({
-          canvasWidth: template?.canvasWidth ?? 1200, canvasHeight: template?.canvasHeight ?? 1800,
-          backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
-          scale: getQualityCfg().outScale, // hasil akhir HD: foto tidak lagi diciutkan ke ukuran template
-        });
+        diag("render-mulai", { foto: chosenPhotos.length, slot: chosen.length });
+        // Foto sudah tersimpan di sesi -> kalau render gagal/lama, ULANGI render (maks 3x, kualitas SAMA, tidak diturunkan), jangan suruh foto ulang
+        const baseScale = getQualityCfg().outScale;
+        const tries = [baseScale, baseScale, baseScale];
+        let composed = null, lastErr = null;
+        for (let n = 0; n < tries.length && !composed && !cancelled; n++) {
+          try {
+            composed = await withTimeout(composeImage({
+              canvasWidth: template?.canvasWidth ?? 1200, canvasHeight: template?.canvasHeight ?? 1800,
+              backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
+              scale: tries[n], // kualitas selalu sama dengan render normal
+            }), n === 0 ? 45000 : 30000, "Render hasil terlalu lama");
+          } catch (e) { lastErr = e; diag("render-ulang", { percobaan: n + 1, skala: tries[n], err: e.message || String(e) }); }
+        }
+        if (!composed && !cancelled) throw lastErr || new Error("Render hasil gagal");
         if (cancelled) return;
         const cw = consumeComposeWarnings();
         setFinalImage(composed);
@@ -392,9 +417,8 @@ export default function ResultScreen({ session, dispatch }) {
 
         {/* Tombol akhir (desain): Add Print (merah) + Finish (hijau) berdampingan di bawah QR */}
         {(() => {
-          const noPay = !!appConfig.settings?.payment?.free; // mode tanpa pembayaran: tidak ada cara bayar di booth, jadi cetak tambahan BERBAYAR disembunyikan (cetak gratis tetap ada)
           const showRetry = canPrint && owed > 0 && !!finalImage; // cetak ulang gratis untuk lembar yang sudah dibayar
-          const showAdd = showRetry || canPrint && pcfg.showButton && !!finalImage && !(offline && pcfg.price > 0) && !(noPay && pcfg.price > 0); // Add Print berbayar butuh internet (QRIS)
+          const showAdd = showRetry || canPrint && pcfg.showButton && !!finalImage && printPayOpts.length > 0; // gratis = selalu; berbayar = ada cara bayar yang bisa dipakai (QRIS butuh internet, tunai tidak)
           const showFin = !sharing.hideDone;
           const aw = P(297, 250), fw = P(260, 220), bh = P(69, 64), gap = P(103, 40), fs = P(40, 34);
           const total = (showAdd ? aw : 0) + (showAdd && showFin ? gap : 0) + (showFin ? fw : 0);
@@ -463,6 +487,30 @@ export default function ResultScreen({ session, dispatch }) {
             <button type="button" onClick={() => setStep("main")} style={{ left: U(CW / 2 - 150), top: U(y0 + 368 + 63 + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>Kembali</button>
           </>);
         })()}
+
+        {/* ===== Add Print: pilih cara bayar (QRIS / tunai) bila dua-duanya aktif ===== */}
+        {chooseFor !== null && step === "copies" && (() => {
+          const CH = P(1117, 1800, 1200), pw = P(882, 820), ph = 321;
+          const x0 = CW / 2 - pw / 2, y0 = CH / 2 - 197.5, total = (pcfg.price || 0) * chooseFor;
+          return (<>
+            <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
+            <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 30), width: U(pw - 104), height: U(67), fontSize: U(40) }}>CARA BAYAR</div>
+            <p style={{ left: U(x0), top: U(y0 + 108), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>{chooseFor} lembar = Rp {Number(total).toLocaleString("id-ID")}</p>
+            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); startQris(n); }} style={{ left: U(x0 + 60), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#E02843", color: "#fff" }}>QRIS</button>
+            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); setCashFor(n); }} style={{ left: U(x0 + pw / 2 + 30), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>TUNAI</button>
+            <button type="button" onClick={() => setChooseFor(null)} style={{ left: U(CW / 2 - 150), top: U(y0 + ph + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>Kembali</button>
+          </>);
+        })()}
+
+        {/* ===== Add Print TUNAI: staf memasukkan PIN kasir sesudah menerima uang ===== */}
+        {cashFor !== null && createPortal(
+          <PinModal
+            title={`Tunai Rp ${Number((pcfg.price || 0) * cashFor).toLocaleString("id-ID")} untuk ${cashFor} lembar. Staf: masukkan PIN kasir setelah menerima uang`}
+            confirmLabel="Konfirmasi"
+            verify={async (pin) => { try { await confirmCashPrint({ copies: cashFor, sessionId: session.sessionId, pin }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }}
+            onSuccess={() => { const n = cashFor; setCashFor(null); setStep("main"); doPrint(n, n); }}
+            onCancel={() => setCashFor(null)}
+          />, document.body)}
 
         {/* ===== Add Print: bayar QRIS (desain "SCAN HERE TO PAY ADD PRINT") ===== */}
         {step === "pay" && pay && (() => {

@@ -150,7 +150,7 @@ const app = express();
 // admin dari perangkat lain (sudah wajib login), integrasi kasir (API key), dan webhook pembayaran.
 // Butuh akses kiosk dari perangkat lain? Isi POPSNAP_ALLOW_LAN=1 di .env.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room"];
+const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash"];
 app.use((req, res, next) => {
   if (process.env.POPSNAP_ALLOW_LAN === "1" || !KIOSK_ONLY.some((p) => req.path.startsWith(p))) return next();
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
@@ -1320,7 +1320,7 @@ app.get("/api/settings/public", async (req, res) => {
   if (d.brand?.logo) d.brand.logo = toFullUrl(d.brand.logo);
   for (const f of kiosk.editor?.filters ?? []) if (f.lut?.url) f.lut.url = toFullUrl(f.lut.url);
   kiosk.flow = { steps: kiosk.general.flow.steps, payFirst: flatPriceInfo() };
-  res.json({ storeName: store?.store_name, ...kiosk, payment: { mode: pay.mode, free: pay.mode === "none", methods: pay.methods, online: pay.online, simulate: !!pay.simulate, testPayment: pay.mode !== "voucher" && pay.mode !== "none" && !!pay.qrisConfigured && !pay.simulate && isTestPayment(), qrisDown: pay.mode !== "voucher" && pay.mode !== "none" && !pay.methods.includes("qris") && !!(pay.qrisConfigured || pay.simulate),
+  res.json({ storeName: store?.store_name, ...kiosk, payment: { mode: pay.mode, free: pay.mode === "none", qrisUsable: !!(pay.simulate || (pay.qrisConfigured && pay.online)), methods: pay.methods, online: pay.online, simulate: !!pay.simulate, testPayment: pay.mode !== "voucher" && pay.mode !== "none" && !!pay.qrisConfigured && !pay.simulate && isTestPayment(), qrisDown: pay.mode !== "voucher" && pay.mode !== "none" && !pay.methods.includes("qris") && !!(pay.qrisConfigured || pay.simulate),
     discount: cloud.discountEnabled() && pay.methods.includes("qris") } });
 });
 
@@ -2242,6 +2242,31 @@ function printRoom({ sessionId, upfront } = {}) {
   const cap = Math.max(1, Math.min(9, pr.copies || 1));
   return Math.max(0, Math.min(cap, 9 - autoN, q.allowed - autoN));
 }
+// Add Print TUNAI: tamu membayar ke staf, staf memasukkan PIN kasir (PIN yang sama dengan keluar dari layar penuh) di layar booth.
+// Dicatat sebagai transaksi "cash" lunas (mode addprint) dan ikut ke aplikasi kasir. Harga & jumlah dihitung server.
+let cashPinFails = [];
+app.post("/api/print/cash", (req, res) => {
+  const pr = settingsStore.load().printing;
+  if (!pr.enabled || !pr.showButton) return res.status(403).json({ error: "Add Print tidak aktif." });
+  if (!(pr.price > 0)) return res.status(400).json({ error: "Add Print gratis, tidak perlu konfirmasi tunai." });
+  if (!["cash", "both"].includes(pr.payMethod ?? "qris")) return res.status(403).json({ error: "Bayar tunai untuk cetak belum diaktifkan di pengaturan." });
+  if (!settingsStore.hasPin()) return res.status(409).json({ error: "PIN kasir belum diatur (Admin > Umum). Tanpa PIN, cetak tunai tidak bisa dikonfirmasi." });
+  cashPinFails = cashPinFails.filter((t) => Date.now() - t < 60000);
+  if (cashPinFails.length >= 5) return res.status(429).json({ error: "Terlalu banyak percobaan. Tunggu 1 menit." });
+  if (!settingsStore.verifyPin(req.body?.pin)) {
+    cashPinFails.push(Date.now());
+    logActivity("booth (layar penuh)", "print.cash_pin_failed", null, { percobaan: cashPinFails.length }, req);
+    return res.status(401).json({ error: "PIN salah." });
+  }
+  const copies = Math.max(1, Math.min(9, Math.round(Number(req.body?.copies) || 1)));
+  const room = printRoom({ sessionId: req.body?.sessionId });
+  if (room < 1) return res.status(409).json({ error: "Batas cetak tercapai, cetak tambahan tidak bisa dibeli." });
+  if (copies > room) return res.status(400).json({ error: `Cetak tambahan maksimal ${room} lembar.` });
+  const amount = pr.price * copies;
+  const orderId = cloud.create({ method: "cash", mode: "addprint", templateId: null, amount, status: "paid", isTest: false, sessionId: String(req.body?.sessionId || "").slice(0, 80) || undefined, printCopies: copies, printAmount: amount }); // sessionId: lembar tunai yang dibayar ikut dikurangkan dari hitungan "cetak gratis" (recordFreePrints)
+  logActivity("booth (layar penuh)", "print.cash", orderId, { copies, amount }, req);
+  res.json({ ok: true, orderId, copies, amount });
+});
 app.get("/api/print/room", (req, res) => res.json({ max: printRoom({ sessionId: req.query.sessionId, upfront: req.query.upfront === "1" }) }));
 app.post("/api/payment/qris", async (req, res) => {
   const { templateId, mode } = req.body ?? {};
@@ -2252,8 +2277,10 @@ app.post("/api/payment/qris", async (req, res) => {
 
   // Tolak kalau QRIS tidak aktif / internet mati — mencegah "gratis" lewat simulasi tak sengaja
   const pay = await paymentState();
-  if (!pay.methods.includes("qris")) {
-    return res.status(403).json({ error: "QRIS sedang tidak aktif. Gunakan voucher dari kasir." });
+  // Add Print memakai aturan sendiri (printing.payMethod) dan tidak ikut mode pembayaran sesi: cukup QRIS terkonfigurasi + internet hidup.
+  const qrisUsable = !!(pay.simulate || (pay.qrisConfigured && pay.online));
+  if (isPrint ? !qrisUsable : !pay.methods.includes("qris")) {
+    return res.status(403).json({ error: isPrint ? "QRIS sedang tidak aktif atau internet mati. Pilih bayar tunai atau hubungi kasir." : "QRIS sedang tidak aktif. Gunakan voucher dari kasir." });
   }
 
   // Harga SELALU dari server: harga template (mode foto) atau harga mode (GIF/Boomerang/Video) — bukan dari browser.
@@ -2263,6 +2290,7 @@ app.post("/api/payment/qris", async (req, res) => {
   if (isPrint) {
     const pr = settingsStore.load().printing;
     if (!pr.enabled || !pr.showButton) return res.status(403).json({ error: "Add Print tidak aktif." });
+    if (!["qris", "both"].includes(pr.payMethod ?? "qris")) return res.status(403).json({ error: "Add Print tidak dibayar lewat QRIS (cara bayar cetak: tunai)." });
     const copies = Math.max(1, Math.min(9, Math.round(Number(req.body?.copies) || 1)));
     const room = printRoom({ sessionId: req.body?.sessionId });
     if (room < 1) return res.status(409).json({ error: "Batas cetak tercapai, cetak tambahan tidak bisa dibeli." }); // jangan menagih untuk cetakan yang pasti ditolak

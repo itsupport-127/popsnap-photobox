@@ -33,6 +33,18 @@ export async function createPrintPayment({ copies, sessionId }) {
   return data; // { orderId, qrImageUrl | qrString, amount }
 }
 
+/** Add Print TUNAI: staf memasukkan PIN kasir di booth; server mencatat transaksi "cash" lunas. */
+export async function confirmCashPrint({ copies, sessionId, pin }) {
+  const res = await fetch(`${API_BASE}/api/print/cash`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ copies, sessionId, pin }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Gagal mencatat pembayaran tunai.");
+  return data; // { ok, orderId, copies, amount }
+}
+
 export async function checkPaymentStatus(orderId) {
   try {
     const res = await fetch(`${API_BASE}/api/payment/status/${orderId}`);

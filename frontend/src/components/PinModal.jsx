@@ -10,7 +10,8 @@ const MAX_LEN = 8;
  *   - keyboard PC : ketik angka (baris atas atau numpad), Backspace = hapus satu, Delete = hapus semua, Enter = Buka, Esc = Batal
  *   - layar sentuh: tombol angka di layar
  */
-export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel }) {
+export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, verify = null, confirmLabel = "Buka" }) {
+  // verify (opsional): fungsi async (pin) => ({ ok, error }). Dipakai kalau PIN diperiksa di tempat lain (mis. konfirmasi tunai Add Print); onSuccess(pin) lalu menerima PIN-nya.
   const [pin, setPin] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -25,13 +26,13 @@ export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel }
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    const r = await verifyKioskPin(value);
+    const r = await (verify ? verify(value) : verifyKioskPin(value));
     busyRef.current = false;
     setBusy(false);
-    if (r.ok) return onSuccess();
+    if (r.ok) return verify ? onSuccess(value) : onSuccess();
     setError(r.error || "PIN salah.");
     setPin("");
-  }, [onSuccess]);
+  }, [onSuccess, verify]);
 
   useEffect(() => {
     function onKey(e) {
@@ -77,7 +78,7 @@ export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel }
         <p className="text-[11px] text-black/45 text-center -mt-1">Bisa ketik dari keyboard · Enter = Buka · Esc = Batal</p>
         <div className="flex gap-3 w-full">
           <button onClick={onCancel} className="btn-pop btn-outline !border-pop-dark !text-pop-dark flex-1 py-3">Batal</button>
-          <button onClick={submit} disabled={!pin || busy} className="btn-pop btn-flash flex-1 py-3">{busy ? "..." : "Buka"}</button>
+          <button onClick={submit} disabled={!pin || busy} className="btn-pop btn-flash flex-1 py-3">{busy ? "..." : confirmLabel}</button>
         </div>
       </div>
     </div>
