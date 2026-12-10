@@ -42,7 +42,7 @@ export default function ResultScreen({ session, dispatch }) {
   const timeout = appConfig.timers.downloadQr || (previewOnly ? 30 : 0); // tanpa QR harus ada timer, kalau tidak layar tertahan selamanya
   // Mode "preview": akhir sesi hanya menampilkan hasil + tombol selesai + timer (tanpa QR). Timer habis = kembali ke layar awal. Mode "qr" (bawaan): QR + kode unduh.
   const isPhoto = session.mode === "photo";
-  const R = { live: true, gif: true, defaultView: "photo", gifStyle: "template", gifHoldMs: 1800, ...(s.result ?? {}) }; // Admin > GIF & Video > Hasil Akhir
+  const R = { live: true, gif: true, defaultView: "photo", gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true, ...(s.result ?? {}) }; // Admin > GIF & Video > Hasil Akhir
   const picked = useRef(false); // tamu sudah memilih tab sendiri -> jangan dipindah otomatis
 
   const [hideQr, setHideQr] = useState(false);
@@ -225,19 +225,23 @@ export default function ResultScreen({ session, dispatch }) {
         const animated = !!(R.live && hasClips()); // Live = fitur sendiri: cukup dinyalakan di Hasil Akhir
         const wantLive = animated;
         // Petunjuk kalau tombol Live tidak muncul (lihat Console / log): fitur mati, template belum "animasi", atau klip tidak terekam
-        diag("result", { live: !!R.live, gif: !!R.gif, foto: chosenPhotos.length, klip: clipSummary(), menungguKlip: pend0, masihMenunggu: pendingCount(), adaKlip: hasClips(), buatLive: wantLive, buatGif: R.gif && chosenPhotos.length >= 2 });
+        diag("result", { live: !!R.live, gif: !!R.gif, foto: chosenPhotos.length, klip: clipSummary(), menungguKlip: pend0, masihMenunggu: pendingCount(), adaKlip: hasClips(), buatLive: wantLive, buatGif: R.gif && (chosenPhotos.length >= 2 || (R.gifAllTakes !== false && (session.shots ?? []).filter(Boolean).length >= 2)) });
         if (!wantLive) console.info("[result] Live tidak dibuat:", { hasilLiveAktif: !!R.live, adaKlip: hasClips() });
         if (up.shareUrl) setShareUrl(up.shareUrl);
 
         const ids = { sessionId: up.sessionId, uploadKey: up.uploadKey };
         // GIF: foto-foto muncul satu per satu mengisi template (aktif untuk mode foto bila "Buat GIF" / template animasi menyala)
-        const wantGif = R.gif && chosenPhotos.length >= 2; // GIF = fitur sendiri (Hasil Akhir)
+        // Template 1 slot: GIF di dalam template tidak berarti (cuma 1 foto) -> GIF polos dari SEMUA take (bila opsi admin menyala & take >= 2)
+        const allTakes = (session.shots ?? []).filter(Boolean);
+        const fromAllTakes = chosenPhotos.length < 2 && R.gifAllTakes !== false && allTakes.length >= 2;
+        const wantGif = R.gif && (chosenPhotos.length >= 2 || fromAllTakes); // GIF = fitur sendiri (Hasil Akhir)
         const makeGif = async () => {
           setGifBusy(true);
           try {
-            const style = R.gifStyle;
+            const style = fromAllTakes ? "plain" : R.gifStyle;
             const gifW = s.gif?.width ?? 480, delay = s.gif?.frameDelayMs ?? 600;
-            const plain = async () => encodeGif(await Promise.all(chosenPhotos.map((u) => dataUrlToImageData(u, gifW))), delay);
+            const plainSrc = fromAllTakes ? allTakes : chosenPhotos;
+            const plain = async () => encodeGif(await Promise.all(plainSrc.map((u) => dataUrlToImageData(u, gifW))), delay);
             // "template" / "both": stop-motion di dalam template; "plain": foto saja. Yang pertama jadi GIF utama (tab GIF).
             const main = style === "plain" ? await plain() : await buildRevealGif({ template, chosen, editorState: session.editorState, width: Math.min(gifW, 600), delayMs: delay, holdMs: R.gifHoldMs });
             if (!main || cancelled) return;
@@ -286,7 +290,7 @@ export default function ResultScreen({ session, dispatch }) {
   const ICONS = { photo: Camera, live: Video, gif: Images };
   // Live / GIF yang masih dibuat tampil sebagai tombol redup (menyusul) supaya tamu tahu keduanya akan ada, bukan "kadang tidak ada"
   const livePending = !live && animating && R.live;
-  const gifPending = !gif && (animating || gifBusy) && R.gif && session.photosForTemplate.filter((i) => i != null).length >= 2;
+  const gifPending = !gif && (animating || gifBusy) && R.gif && (session.photosForTemplate.filter((i) => i != null).length >= 2 || (R.gifAllTakes !== false && (session.shots ?? []).filter(Boolean).length >= 2));
   const views = [["photo", "Foto"], ...(live ? [["live", "Live"]] : livePending ? [["live", "Live", true]] : []), ...(gif ? [["gif", "GIF"]] : gifPending ? [["gif", "GIF", true]] : [])];
   const activeView = views.some(([id]) => id === view) ? view : "photo";
   // Tampilan awal pilihan admin: pindah otomatis begitu tersedia, kecuali tamu sudah memilih sendiri

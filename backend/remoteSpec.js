@@ -212,6 +212,7 @@ const SECTIONS = [
       E("result.defaultView", "Tampilan awal", [["photo", "Foto"], ["live", "Live"], ["gif", "GIF"]]),
       E("result.gifStyle", "Gaya GIF", [["template", "Di dalam template"], ["plain", "Polos (foto saja)"], ["both", "Keduanya"]]),
       I("result.gifHoldMs", "Tahan hasil akhir", 0, 6000, { unit: "ms" }),
+      B("result.gifAllTakes", "GIF dari semua take bila template 1 slot"),
     ] },
     { id: "loading", title: "Layar tunggu hasil", fields: [
       B("result.loadingOn", "Tampilkan layar tunggu sebelum hasil"),
