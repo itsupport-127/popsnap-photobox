@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-12-10T05:30:28.015Z",
+  "savedAt": "2026-12-10T06:06:49.446Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -79,14 +79,14 @@
       },
       "auto": true,
       "autoCopies": 1,
-      "showButton": true,
-      "upfront": false,
       "price": 0,
       "payMethod": "qris",
+      "showButton": true,
+      "upfront": false,
       "both": false,
       "autorotate": true,
-      "paper": "auto",
       "fit": "fill",
+      "paper": "auto",
       "limit": {
         "enabled": false,
         "perEvent": 5000,
@@ -98,18 +98,13 @@
     },
     "camera": {
       "mode": "webcam",
-      "autoTrigger": true,
-      "resolution": 2,
-      "videoDeviceId": "",
-      "audioDeviceId": "",
-      "dslr": {
-        "host": "http://127.0.0.1:5513",
-        "camera": "",
-        "driver": "digicam",
-        "model": "",
-        "zModel": ""
-      },
       "orientation": "auto",
+      "autoTrigger": true,
+      "photoLight": {
+        "auto": false,
+        "target": 120,
+        "maxPct": 40
+      },
       "liveSource": "camera",
       "exposureSchedule": {
         "enabled": false,
@@ -120,16 +115,21 @@
         "live": {},
         "photo": {}
       },
-      "photoLight": {
-        "auto": false,
-        "target": 120,
-        "maxPct": 40
+      "resolution": 2,
+      "videoDeviceId": "",
+      "audioDeviceId": "",
+      "dslr": {
+        "host": "http://127.0.0.1:5513",
+        "camera": "",
+        "driver": "digicam",
+        "model": "",
+        "zModel": ""
       },
       "liveView": {
-        "clipRotation": 0,
         "enabled": true,
         "mirror": true,
         "rotation": 0,
+        "clipRotation": 0,
         "displayOnStart": false,
         "guide": true,
         "fitTemplate": false,
@@ -250,9 +250,9 @@
         "triggerKeys": true
       },
       "capture": {
+        "manualTrigger": true,
         "manualScope": "first",
         "captureHint": "pulse",
-        "manualTrigger": true,
         "autoSequence": true,
         "countdownFirst": 5,
         "countdownOthers": 5,
@@ -362,7 +362,7 @@
         "editor": 180,
         "downloadQr": 30
       },
-      "totalShots": 8,
+      "totalShots": 4,
       "maxRetakes": 5
     }
   }
