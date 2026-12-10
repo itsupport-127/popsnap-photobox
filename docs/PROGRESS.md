@@ -331,3 +331,8 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Kini tiap jepretan langsung dikirim ke `POST /api/session/capture-backup` (tanpa menghambat jepret, coba ulang 2x) dan ditulis ke `<folder hasil>\<tanggal>\<id sesi>\tangkapan\foto-N.jpg` (N naik terus; retake tidak menimpa). Sesi uji coba dilewati.
 - Alur lama tidak berubah (final.png + raw\shot-N.jpg). Folder `tangkapan` dihapus otomatis hanya bila batch foto mentah TERAKHIR terkirim dan tidak ada kiriman yang gagal (`done:true`); selain itu dibiarkan sebagai cadangan.
 - Belum ada tombol "Buat ulang hasil" / `sesi.json` (tahap berikutnya). Teruji di server (test/capture-backup.js); jepret dengan kamera asli belum dicoba.
+
+## 10 Des 2026 — "Save as New" template tidak berfungsi (prompt() tidak didukung Electron)
+- Penyebab (dugaan kuat dari kode): tombol memakai `window.prompt()` untuk nama template baru; di aplikasi desktop (Electron) prompt() tidak didukung (melempar error di luar try/catch) -> klik tidak melakukan apa-apa. Di browser biasa prompt() jalan, jadi hanya terlihat di .exe.
+- Perbaikan: `admin/askText.jsx` (kotak nama bawaan aplikasi, Enter = OK, Esc = batal) dipakai oleh Save as New, ubah nama kategori stiker, ketik HAPUS (hapus semua kategori / stiker), dan ubah nama kategori filter (semua tadinya prompt()).
+- Belum dicoba di .exe asli; build frontend OK.

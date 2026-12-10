@@ -1,3 +1,4 @@
+import askText from "./askText";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -670,7 +671,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
 
   async function handleSaveAsNew() {
     const d = docRef.current;
-    const name = prompt("Nama template baru:", `${d.meta.name} copy`);
+    const name = ((await askText({ title: "Nama template baru", value: `${d.meta.name} copy`, okLabel: "Simpan" })) || "").trim();
     if (!name) return;
     try {
       const m = d.meta;

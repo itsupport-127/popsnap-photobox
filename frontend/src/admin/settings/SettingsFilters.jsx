@@ -1,3 +1,4 @@
+import askText from "../askText";
 import React, { useRef, useState } from "react";
 import { Btn, Card, Notice } from "../ui";
 import { Check } from "./controls";
@@ -37,7 +38,7 @@ export default function SettingsFilters({ s, set, only }) {
   const [tab, setTab] = useState("all"); // all | none (tanpa kategori) | nama kategori
   const cats = [...new Set(list.map((f) => f.category).filter(Boolean))];
   const inTab = (f) => tab === "all" || (tab === "none" ? !f.category : f.category === tab);
-  const renameCat = () => { const n = (window.prompt("Nama baru kategori:", tab) || "").trim().slice(0, 24); if (n && n !== tab) { save(list.map((f) => (f.category === tab ? { ...f, category: n } : f))); setTab(n); } };
+  const renameCat = async () => { const n = ((await askText({ title: "Nama baru kategori", value: tab })) || "").trim().slice(0, 24); if (n && n !== tab) { save(list.map((f) => (f.category === tab ? { ...f, category: n } : f))); setTab(n); } };
   const removeCat = () => { if (window.confirm(`Hapus kategori "${tab}"? Filternya tidak dihapus, hanya jadi tanpa kategori.`)) { save(list.map((f) => (f.category === tab ? { ...f, category: "" } : f))); setTab("all"); } };
   const [busy, setBusy] = useState(false);
   const [importErr, setImportErr] = useState(null);

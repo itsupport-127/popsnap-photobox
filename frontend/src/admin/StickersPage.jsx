@@ -1,3 +1,4 @@
+import askText from "./askText";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Page, Card, Btn, Notice } from "./ui";
 import { inputCls } from "./editorKit";
@@ -87,8 +88,8 @@ export default function StickersPage() {
     const r = await run(() => createStickerCategory(label), () => `Kategori "${label}" dibuat.`);
     if (r?.created) { setTab(r.created); setNewCat(""); }
   };
-  const rename = () => {
-    const label = window.prompt("Nama baru kategori:", curCat.label);
+  const rename = async () => {
+    const label = await askText({ title: "Nama baru kategori", value: curCat.label });
     if (label && label.trim()) run(() => renameStickerCategory(curCat.id, label.trim()), () => "Nama kategori diubah.");
   };
   const removeCat = async (withStickers) => {
@@ -99,16 +100,16 @@ export default function StickersPage() {
     setTab("all");
   };
   // Aksi berbahaya yang sifatnya "semua": minta ketik HAPUS
-  const typeConfirm = (what) => (window.prompt(`${what}\n\nKetik HAPUS untuk melanjutkan:`) || "").trim().toUpperCase() === "HAPUS";
+  const typeConfirm = async (what) => ((await askText({ title: what, message: "Ketik HAPUS untuk melanjutkan.", okLabel: "Lanjut" })) || "").trim().toUpperCase() === "HAPUS";
   const removeAllCats = async (withStickers) => {
-    if (!typeConfirm(withStickers ? `Hapus SEMUA ${data.categories.length} kategori BESERTA semua stikernya?` : `Hapus semua ${data.categories.length} kategori? Stikernya dipertahankan (pindah ke "Lainnya").`)) return;
+    if (!(await typeConfirm(withStickers ? `Hapus SEMUA ${data.categories.length} kategori BESERTA semua stikernya?` : `Hapus semua ${data.categories.length} kategori? Stikernya dipertahankan (pindah ke "Lainnya").`))) return;
     await run(() => bulkDeleteStickerCategories({ all: true }, withStickers), (r) => `${r.deletedCategories} kategori dihapus${withStickers ? `, ${r.removedStickers} stiker ikut dihapus` : ""}.`);
     setTab("all");
   };
   const removeScope = async () => {
     const label = tab === "all" ? "SEMUA stiker" : tab === "none" ? 'semua stiker di "Lainnya"' : `semua stiker di kategori "${curCat?.label}"`;
     const n = shown.length;
-    if (!n || !typeConfirm(`Hapus ${label} (${n} stiker)? Tidak bisa dibatalkan.`)) return;
+    if (!n || !(await typeConfirm(`Hapus ${label} (${n} stiker)? Tidak bisa dibatalkan.`))) return;
     await run(() => bulkDeleteStickers({ scope: tab === "all" ? "all" : tab }), (r) => `${r.deleted} stiker dihapus.`);
   };
   const selIds = [...sel];
