@@ -150,7 +150,7 @@ const app = express();
 // admin dari perangkat lain (sudah wajib login), integrasi kasir (API key), dan webhook pembayaran.
 // Butuh akses kiosk dari perangkat lain? Isi POPSNAP_ALLOW_LAN=1 di .env.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash"];
+const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash", "/api/print/lookup"];
 app.use((req, res, next) => {
   if (process.env.POPSNAP_ALLOW_LAN === "1" || !KIOSK_ONLY.some((p) => req.path.startsWith(p))) return next();
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
@@ -2284,6 +2284,23 @@ app.post("/api/print/cash", (req, res) => {
   const orderId = cloud.create({ method: "cash", mode: "addprint", templateId: null, amount, status: "paid", isTest: false, sessionId: String(req.body?.sessionId || "").slice(0, 80) || undefined, printCopies: copies, printAmount: amount }); // sessionId: lembar tunai yang dibayar ikut dikurangkan dari hitungan "cetak gratis" (recordFreePrints)
   logActivity("booth (layar penuh)", "print.cash", orderId, { copies, amount }, req);
   res.json({ ok: true, orderId, copies, amount });
+});
+// Cetak dari layar awal: pelanggan memasukkan KODE UNDUH (10 karakter, sama dengan di halaman /s/<kode>) -> server mengembalikan foto hasilnya.
+let lookupFails = [];
+app.post("/api/print/lookup", (req, res) => {
+  const pr = settingsStore.load().printing;
+  if (!pr.enabled || !pr.showButton || !pr.startButton) return res.status(403).json({ error: "Cetak dari layar awal tidak aktif." });
+  lookupFails = lookupFails.filter((t) => Date.now() - t < 60000);
+  if (lookupFails.length >= 8) return res.status(429).json({ error: "Terlalu banyak percobaan. Tunggu 1 menit." });
+  const code = String(req.body?.code ?? "").toUpperCase().replace(/[^23456789A-HJ-NP-Z]/g, "");
+  if (code.length !== 10) return res.status(400).json({ error: "Kode unduh terdiri dari 10 huruf/angka." });
+  const row = db.prepare("SELECT id, final_image_path, template_id, expires_at FROM sessions WHERE share_token = ? AND final_image_path IS NOT NULL AND (mode IS NULL OR mode = 'photo')").get(code);
+  if (!row || (row.expires_at && row.expires_at < new Date().toISOString())) {
+    lookupFails.push(Date.now());
+    return res.status(404).json({ error: "Kode tidak ditemukan atau fotonya sudah dihapus." });
+  }
+  const t = row.template_id ? db.prepare("SELECT canvas_width, canvas_height, paper_size FROM templates WHERE id = ?").get(row.template_id) : null;
+  res.json({ ok: true, sessionId: row.id, imagePath: row.final_image_path, template: t ? { canvasWidth: t.canvas_width, canvasHeight: t.canvas_height, paperSize: t.paper_size } : null });
 });
 app.get("/api/print/room", (req, res) => res.json({ max: printRoom({ sessionId: req.query.sessionId, upfront: req.query.upfront === "1" }) }));
 app.post("/api/payment/qris", async (req, res) => {

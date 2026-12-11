@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-12-10T07:12:43.768Z",
+  "savedAt": "2026-12-11T05:56:03.792Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -38,6 +38,10 @@
           "reminder"
         ]
       },
+      "editorStickers": true,
+      "checkPhotos": true,
+      "mirrorDefault": "camera",
+      "mirrorChoice": true,
       "rawFilter": false,
       "consent": {
         "enabled": true,
@@ -79,14 +83,15 @@
       },
       "auto": true,
       "autoCopies": 1,
+      "price": 0,
+      "startButton": true,
+      "payMethod": "qris",
       "showButton": true,
       "upfront": false,
-      "price": 0,
-      "payMethod": "qris",
       "both": false,
       "autorotate": true,
-      "paper": "auto",
       "fit": "fill",
+      "paper": "auto",
       "limit": {
         "enabled": false,
         "perEvent": 5000,
@@ -98,18 +103,13 @@
     },
     "camera": {
       "mode": "webcam",
-      "autoTrigger": true,
-      "resolution": 2,
-      "videoDeviceId": "",
-      "audioDeviceId": "",
-      "dslr": {
-        "host": "http://127.0.0.1:5513",
-        "camera": "",
-        "driver": "digicam",
-        "model": "",
-        "zModel": ""
-      },
       "orientation": "auto",
+      "autoTrigger": true,
+      "photoLight": {
+        "auto": false,
+        "target": 120,
+        "maxPct": 40
+      },
       "liveSource": "camera",
       "exposureSchedule": {
         "enabled": false,
@@ -120,16 +120,21 @@
         "live": {},
         "photo": {}
       },
-      "photoLight": {
-        "auto": false,
-        "target": 120,
-        "maxPct": 40
+      "resolution": 2,
+      "videoDeviceId": "",
+      "audioDeviceId": "",
+      "dslr": {
+        "host": "http://127.0.0.1:5513",
+        "camera": "",
+        "driver": "digicam",
+        "model": "",
+        "zModel": ""
       },
       "liveView": {
-        "clipRotation": 0,
         "enabled": true,
         "mirror": true,
         "rotation": 0,
+        "clipRotation": 0,
         "displayOnStart": false,
         "guide": true,
         "fitTemplate": false,
@@ -238,7 +243,7 @@
         "secondary": "#4082AE"
       },
       "brand": {
-        "logo": "/uploads/asset-tbeWJRGKXM2S.png",
+        "logo": "",
         "name": "POPSNAP"
       },
       "startScreen": {
@@ -250,9 +255,9 @@
         "triggerKeys": true
       },
       "capture": {
+        "manualTrigger": true,
         "manualScope": "first",
         "captureHint": "pulse",
-        "manualTrigger": true,
         "autoSequence": true,
         "countdownFirst": 5,
         "countdownOthers": 5,

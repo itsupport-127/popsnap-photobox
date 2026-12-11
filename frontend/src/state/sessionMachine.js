@@ -183,7 +183,8 @@ export function sessionReducer(session, action) {
         price: mode === "photo" ? 0 : cfg.general?.modes?.[mode]?.price ?? 0,
       };
       // Pilihan awal Mirror/No Mirror untuk sesi foto mengikuti Admin > Kamera > Mirror Image (tamu bisa mengubahnya)
-      base.editorState = { ...base.editorState, mirror: !!cfg.camera?.liveView?.mirror };
+      const md = cfg.general?.mirrorDefault || "camera";
+      base.editorState = { ...base.editorState, mirror: md === "on" ? true : md === "off" ? false : !!cfg.camera?.liveView?.mirror };
       return advance(base, "start");
     }
     case "DISCLAIMER_ACCEPT": return advance(session, "disclaimer");

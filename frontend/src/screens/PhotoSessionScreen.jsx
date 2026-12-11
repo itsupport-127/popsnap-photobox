@@ -148,12 +148,13 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   const allDone = session.shots.length >= totalShots;
   const busyPhase = seq.phase === "flash" || seq.phase === "review";
   // Pratinjau semua foto di akhir sesi: hanya kalau memang masih ada retake yang bisa dipakai
-  const reviewing = allDone && retakesLeft > 0 && !busyPhase && !confirmCancel && !showTimeoutPopup;
+  const checkPhotosOn = appConfig.settings?.general?.checkPhotos !== false; // false = tanpa layar "Check your photos"
+  const reviewing = allDone && retakesLeft > 0 && checkPhotosOn && !busyPhase && !confirmCancel && !showTimeoutPopup;
 
   // Semua foto sudah ada & tidak ada retake lagi -> langsung ke editor
   useEffect(() => {
-    if (allDone && retakesLeft <= 0 && !busyPhase && !paused) dispatch({ type: "FORCE_TO_EDITOR" });
-  }, [allDone, retakesLeft, busyPhase, paused, dispatch]);
+    if (allDone && (retakesLeft <= 0 || !checkPhotosOn) && !busyPhase && !paused) dispatch({ type: "FORCE_TO_EDITOR" });
+  }, [allDone, retakesLeft, checkPhotosOn, busyPhase, paused, dispatch]);
 
   useEffect(() => { if (allDone && !session.reviewReached) dispatch({ type: "MERGE", payload: { reviewReached: true } }); }, [allDone, session.reviewReached, dispatch]);
 
@@ -407,7 +408,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
 
 
         {/* Mirror / No Mirror: tamu memilih tampilan kamera & hasil fotonya (masih bisa diubah lagi di editor) */}
-        <div role="group" aria-label="Mirror" style={{ left: U(V(982, 422, sqRv ? 581 : 660)), top: U(V(999, 1716, sqRv ? 1116 : 1070)), width: U(236), height: U(56), borderRadius: U(28), background: "#DBDBDB", border: "1px solid #000", overflow: "hidden", zIndex: 3 }}>
+        <div role="group" aria-label="Mirror" style={{ display: appConfig.settings?.general?.mirrorChoice === false ? "none" : undefined, left: U(V(982, 422, sqRv ? 581 : 660)), top: U(V(999, 1716, sqRv ? 1116 : 1070)), width: U(236), height: U(56), borderRadius: U(28), background: "#DBDBDB", border: "1px solid #000", overflow: "hidden", zIndex: 3 }}>
           <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(28), background: "#E02843", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(92), width: mirror ? U(104) : U(144) }} />
           {[[true, "Mirror", 0, 104], [false, "No Mirror", 92, 144]].map(([val, label, x, w]) => (
             <button key={label} type="button" aria-pressed={mirror === val} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: val } })}

@@ -336,3 +336,14 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Penyebab (dugaan kuat dari kode): tombol memakai `window.prompt()` untuk nama template baru; di aplikasi desktop (Electron) prompt() tidak didukung (melempar error di luar try/catch) -> klik tidak melakukan apa-apa. Di browser biasa prompt() jalan, jadi hanya terlihat di .exe.
 - Perbaikan: `admin/askText.jsx` (kotak nama bawaan aplikasi, Enter = OK, Esc = batal) dipakai oleh Save as New, ubah nama kategori stiker, ketik HAPUS (hapus semua kategori / stiker), dan ubah nama kategori filter (semua tadinya prompt()).
 - Belum dicoba di .exe asli; build frontend OK.
+
+## 11 Des 2026 — Alur sesi bisa diatur: stiker, "Check your photos", Mirror
+- Pengaturan baru di Pengaturan > Sesi Foto > ATURAN SESI FOTO (dan Remote): `general.checkPhotos` (layar Check your photos di akhir sesi), `general.editorStickers` (langkah Add sticker), `general.mirrorDefault` (camera|on|off; "camera" = perilaku lama, ikut Kamera > Mirror Image), `general.mirrorChoice` (tombol Mirror/No Mirror untuk tamu; mati = disembunyikan di sesi foto & editor).
+- Bawaan semuanya = perilaku lama (tidak ada yang berubah sebelum diatur). checkPhotos mati = tamu tidak bisa retake di akhir (retake saat memotret tetap ada).
+- Teruji: pengaturan tersaring (test/flow-toggles.js), build frontend OK. Belum dicoba di layar sentuh asli / semua ukuran layar (portrait/landscape/persegi).
+
+## 11 Des 2026 — Tombol Cetak di layar awal (cetak ulang dengan kode unduh)
+- Pengaturan baru `printing.startButton` (Pengaturan > Cetak, di bawah Tombol Add Print; juga di Remote). Bawaan MATI.
+- Layar awal: ikon printer kecil di pojok kanan bawah -> jendela `StartPrint`: ketik KODE UNDUH (10 karakter, sama dengan yang tampil di layar hasil / halaman unduh) -> pratinjau foto -> jumlah lembar -> bayar sesuai "Cara bayar cetak" (QRIS / tunai + PIN kasir / gratis; sama dengan Add Print) -> cetak. Batas cetak per sesi/event tetap berlaku. Tutup otomatis setelah 2 menit tanpa aktivitas.
+- Server: `POST /api/print/lookup` (hanya loopback; kode dinormalkan; 8 kode salah/menit lalu ditahan 1 menit; sesi kedaluwarsa / bukan foto ditolak). Transaksi bayar tercatat pada sesi foto aslinya.
+- Teruji: test/print-lookup.js, test/flow-toggles.js, build frontend OK. Belum dicoba di layar sentuh asli & printer asli.

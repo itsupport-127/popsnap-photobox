@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-12-10T07:13:32.700Z",
+  "row": {
+    "id": "Bj7Cenc5Ew3qbZgV__rU9",
+    "name": "test copy",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1800,
+    "canvas_height": 1200,
+    "slots": "[]",
+    "created_at": "2026-12-10 07:13:29",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"visible\":true,\"locked\":false,\"id\":\"c39e0412-2952-4c01-bb97-38c0e532fa81\",\"xPct\":22.02984420850224,\"yPct\":56.503296482842536,\"widthPct\":23.411276374947963,\"heightPct\":32.650843965973095,\"rotation\":8,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":2,\"name\":\"Photo 2\"},{\"visible\":true,\"locked\":false,\"id\":\"239c59ef-ac26-4034-b98b-fb1ca9db601d\",\"xPct\":56.68888888888889,\"yPct\":51.02119205298014,\"widthPct\":19.5111111111111,\"heightPct\":37.52715231788079,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":3,\"name\":\"Photo 3\"},{\"visible\":true,\"locked\":false,\"id\":\"18a9f7ad-2527-4832-9c4d-64ebe812bab4\",\"xPct\":9.826452387207569,\"yPct\":14.874149695267514,\"widthPct\":24.053999660884354,\"heightPct\":41.36812608571384,\"rotation\":-10,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":1,\"name\":\"Photo 1\"},{\"visible\":true,\"locked\":false,\"id\":\"fc3675f9-4dc7-45f9-b57e-22328ec131f4\",\"xPct\":76.8,\"yPct\":52.18013245033113,\"widthPct\":14.955555555555549,\"heightPct\":27.924503311258277,\"rotation\":0,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":4,\"name\":\"Photo 4\"},{\"visible\":true,\"locked\":true,\"id\":\"8bda0af7-ccf6-43de-a0be-bf0447f75875\",\"type\":\"image\",\"name\":\"Background\",\"imageUrl\":\"/uploads/bd25666515d7f75ced3cdc9b658dde20.png\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0}]",
+    "background_color": "#ffffff",
+    "paper_size": "4x6",
+    "orientation": "landscape",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

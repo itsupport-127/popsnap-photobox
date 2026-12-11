@@ -127,6 +127,10 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
 
       {vis("ATURAN SESI FOTO") && (
       <Card title="ATURAN SESI FOTO">
+        <Row label="Layar 'Check your photos' di akhir sesi" hint="Mati: setelah foto terakhir langsung ke pilih foto & edit. Tamu tidak bisa retake di akhir (retake saat memotret tetap ada)."><Check checked={g.checkPhotos !== false} onChange={(v) => set(["general", "checkPhotos"], v)} /></Row>
+        <Row label="Langkah tambah stiker" hint="Mati: setelah pilih foto & filter, tamu langsung ke hasil (tanpa halaman Add sticker)."><Check checked={g.editorStickers !== false} onChange={(v) => set(["general", "editorStickers"], v)} /></Row>
+        <Row label="Pilihan awal Mirror" hint="'Ikut Kamera' = sama dengan Pengaturan Kamera > Mirror Image. Mirror = hasil & tampilan dibalik seperti cermin; No Mirror = apa adanya."><Select value={g.mirrorDefault || "camera"} onChange={(v) => set(["general", "mirrorDefault"], v)} className="max-w-xs" options={[["camera", "Ikut pengaturan Kamera"], ["on", "Mirror"], ["off", "No Mirror"]]} /></Row>
+        <Row label="Tamu boleh memilih Mirror / No Mirror" hint="Mati: tombol pilihan disembunyikan di sesi foto & editor; hasil selalu memakai pilihan awal."><Check checked={g.mirrorChoice !== false} onChange={(v) => set(["general", "mirrorChoice"], v)} /></Row>
         <Row label="Filter pada foto & klip Live mentah" hint="Mati (disarankan): file mentah tetap polos sebagai cadangan 'foto asli'; filter hanya di hasil template. Hidup: filter pilihan tamu ikut dipasang ke file mentah (tamu tidak punya versi asli)."><Check checked={!!g.rawFilter} onChange={(v) => set(["general", "rawFilter"], v)} /></Row>
         <Row label="Jumlah foto per sesi"><div className="w-28"><NumInput value={s.session.totalShots} min={1} onCommit={(v) => set(["session", "totalShots"], Math.round(v))} /></div></Row>
         <Row label="Batas retake per sesi"><div className="w-28"><NumInput value={s.session.maxRetakes} min={0} onCommit={(v) => set(["session", "maxRetakes"], Math.round(v))} /></div></Row>

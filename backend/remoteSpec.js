@@ -117,6 +117,10 @@ const SECTIONS = [
   // ------------------------------------------------------------------ Sesi Foto
   { id: "sesi", title: "Sesi Foto", desc: "Jumlah foto, hitung mundur, mode ketuk, dan batas waktu.", groups: [
     { id: "rules", title: "Aturan sesi", fields: [
+      B("general.checkPhotos", "Layar 'Check your photos' di akhir sesi", { hint: "Mati: setelah foto terakhir langsung ke pilih foto (tamu tidak bisa retake di akhir)." }),
+      B("general.editorStickers", "Langkah tambah stiker", { hint: "Mati: setelah pilih foto & filter langsung ke hasil." }),
+      E("general.mirrorDefault", "Pilihan awal Mirror", [["camera", "Ikut pengaturan Kamera (Mirror Image)"], ["on", "Mirror"], ["off", "No Mirror"]]),
+      B("general.mirrorChoice", "Tamu boleh memilih Mirror / No Mirror", { hint: "Mati: tombolnya disembunyikan, selalu pakai pilihan awal." }),
       B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto & klip Live mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
       B("editor.protectDetail", "Jaga detail foto saat filter dipasang", { hint: "Hidup (disarankan): filter tidak memotong bagian gelap/terang jadi hitam/putih rata di hasil cetak." }),
       I("editor.outputScale", "Resolusi hasil akhir (kelipatan ukuran template)", 1, 4, { unit: "×", hint: "1 = sama dengan template (1200×1800). 2 = 2400×3600 (disarankan, foto jauh lebih tajam). Makin besar, file makin berat & proses makin lama." }),
@@ -277,6 +281,7 @@ const SECTIONS = [
       B("printing.auto", "Cetak otomatis begitu hasil keluar", { when: "printing.enabled" }),
       I("printing.autoCopies", "Salinan cetak otomatis", 1, 3, { when: "printing.enabled" }),
       B("printing.showButton", "Tampilkan tombol Add Print di akhir sesi", { when: "printing.enabled" }),
+      B("printing.startButton", "Tombol Cetak di layar awal (cetak ulang dengan kode unduh)", { when: "printing.enabled", hint: "Butuh Add Print aktif. Bayar mengikuti Cara bayar cetak." }),
       I("printing.price", "Harga Add Print per lembar (0 = gratis)", 0, 10000000, { unit: "Rp", when: "printing.enabled" }),
       B("printing.upfront", "Mode print di depan (pilih jumlah cetak di layar bayar, bayar sekaligus)", { when: "printing.enabled" }),
       I("printing.copies", "Pilihan maks. salinan di tombol Print", 1, 9, { when: "printing.enabled" }),

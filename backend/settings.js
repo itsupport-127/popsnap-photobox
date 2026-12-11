@@ -28,6 +28,10 @@ const DEFAULTS = {
     // Urutan langkah setelah tamu menekan Start. Boleh disusun bebas (lihat FLOW_STEPS). "payment" sebelum "template" = bayar dulu
     // (hanya berlaku kalau semua template yang tampil harganya sama; kalau tidak, bayar tetap setelah pilih template).
     flow: { steps: ["disclaimer", "template", "payment", "consent", "reminder"] },
+    editorStickers: true,  // false = langkah "Add sticker" dilewati (setelah pilih foto & filter langsung ke hasil)
+    checkPhotos: true,     // false = layar "Check your photos" (pratinjau semua foto + retake di akhir) dilewati, langsung ke editor
+    mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
+    mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
     rawFilter: false, // true = filter pilihan tamu ikut dipasang ke file foto mentah (bawaan: mentah polos)
     consent: { enabled: false, title: "IZIN FOTO", text: "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajang di mading toko? Pilih yang kakak nyaman ya.", seconds: 20 },
     disclaimer: {
@@ -50,6 +54,7 @@ const DEFAULTS = {
     showButton: true,     // tombol ADD PRINT di layar hasil (tamu menambah cetakan)
     upfront: false,       // MODE PRINT DI DEPAN: tamu memilih jumlah cetak di layar bayar; total (sesi + cetak) dibayar sekali lewat QRIS, dicetak otomatis begitu foto jadi
     price: 0,             // harga Add Print per salinan (Rp); 0 = gratis. Berbayar -> tamu scan QRIS lagi sebelum dicetak
+    startButton: false,   // tombol kecil "Cetak" di layar awal: pelanggan memasukkan kode unduh lalu mencetak ulang fotonya (bayar mengikuti Cara bayar cetak)
     payMethod: "qris",    // cara bayar cetak BERBAYAR, tidak ikut mode pembayaran sesi: qris | cash (tunai, dikonfirmasi staf dengan PIN) | both (tamu memilih)
     both: false,          // cetak bergantian ke printer utama & kedua
     autorotate: true,     // orientasi kertas mengikuti template
@@ -312,6 +317,10 @@ function update(patch) {
       ng.flow = { steps: [...given, ...cg.flow.steps.filter((x) => !seen.has(x))] }; // langkah yang hilang ditambahkan di belakang: tidak pernah ada langkah terlewat
     }
     ng.rawFilter = bool(g.rawFilter, cg.rawFilter);
+    ng.editorStickers = bool(g.editorStickers, cg.editorStickers);
+    ng.checkPhotos = bool(g.checkPhotos, cg.checkPhotos);
+    ng.mirrorDefault = pick(g.mirrorDefault, ["camera", "on", "off"], cg.mirrorDefault);
+    ng.mirrorChoice = bool(g.mirrorChoice, cg.mirrorChoice);
     const cs = obj(g.consent);
     ng.consent = { enabled: bool(cs.enabled, cg.consent.enabled), title: str(cs.title, 40, cg.consent.title) || cg.consent.title, text: str(cs.text, 200, cg.consent.text) || cg.consent.text, seconds: num(cs.seconds, 5, 120, cg.consent.seconds) };
     const ex = obj(g.export);
@@ -346,7 +355,7 @@ function update(patch) {
     next.printing = {
       enabled: bool(pr.enabled, cp.enabled),
       main: unit(pr.main, cp.main), second: unit(pr.second, cp.second),
-      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), payMethod: pick(pr.payMethod, ["qris", "cash", "both"], cp.payMethod ?? "qris"), showButton: bool(pr.showButton, cp.showButton), upfront: bool(pr.upfront, cp.upfront ?? false), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
+      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), startButton: bool(pr.startButton, cp.startButton), payMethod: pick(pr.payMethod, ["qris", "cash", "both"], cp.payMethod ?? "qris"), showButton: bool(pr.showButton, cp.showButton), upfront: bool(pr.upfront, cp.upfront ?? false), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
       fit: pick(pr.fit, ["fill", "fit"], cp.fit),
       paper: pick(pr.paper, ["auto", "template", "2x6", "4x6", "5x7", "6x8", "8x10", "a5", "a4"], cp.paper ?? "auto"),
       limit: { enabled: bool(lm.enabled, cp.limit.enabled), perEvent: num(lm.perEvent, 1, 1000000, cp.limit.perEvent), perSession: num(lm.perSession, 1, 99, cp.limit.perSession) },

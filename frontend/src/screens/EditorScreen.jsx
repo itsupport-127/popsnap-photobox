@@ -86,6 +86,8 @@ export default function EditorScreen({ session, dispatch }) {
   // slot sisanya dibiarkan kosong — tanpa ini tombol NEXT tidak pernah muncul dan tamu terjebak menunggu timer editor.
   const full = filled >= Math.max(1, Math.min(requiredSlots, session.shots.length));
   const { filter, mirror } = session.editorState;
+  const stickersOn = appConfig.settings?.general?.editorStickers !== false;
+  const mirrorChoice = appConfig.settings?.general?.mirrorChoice !== false;
   // Turunan: pilihan yang slotnya sudah kosong diabaikan; bingkai tidak penuh -> kembali ke langkah 1
   const selectedSlot = selectedSlotRaw != null && chosen[selectedSlotRaw] != null ? selectedSlotRaw : null;
   const phase = full ? phaseRaw : "pick";
@@ -264,7 +266,7 @@ export default function EditorScreen({ session, dispatch }) {
         <>
             <div style={{ left: 0, top: 0, width: "100%", height: "100%", pointerEvents: locked ? "none" : "auto", filter: locked ? `blur(${U(9)})` : "none", transition: "filter .25s ease" }} aria-hidden={locked}>
               {/* Mirror / No Mirror */}
-              <div style={{ position: "absolute", left: U(L.mirror.left), top: U(L.mirror.top), width: U(464), height: U(80), borderRadius: U(40), background: "#DBDBDB", overflow: "hidden", transform: L.mirror.scale ? `scale(${L.mirror.scale})` : undefined, transformOrigin: "left top" }}>
+              <div style={{ display: mirrorChoice ? undefined : "none", position: "absolute", left: U(L.mirror.left), top: U(L.mirror.top), width: U(464), height: U(80), borderRadius: U(40), background: "#DBDBDB", overflow: "hidden", transform: L.mirror.scale ? `scale(${L.mirror.scale})` : undefined, transformOrigin: "left top" }}>
                 <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(40), background: "#E02843", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(185), width: mirror ? U(196) : U(279) }} />
                 <button type="button" tabIndex={locked ? -1 : 0} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: true } })} style={toggleText(0, 196)}>Mirror</button>
                 <button type="button" tabIndex={locked ? -1 : 0} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: false } })} style={toggleText(185, 279)}>No Mirror</button>
@@ -307,7 +309,7 @@ export default function EditorScreen({ session, dispatch }) {
           </>
         {/* NEXT: muncul setelah bingkai penuh */}
         {full && (
-          <button type="button" className="strip-btn" onClick={() => (phase === "pick" ? setPhase("style") : phase === "style" ? setPhase("stickers") : dispatch({ type: "FINISH_EDITOR" }))}
+          <button type="button" className="strip-btn" onClick={() => (phase === "pick" ? setPhase("style") : phase === "style" && stickersOn ? setPhase("stickers") : dispatch({ type: "FINISH_EDITOR" }))}
             style={{ left: U(L.next.left), top: U(phase === "pick" ? L.next.top : L.next.topLater), width: U(364), height: U(97), fontSize: U(66) }}>NEXT</button>
         )}
 

@@ -1,11 +1,12 @@
 import { START_BUTTON_SVG } from "../assets/startButtonArt";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useKiosk } from "../hooks/useKiosk";
 import LiveView from "../components/LiveView";
 import useCamera from "../hooks/useCamera";
 import WelcomeDecor from "../components/WelcomeDecor";
 import BrandLogo from "../components/BrandLogo";
 import useShape from "../hooks/useShape";
+import StartPrint from "../components/StartPrint";
 
 const MODES = [
   { id: "photo", label: "START", path: "M3 7h4l2-3h6l2 3h4v13H3z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
@@ -36,6 +37,9 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
   const title = settings?.event?.name || "POPSNAP";
   const subtitle = settings?.event?.subtitle ?? "";
   const storage = useStorage();
+  const pr = settings?.printing;
+  const showPrintBtn = !!(pr?.enabled && pr?.showButton && pr?.startButton);
+  const [printOpen, setPrintOpen] = useState(false);
   const diskFull = storage.level === "critical"; // ruang disk habis: tidak menerima sesi baru
   const camReady = camera.status === "ready";
   const ready = camReady && !diskFull; // tombol mulai aktif
@@ -97,6 +101,13 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
           </button>
         )}
       </div>
+
+      {showPrintBtn && (
+        <button type="button" data-kiosk-control onClick={() => setPrintOpen(true)} aria-label="Cetak foto" title="Cetak foto (pakai kode unduh)" className="absolute z-20 bottom-3 right-3 sm:bottom-5 sm:right-5 w-11 h-11 rounded-full bg-black/30 hover:bg-black/45 flex items-center justify-center text-white">
+          <Icon size={22} path="M6 9V3h12v6 M6 18H4v-7h16v7h-2 M7 14h10v7H7z" />
+        </button>
+      )}
+      {printOpen && <StartPrint onClose={() => setPrintOpen(false)} />}
 
       <div className="strip-stage">
         <BrandLogo alt={title} draggable={false} className="select-none" style={{ left: U(P(463, 110, 200)), top: U(P(394, 600, 330)), width: U(P(802, 860, 800)), height: "auto" }} />
