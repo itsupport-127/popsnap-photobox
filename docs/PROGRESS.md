@@ -347,3 +347,9 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Layar awal: ikon printer kecil di pojok kanan bawah -> jendela `StartPrint`: ketik KODE UNDUH (10 karakter, sama dengan yang tampil di layar hasil / halaman unduh) -> pratinjau foto -> jumlah lembar -> bayar sesuai "Cara bayar cetak" (QRIS / tunai + PIN kasir / gratis; sama dengan Add Print) -> cetak. Batas cetak per sesi/event tetap berlaku. Tutup otomatis setelah 2 menit tanpa aktivitas.
 - Server: `POST /api/print/lookup` (hanya loopback; kode dinormalkan; 8 kode salah/menit lalu ditahan 1 menit; sesi kedaluwarsa / bukan foto ditolak). Transaksi bayar tercatat pada sesi foto aslinya.
 - Teruji: test/print-lookup.js, test/flow-toggles.js, build frontend OK. Belum dicoba di layar sentuh asli & printer asli.
+
+## 11 Des 2026 — Booth SELALU di depan & layar penuh (aplikasi lain boleh terbuka di belakang)
+- Keluhan: saat mencetak, booth ter-minimize / tertutup jendela progres cetak Windows atau driver; diminta booth tetap di depan penuh walau aplikasi lain terbuka.
+- electron/main.js: pemeriksa 0,7 dtk + pemicu event `blur` / `minimize`: bila booth kehilangan fokus / ter-minimize / keluar dari layar penuh, langsung dipulihkan ke layar penuh, selalu-di-atas, dan fokus dikembalikan. Selama mencetak + 25 dtk sesudahnya dorongan ke depan dilakukan terus (popup progres sering muncul setelah pekerjaan terkirim).
+- TIDAK dijaga: mode pengembangan; petugas keluar dari layar penuh lewat PIN (`kiosk:set-fullscreen` false = jendela biasa); disembunyikan ke tray; jendela PIN terbuka; dialog modal (pilih folder / simpan / pilih berkas, jendela induk non-aktif).
+- BATASAN: popup datang dari Windows / driver; booth cepat kembali ke depan tapi popup mungkin terlihat sekilas. Belum dicoba dengan printer & build Electron asli.

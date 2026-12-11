@@ -295,6 +295,9 @@ function createWindow() {
   mainWindow.on("enter-full-screen", () => { syncTop(); mainWindow.webContents.send("kiosk:fullscreen-changed"); });
   mainWindow.on("leave-full-screen", () => { syncTop(); mainWindow.webContents.send("kiosk:fullscreen-changed"); });
   mainWindow.once("ready-to-show", syncTop);
+  mainWindow.on("minimize", () => setTimeout(kioskKeepFront, 50)); // ter-minimize oleh jendela lain -> langsung dipulihkan
+  mainWindow.on("blur", () => setTimeout(kioskKeepFront, 150));  // kehilangan fokus -> dibawa kembali ke depan
+  kioskGuardInit();
 
   if (isDev) {
     mainWindow.loadURL(FRONTEND_DEV_URL);
@@ -345,6 +348,7 @@ app.on("before-quit", stopBackend);
 // PIN diperiksa oleh frontend ke backend SEBELUM memanggil setFullscreen(false) / quit().
 ipcMain.handle("kiosk:is-fullscreen", () => !!mainWindow?.isFullScreen());
 ipcMain.handle("kiosk:set-fullscreen", (_e, on) => {
+  boothMode = !!on; // petugas keluar dari layar penuh (lewat PIN) = jendela biasa, tidak dipaksa ke depan; masuk layar penuh = dijaga lagi
   if (mainWindow) mainWindow.setFullScreen(!!on);
   return !!mainWindow?.isFullScreen();
 });
@@ -377,21 +381,48 @@ ipcMain.handle("kiosk:quit", () => {
 });
 // Pilih BEBERAPA folder template sekaligus lewat dialog folder bawaan Windows, lalu baca isinya (xml + gambar).
 ipcMain.handle("kiosk:pick-template-folders", async () => {
-  const r = await dialog.showOpenDialog(mainWindow, { title: "Pilih folder template (boleh lebih dari satu)", buttonLabel: "Pilih Folder", properties: ["openDirectory", "multiSelections"] });
+  const r = await modalDlg("showOpenDialog", mainWindow, { title: "Pilih folder template (boleh lebih dari satu)", buttonLabel: "Pilih Folder", properties: ["openDirectory", "multiSelections"] });
   if (r.canceled || !r.filePaths.length) return { ok: true, files: [] };
   try { return { ok: true, files: require("./templateFolders").readFolders(r.filePaths).map((f) => ({ path: f.path, data: new Uint8Array(f.data) })) }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle("kiosk:pick-folder", async () => {
-  const r = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory", "createDirectory"] });
+  const r = await modalDlg("showOpenDialog", mainWindow, { properties: ["openDirectory", "createDirectory"] });
   return r.canceled ? null : r.filePaths[0];
 });
 
 // ---------- IPC: Cetak ----------
 ipcMain.handle("print:list", async () => { try { return { ok: true, printers: await printer.list(mainWindow) }; } catch (e) { return { ok: false, error: e.message, printers: [] }; } });
 ipcMain.handle("print:add-share", async (_e, unc) => printer.addShare(String(unc || "").trim()));
-ipcMain.handle("print:image", async (_e, o) => printer.print(o || {}));
-ipcMain.handle("print:test", async (_e, o) => printer.testPage(o || {}));
+// Booth SELALU di depan & layar penuh (mode booth): aplikasi lain boleh terbuka di belakang, tapi bila ada jendela lain merebut fokus
+// (jendela progres cetak Windows / driver printer, notifikasi, aplikasi lain) booth langsung dibawa ke depan dan dikembalikan ke layar penuh.
+// Tidak dijaga (supaya petugas tetap bisa bekerja): saat petugas keluar dari layar penuh lewat PIN (jendela biasa), saat disembunyikan ke tray,
+// saat jendela PIN atau dialog pilih folder / simpan file sedang terbuka, dan saat mode pengembangan.
+let boothMode = true, dialogDepth = 0, kioskGuardTimer = null, kioskBoostUntil = 0;
+const modalDlg = (name, ...args) => { dialogDepth++; return dialog[name](...args).finally(() => { dialogDepth--; }); };
+function kioskKeepFront() {
+  const w = mainWindow;
+  if (isDev || !boothMode || dialogDepth > 0 || !w || w.isDestroyed()) return;
+  if (pinWin && !pinWin.isDestroyed()) return;               // jendela PIN sedang tampil
+  if (!w.isEnabled()) return;                                // ada dialog modal (mis. pilih berkas) yang menonaktifkan jendela induk
+  if (!w.isVisible() && !w.isMinimized()) return;            // disembunyikan petugas ke tray
+  try {
+    if (w.isMinimized()) w.restore();
+    if (!w.isFullScreen()) w.setFullScreen(true);
+    if (w.isFocused() && Date.now() > kioskBoostUntil) return; // sudah di depan & fokus: tidak perlu apa-apa
+    w.setAlwaysOnTop(true, "screen-saver");
+    w.moveTop();
+    if (!w.isFocused()) w.focus();
+  } catch { /* abaikan */ }
+}
+function kioskGuardInit() { if (!kioskGuardTimer && !isDev) kioskGuardTimer = setInterval(kioskKeepFront, 700); }
+async function printGuarded(fn, o) {
+  kioskBoostUntil = Date.now() + 60000;                      // selama mencetak: dorong ke depan setiap saat, tidak menunggu kehilangan fokus
+  try { return await fn(o || {}); }
+  finally { kioskBoostUntil = Date.now() + 25000; }          // popup progres sering muncul SESUDAH pekerjaan dikirim ke spooler
+}
+ipcMain.handle("print:image", async (_e, o) => printGuarded(printer.print, o));
+ipcMain.handle("print:test", async (_e, o) => printGuarded(printer.testPage, o));
 
 // ---------- IPC: Simpan sebagai (dialog Windows) ----------
 // Renderer hanya boleh menulis ke path yang BARU SAJA dipilih pengguna lewat dialog (sekali pakai) —
@@ -402,7 +433,7 @@ ipcMain.handle("files:choose-save-path", async (_e, { defaultName, description, 
   const safeName = path.basename(String(defaultName || "file"));
   const startDir = lastDirs.get(idKey) || app.getPath("documents");
   const e = String(ext || "").replace(/^\./, "");
-  const r = await dialog.showSaveDialog(mainWindow, {
+  const r = await modalDlg("showSaveDialog", mainWindow, {
     defaultPath: path.join(startDir, safeName),
     filters: e ? [{ name: description || e.toUpperCase(), extensions: [e] }, { name: "Semua file", extensions: ["*"] }] : undefined,
   });
