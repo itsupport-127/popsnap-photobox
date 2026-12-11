@@ -353,3 +353,11 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - electron/main.js: pemeriksa 0,7 dtk + pemicu event `blur` / `minimize`: bila booth kehilangan fokus / ter-minimize / keluar dari layar penuh, langsung dipulihkan ke layar penuh, selalu-di-atas, dan fokus dikembalikan. Selama mencetak + 25 dtk sesudahnya dorongan ke depan dilakukan terus (popup progres sering muncul setelah pekerjaan terkirim).
 - TIDAK dijaga: mode pengembangan; petugas keluar dari layar penuh lewat PIN (`kiosk:set-fullscreen` false = jendela biasa); disembunyikan ke tray; jendela PIN terbuka; dialog modal (pilih folder / simpan / pilih berkas, jendela induk non-aktif).
 - BATASAN: popup datang dari Windows / driver; booth cepat kembali ke depan tapi popup mungkin terlihat sekilas. Belum dicoba dengan printer & build Electron asli.
+
+## 11 Des 2026 — Event: satu booth = satu event berjalan (langkah 1: booth)
+- Tabel `events` + kolom `event_id` di sessions / tx_log / vouchers. Sesi, transaksi & voucher BARU otomatis diberi event_id event berjalan lewat trigger SQLite (semua jalur pembuatan ikut). Data lama tetap kosong = "Tanpa event" (tidak diubah).
+- Admin > Pengaturan > Sesi Foto (kartu EVENT) > panel Event: event berjalan (mulai, jumlah sesi / transaksi / omzet / cetak / voucher), "Mulai event baru" (otomatis mengakhiri yang berjalan; judul layar Start ikut nama event), "Akhiri event", daftar event sebelumnya. Opsi "Hentikan voucher dari event sebelumnya": voucher dari kasir / POS (source `api`) TIDAK dihentikan.
+- Batas cetak "per event" kini dihitung sejak event berjalan dimulai (tanpa event: semua cetakan, seperti dulu).
+- Payload ke kasir: `meta.event_id` + `meta.event_name`. Kasir saat ini membuang kunci itu (daftar putih BOOTH_META_KEYS), jadi aman; langkah 2 (kasir) menambahkannya + filter per event.
+- API: GET /api/events, POST /api/events/start {name, stopVouchers}, POST /api/events/end (izin settings.manage). Log aktivitas: event.start / event.end.
+- BELUM (langkah berikutnya): kasir (tampilkan & filter per event), galeri (kelompok per event), remote (kartu event + tombol mulai/akhiri), folder hasil per event. Teruji di server (test/events.js + uji HTTP); tampilan panel Admin belum dicoba di layar asli.

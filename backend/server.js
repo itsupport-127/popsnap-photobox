@@ -1421,11 +1421,33 @@ app.post("/api/social/:id", requirePerm("settings.manage"), (req, res) => {
   res.json({ ok: true, consent: v });
 });
 
+// ---------- EVENT (satu booth = satu event berjalan) ----------
+const events = require("./events");
+app.get("/api/events", requirePerm("settings.manage"), (req, res) => {
+  const cur = events.current();
+  res.json({ current: cur ? { ...cur, ...events.stats(cur.id) } : null, past: events.list(15).filter((e) => e.id !== cur?.id) });
+});
+app.post("/api/events/start", requirePerm("settings.manage"), (req, res) => {
+  try {
+    const r = events.start(req.body?.name, { stopVouchers: req.body?.stopVouchers === true });
+    // Judul layar Start mengikuti nama event
+    settingsStore.update({ event: { name: r.event.name } });
+    logActivity(req.user, "event.start", r.event.name, { sebelumnya: r.previous?.name || null, voucherDihentikan: r.stoppedVouchers }, req);
+    res.json({ ok: true, current: { ...r.event, ...events.stats(r.event.id) }, stoppedVouchers: r.stoppedVouchers });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post("/api/events/end", requirePerm("settings.manage"), (req, res) => {
+  const ended = events.end();
+  if (!ended) return res.status(409).json({ error: "Tidak ada event yang sedang berjalan." });
+  logActivity(req.user, "event.end", ended.name, events.stats(ended.id), req);
+  res.json({ ok: true });
+});
+
 // ---------- CETAK ----------
 // Pencetakannya sendiri dilakukan aplikasi desktop (Electron); backend hanya mencatat jumlah cetak supaya batas per sesi / per event berlaku.
 function printQuota(sessionId) {
   const pr = settingsStore.load().printing;
-  const total = db.prepare("SELECT COALESCE(SUM(copies),0) n FROM print_jobs").get().n;
+  const total = require("./events").eventPrintTotal(); // sejak event berjalan dimulai (tanpa event: semua cetakan)
   const sess = sessionId ? db.prepare("SELECT COALESCE(SUM(copies),0) n FROM print_jobs WHERE session_id = ?").get(String(sessionId)).n : 0;
   let allowed = 99;
   if (pr.limit.enabled) allowed = Math.max(0, Math.min(pr.limit.perSession - sess, pr.limit.perEvent - total));

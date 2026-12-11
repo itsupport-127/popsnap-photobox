@@ -173,7 +173,8 @@ function toPayload(r) {
     order_no: r.order_no, template_id: r.template_id, template_name: r.template_name, category: r.category,
     mode: r.mode, method: r.method, voucher_code: r.voucher_code, amount: r.amount, status: r.status,
     paid_at: r.paid_at, created_at: r.created_at, session_id: r.session_id,
-    meta: r.voucher_ref || r.discount > 0 || r.free_copies > 0 || (r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0) ? {
+    meta: r.event_id || r.voucher_ref || r.discount > 0 || r.free_copies > 0 || (r.print_copies > 0 && Math.min(r.print_amount || 0, r.amount) > 0) ? {
+      ...(r.event_id ? { event_id: r.event_id, event_name: require("./events").nameOf(r.event_id) } : {}), // tanda event dari booth (kasir boleh mengabaikan)
       ...(r.voucher_ref ? { kasir_reference: r.voucher_ref } : {}),
       ...(r.discount > 0 ? { gross_amount: r.gross_amount, discount: r.discount, promo_code: r.promo_code, promo_name: r.promo_name } : {}),
       ...(r.free_copies > 0 ? { free_copies: r.free_copies } : {}), // lembar cetak gratis (otomatis) — hanya hitungan, tidak ada uang

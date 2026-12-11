@@ -5,6 +5,7 @@ import { Btn, Card, Notice } from "../ui";
 import FolderPicker from "../FolderPicker";
 import { Check, Row, Select } from "./controls";
 import LibraryRow from "./LibraryRow";
+import EventPanel from "./EventPanel";
 
 const MODES = [
   ["photo", "Photo", "Ambil foto untuk dicetak / dikirim", true],
@@ -161,6 +162,7 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
       <Card title="EVENT">
         <Row label="Nama event (judul layar Start)"><input className={inputCls} maxLength={60} value={s.event.name} onChange={(e) => set(["event", "name"], e.target.value)} /></Row>
         <Row label="Subjudul"><input className={inputCls} maxLength={100} value={s.event.subtitle} onChange={(e) => set(["event", "subtitle"], e.target.value)} /></Row>
+        <EventPanel onStarted={(n) => set(["event", "name"], n)} />
       </Card>)}
       {picker && <FolderPicker title={picker.title} start={picker.start} onClose={() => setPicker(null)} onPick={(d) => { picker.onPick(d); setPicker(null); }} />}
     </>

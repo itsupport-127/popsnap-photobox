@@ -331,4 +331,26 @@ function migrateOldTemplatesToLayers() {
 }
 migrateOldTemplatesToLayers();
 
+// ---- EVENT: satu booth = satu event berjalan (dimulai / diakhiri manual di Admin) ----
+// Setiap sesi, transaksi dan voucher yang BARU dibuat otomatis diberi event_id event yang sedang berjalan (lewat trigger, jadi semua jalur
+// pembuatan ikut tanpa mengubah kodenya satu per satu). Data lama tidak diubah (event_id kosong = "Tanpa event").
+db.exec(`
+  CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')), -- UTC, ada pecahan detik supaya urutan dengan print_jobs (detik) tegas
+    ended_at TEXT,
+    stopped_vouchers INTEGER NOT NULL DEFAULT 0
+  );
+`);
+for (const t of ["sessions", "tx_log", "vouchers"]) {
+  ensureColumn(t, "event_id", "TEXT");
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS trg_${t}_event AFTER INSERT ON ${t} WHEN NEW.event_id IS NULL
+    BEGIN
+      UPDATE ${t} SET event_id = (SELECT id FROM events WHERE ended_at IS NULL ORDER BY started_at DESC, rowid DESC LIMIT 1) WHERE rowid = NEW.rowid;
+    END;
+  `);
+}
+
 module.exports = db;
