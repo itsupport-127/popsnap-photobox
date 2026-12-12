@@ -150,7 +150,7 @@ const app = express();
 // admin dari perangkat lain (sudah wajib login), integrasi kasir (API key), dan webhook pembayaran.
 // Butuh akses kiosk dari perangkat lain? Isi POPSNAP_ALLOW_LAN=1 di .env.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash", "/api/print/lookup", "/api/print/archive-image"];
+const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash", "/api/print/lookup", "/api/print/archive-image", "/api/print/queue"];
 app.use((req, res, next) => {
   if (process.env.POPSNAP_ALLOW_LAN === "1" || !KIOSK_ONLY.some((p) => req.path.startsWith(p))) return next();
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
@@ -1227,7 +1227,7 @@ function getStorage(fresh) {
       output: { path: out, bytes: days.reduce((n, x) => n + x.bytes, 0), sessions: days.reduce((n, x) => n + x.sessions, 0), otherBytes: Math.max(0, other), days: days.slice(0, 60), dayCount: days.length, oldest: days.length ? days[days.length - 1].date : null },
       backups: dirStats(path.join(config.dataDir, "backups")),
       library: dirStats(config.libraryDir),
-      retentionDays: config.fileRetentionDays,
+      retentionDays: uploadsDays(),
     } };
   }
   return storageCache.v;
@@ -1704,7 +1704,7 @@ app.get("/api/admin/overview", requirePerm(), async (req, res) => {
   };
   const out = { payment: pay, event: settingsStore.load().event, today: req.user.permissions.includes("report.view") ? today : null, user: { username: req.user.username, role: req.user.role } };
   if (req.user.permissions.includes("tools.maintenance")) {
-    out.system = { publicHost: config.publicHost, port: config.port, retentionDays: config.fileRetentionDays, outputDir: outputDir(), defaultOutputDir: config.outputDir };
+    out.system = { publicHost: config.publicHost, port: config.port, retentionDays: uploadsDays(), outputDir: outputDir(), defaultOutputDir: config.outputDir };
   }
   res.json(out);
 });
@@ -1982,8 +1982,14 @@ function localDate() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// Lama simpan file uploads: Pengaturan > Umum (uploadsDays). 0 = tak terbatas -> expires_at kosong, tidak pernah dihapus pembersihan otomatis.
+function uploadsDays() {
+  const d = Number(settingsStore.load().general?.uploadsDays);
+  return Number.isFinite(d) ? Math.max(0, Math.round(d)) : config.fileRetentionDays;
+}
 function sessionExpiry() {
-  return new Date(Date.now() + config.fileRetentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const d = uploadsDays();
+  return d > 0 ? new Date(Date.now() + d * 24 * 60 * 60 * 1000).toISOString() : null;
 }
 
 function archiveFolder(id) {
@@ -2038,8 +2044,70 @@ app.post("/api/session/capture-backup", express.json({ limit: "60mb" }), (req, r
     const dir = path.join(archiveFolder(id), "tangkapan");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `foto-${n}.${m[1] === "png" ? "png" : "jpg"}`), Buffer.from(m[2], "base64"));
+    // sesi.json: catatan kecil untuk "Buat ulang hasil" (Alat > Sesi belum selesai): template yang dipilih tamu + jumlah foto sejauh ini
+    try {
+      const sf = path.join(archiveFolder(id), "sesi.json");
+      let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* baru */ }
+      const tid = String(req.body?.templateId ?? "").slice(0, 64);
+      fs.writeFileSync(sf, JSON.stringify({ ...cur, sessionId: id, templateId: SAFE_ID.test(tid) ? tid : cur.templateId, shots: Math.max(n, cur.shots || 0), updatedAt: new Date().toISOString() }));
+    } catch { /* catatan opsional */ }
     res.json({ ok: true });
   } catch (e) { console.error("[output] Gagal simpan salinan foto:", e.message); res.status(500).json({ error: "Gagal menyimpan salinan foto." }); }
+});
+
+// ---------- Sesi belum selesai: foto sudah dijepret tapi hasil akhir (final.png) tidak pernah jadi ----------
+// Daftar folder arsip ber-foto (tangkapan/ atau raw/) tanpa final.png; admin bisa membuat hasilnya lagi dari foto itu (dirender di browser, disimpan di sini).
+const unfinishedDir = (date, id) => (/^\d{4}-\d{2}-\d{2}$/.test(String(date)) && SAFE_ID.test(String(id)) ? path.join(outputDir(), String(date), String(id)) : null);
+const shotFiles = (dir) => {
+  const out = [];
+  for (const [sub, re] of [["tangkapan", /^foto-(\d{1,2})\.(jpg|png)$/], ["raw", /^shot-(\d{1,2})\.(jpg|jpeg|png)$/i]]) {
+    let names = []; try { names = fs.readdirSync(path.join(dir, sub)); } catch { continue; }
+    for (const f of names) { const m = re.exec(f); if (m) out.push({ n: Number(m[1]), file: `${sub}/${f}` }); }
+    if (out.length) break; // tangkapan dipakai kalau ada; kalau tidak, raw
+  }
+  return out.sort((a, b) => a.n - b.n);
+};
+app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) => {
+  const days = Math.max(1, Math.min(60, Math.round(Number(req.query.days) || 14)));
+  const root = outputDir(), since = new Date(Date.now() - days * 864e5), out = [];
+  let dates = []; try { dates = fs.readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { /* belum ada folder */ }
+  const cut = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+  for (const d of dates) {
+    if (d < cut) break;
+    let ids = []; try { ids = fs.readdirSync(path.join(root, d)); } catch { continue; }
+    for (const id of ids) {
+      if (!SAFE_ID.test(id) || /^TEST-/.test(id)) continue;
+      const dir = path.join(root, d, id);
+      if (fs.existsSync(path.join(dir, "final.png"))) continue;
+      const shots = shotFiles(dir);
+      if (!shots.length) continue;
+      let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
+      let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
+      out.push({ date: d, id, templateId: info.templateId || null, shots, at });
+      if (out.length >= 100) return res.json({ sessions: out, more: true });
+    }
+  }
+  res.json({ sessions: out, more: false });
+});
+app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
+  const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");
+  if (!dir || !/^(tangkapan|raw)\/[\w.-]+$/.test(f)) return res.status(400).end();
+  const file = path.join(dir, f);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.sendFile(file);
+});
+app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "60mb" }), (req, res) => {
+  const dir = unfinishedDir(req.body?.date, req.body?.id);
+  const m = DATA_IMG.exec(String(req.body?.image ?? ""));
+  if (!dir || !m || m[1] !== "png") return res.status(400).json({ error: "Data tidak valid (butuh tanggal, id sesi, dan gambar PNG)." });
+  if (!fs.existsSync(dir)) return res.status(404).json({ error: "Folder sesi tidak ditemukan." });
+  if (fs.existsSync(path.join(dir, "final.png"))) return res.status(409).json({ error: "Sesi ini sudah punya final.png." });
+  try {
+    fs.writeFileSync(path.join(dir, "final.png"), Buffer.from(m[2], "base64"));
+    try { const sf = path.join(dir, "sesi.json"); let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* */ } fs.writeFileSync(sf, JSON.stringify({ ...cur, rebuiltAt: new Date().toISOString(), templateId: req.body?.templateId || cur.templateId })); } catch { /* */ }
+    logActivity(req.user, "session.rebuild", String(req.body.id), { date: req.body.date }, req);
+    res.json({ ok: true, folder: dir });
+  } catch (e) { res.status(500).json({ error: "Gagal menyimpan hasil: " + e.message }); }
 });
 
 // Foto mentah dikirim BERTAHAP (beberapa foto per permintaan) setelah hasil akhir tersimpan, supaya sesi dengan kamera beresolusi tinggi
@@ -2372,6 +2440,9 @@ app.get("/api/print/archive-image", (req, res) => {
   if (!f?.archive) return res.status(404).end();
   res.sendFile(f.archive.file);
 });
+// Antrean cetak (lembar yang sedang dikirim ke printer), dilaporkan layar booth; dibaca admin / Remote.
+app.post("/api/print/queue", (req, res) => { require("./printQueue").set(req.body?.pending); res.json({ ok: true }); });
+app.get("/api/print/queue", (req, res) => res.json(require("./printQueue").get()));
 app.get("/api/print/room", (req, res) => res.json({ max: printRoom({ sessionId: req.query.sessionId, upfront: req.query.upfront === "1" }) }));
 app.post("/api/payment/qris", async (req, res) => {
   const { templateId, mode } = req.body ?? {};

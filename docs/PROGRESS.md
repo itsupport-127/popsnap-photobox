@@ -364,3 +364,7 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 
 - Cetak lewat kode unduh: batas waktu bisa dipilih (Pengaturan > Cetak): "Dibatasi hari" (bawaan 7) atau "Selama file hasil masih ada". Kalau sesi sudah hilang dari database, foto dicari di folder output (popsnap-share.json + final.png), disajikan lewat /api/print/archive-image.
 - Remote: kartu Event (tab "Harga, Voucher & Uji") untuk melihat / mulai / mengakhiri event booth dari jauh; perintah events.list / events.start / events.end; info "Event berjalan" ikut denyut.
+- Sesi belum selesai (Alat): daftar folder arsip yang punya foto tapi tanpa final.png + "Buat ulang hasil" (render di browser dengan template, disimpan sebagai final.png); sesi.json dicatat saat foto dijepret (template terpilih).
+- Lama file unduhan (uploads) bisa diatur: Pengaturan > Umum (beberapa hari / tak terbatas = 0).
+- Antrean cetak: layar booth melaporkan lembar yang sedang dikirim (/api/print/queue); Electron mengirim pekerjaan cetak berurutan; tampil di info Remote.
+- Nikon: setelan profil yang dijawab "tidak didukung" dilewati sampai kamera tersambung ulang; CONNECT menunggu 20 dtk (Nikon) + pesan cek yang jelas.

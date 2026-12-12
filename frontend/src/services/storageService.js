@@ -18,3 +18,23 @@ export async function cleanArchive(olderThanDays) {
 }
 
 export const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n || 0} B`);
+
+// ---- Sesi belum selesai (foto ada, final.png tidak jadi): daftar + buat ulang hasil ----
+export async function listUnfinished(days = 14) {
+  const res = await fetch(`${API_BASE}/api/session/unfinished?days=${days}`, { headers: authHeader() });
+  if (handleAuthError(res.status)) return { sessions: [], more: false };
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal membaca daftar sesi.");
+  return res.json(); // { sessions:[{date,id,templateId,shots:[{n,file}],at}], more }
+}
+export async function fetchUnfinishedPhoto(date, id, file) { // -> data URL
+  const res = await fetch(`${API_BASE}/api/session/unfinished/photo?date=${encodeURIComponent(date)}&id=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`, { headers: authHeader() });
+  if (!res.ok) throw new Error("Foto sesi tidak bisa dibaca.");
+  const blob = await res.blob();
+  return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+}
+export async function saveRebuilt(date, id, templateId, image) {
+  const res = await fetch(`${API_BASE}/api/session/rebuild`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id, templateId, image }) });
+  if (handleAuthError(res.status)) return null;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal menyimpan hasil.");
+  return res.json(); // { ok, folder }
+}

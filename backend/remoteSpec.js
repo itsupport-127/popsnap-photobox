@@ -121,6 +121,7 @@ const SECTIONS = [
       B("general.editorStickers", "Langkah tambah stiker", { hint: "Mati: setelah pilih foto & filter langsung ke hasil." }),
       E("general.mirrorDefault", "Pilihan awal Mirror", [["camera", "Ikut pengaturan Kamera (Mirror Image)"], ["on", "Mirror"], ["off", "No Mirror"]]),
       B("general.mirrorChoice", "Tamu boleh memilih Mirror / No Mirror", { hint: "Mati: tombolnya disembunyikan, selalu pakai pilihan awal." }),
+      I("general.uploadsDays", "Lama file unduhan (uploads) disimpan", 0, 3650, { unit: "hari", hint: "0 = tidak terbatas (tidak dihapus otomatis). Berlaku untuk sesi baru." }),
       B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto & klip Live mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
       B("editor.protectDetail", "Jaga detail foto saat filter dipasang", { hint: "Hidup (disarankan): filter tidak memotong bagian gelap/terang jadi hitam/putih rata di hasil cetak." }),
       I("editor.outputScale", "Resolusi hasil akhir (kelipatan ukuran template)", 1, 4, { unit: "×", hint: "1 = sama dengan template (1200×1800). 2 = 2400×3600 (disarankan, foto jauh lebih tajam). Makin besar, file makin berat & proses makin lama." }),

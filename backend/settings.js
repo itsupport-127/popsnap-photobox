@@ -32,6 +32,7 @@ const DEFAULTS = {
     checkPhotos: true,     // false = layar "Check your photos" (pratinjau semua foto + retake di akhir) dilewati, langsung ke editor
     mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
     mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
+    uploadsDays: 7,       // lama file di folder uploads (link QR / unduh) disimpan: hari; 0 = tak terbatas (tidak dihapus otomatis)
     rawFilter: false, // true = filter pilihan tamu ikut dipasang ke file foto mentah (bawaan: mentah polos)
     consent: { enabled: false, title: "IZIN FOTO", text: "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajang di mading toko? Pilih yang kakak nyaman ya.", seconds: 20 },
     disclaimer: {
@@ -318,6 +319,7 @@ function update(patch) {
       const given = (Array.isArray(obj(g.flow).steps) ? obj(g.flow).steps : []).filter((x) => FLOW_STEPS.includes(x) && !seen.has(x) && seen.add(x));
       ng.flow = { steps: [...given, ...cg.flow.steps.filter((x) => !seen.has(x))] }; // langkah yang hilang ditambahkan di belakang: tidak pernah ada langkah terlewat
     }
+    ng.uploadsDays = num(g.uploadsDays, 0, 3650, cg.uploadsDays ?? 7);
     ng.rawFilter = bool(g.rawFilter, cg.rawFilter);
     ng.editorStickers = bool(g.editorStickers, cg.editorStickers);
     ng.checkPhotos = bool(g.checkPhotos, cg.checkPhotos);

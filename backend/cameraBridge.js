@@ -97,9 +97,13 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
         for (const prop of ["tv", "av", "iso", "wb"]) {
           const v = prof[prop];
           if (v == null || v === "" || b.expApplied[prop] === String(v)) continue;
+          if (b.expSkip?.has(prop)) continue; // kamera sudah menjawab 'tidak didukung' untuk setelan ini: jangan diulang tiap foto
           const r = await b.camSet(c.model, prop, String(v), { quiet: true });
           if (r.ok) { b.expApplied[prop] = String(v); delete b.expErrors[`${which}.${prop}`]; }
-          else { b.expErrors[`${which}.${prop}`] = r.error || "ditolak kamera"; log(`profil ${which}: ${prop} ditolak:`, r.error); }
+          else {
+            b.expErrors[`${which}.${prop}`] = r.error || "ditolak kamera"; log(`profil ${which}: ${prop} ditolak:`, r.error);
+            if (/NotSupported|tidak mengizinkan pengaturan ini lewat USB/i.test(r.error || "")) { (b.expSkip = b.expSkip || new Set()).add(prop); log(`profil: ${prop} tidak didukung kamera ini, dilewati sampai kamera tersambung ulang`); }
+          }
         }
         b.profile = which; // profil yang sedang aktif di kamera
       } catch (e) { log(`profil ${which} gagal:`, e.message); }

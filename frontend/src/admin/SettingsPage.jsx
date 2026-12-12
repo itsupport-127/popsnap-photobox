@@ -134,7 +134,7 @@ export default function SettingsPage() {
       const security = pin.clear ? { clearPin: true } : pin.value ? { pin: pin.value } : undefined;
       const body = {
         event: s.event, camera: s.camera, printing: s.printing, display: s.display, session: s.session, gif: s.gif, result: s.result, boomerang: s.boomerang, video: s.video, animated: s.animated,
-        general: { modes: s.general.modes, dataDir: s.general.dataDir ?? "", virtualKeyboard: s.general.virtualKeyboard, rawFilter: s.general.rawFilter, editorStickers: s.general.editorStickers, checkPhotos: s.general.checkPhotos, mirrorDefault: s.general.mirrorDefault, mirrorChoice: s.general.mirrorChoice, disclaimer: s.general.disclaimer, consent: s.general.consent, export: s.general.export, ...(security ? { security } : {}) },
+        general: { modes: s.general.modes, dataDir: s.general.dataDir ?? "", virtualKeyboard: s.general.virtualKeyboard, rawFilter: s.general.rawFilter, uploadsDays: s.general.uploadsDays, editorStickers: s.general.editorStickers, checkPhotos: s.general.checkPhotos, mirrorDefault: s.general.mirrorDefault, mirrorChoice: s.general.mirrorChoice, disclaimer: s.general.disclaimer, consent: s.general.consent, export: s.general.export, ...(security ? { security } : {}) },
       };
       const res = await saveAdminSettings(body);
       if (res) { setS(res); original.current = JSON.stringify(res); }

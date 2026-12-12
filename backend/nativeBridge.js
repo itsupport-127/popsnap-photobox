@@ -67,7 +67,7 @@ class NativeBridge {
   reset() {
     this.ready = false; this.connected = false; this.camera = ""; this.lvOn = false; this.error = "";
     this.waiters = []; this.frame = null; this.frameSeq = 0; this.lastSeq = 0; this.frameOk = 0; this.frameRejected = 0; this.frameNoEoi = 0; this.resyncBytes = 0; this.bridgeFps = 0;
-    this.expApplied = {}; this.lastFrameAt = 0; this.frameWaiters = []; this.camWaiters = []; this.setWaiters = []; this.camInfoData = null; this.camSetResult = null; this.camOld = false;
+    this.expApplied = {}; this.expSkip = new Set(); this.lastFrameAt = 0; this.frameWaiters = []; this.camWaiters = []; this.setWaiters = []; this.camInfoData = null; this.camSetResult = null; this.camOld = false;
     this.rx = Buffer.alloc(0); this.pend = []; this.pendBytes = 0;
   }
   log(l) { this.lines.push(l); if (this.lines.length > 60) this.lines.shift(); console.log(`[native:${this.brand}]`, l); }
@@ -148,7 +148,7 @@ class NativeBridge {
     if (!/^FPS\|/.test(line)) this.log(line);
     if (/^READY/.test(line)) { this.ready = true; this.send("CONNECT"); }
     else if (/^CONNECTED\|/.test(line)) { this.syncBoost(true); this.connected = true; this.camera = line.slice(10).trim(); this.error = ""; }
-    else if (/^DISCONNECTED/.test(line)) { this.connected = false; this.lvOn = false; this.expApplied = {}; this.profile = ""; }
+    else if (/^DISCONNECTED/.test(line)) { this.connected = false; this.lvOn = false; this.expApplied = {}; this.expSkip = new Set(); this.profile = ""; }
     else if (/^LIVEVIEW_STARTED/.test(line)) this.lvOn = true;
     else if (/^LIVEVIEW_STOPPED/.test(line)) { this.lvOn = false; this.frame = null; }
     else if (/^FPS\|/.test(line)) this.bridgeFps = Number(line.slice(4)) || 0;
@@ -171,7 +171,15 @@ class NativeBridge {
 
   send(cmd) { if (cmd === "LIVEVIEW_START") this.syncBoost(true); /* selalu kirim ulang: live view yang dimulai ulang (pulih macet / layar baru) tidak boleh kehilangan kecerahan tambahan */ this.log("> " + cmd); try { this.proc?.stdin.write(cmd + "\n"); } catch { /* proses sudah mati */ } }
 
-  async ensure(model, _zModel, maxMs = 12000) {
+  /** Pesan untuk admin / CS: apa yang perlu dicek kalau kamera tidak tersambung. */
+  explain(raw) {
+    const r = String(raw || "");
+    const tips = "Cek: (1) kamera menyala & mode foto (M), (2) kabel USB data tersambung langsung ke PC (hindari hub), (3) tutup NX Tether / digiCamControl / aplikasi kamera lain, (4) cabut lalu colok lagi USB, nyalakan ulang kamera.";
+    if (!r || /tidak ditemukan|belum tersambung|timeout|tidak terdeteksi|NO_CAMERA/i.test(r)) return `Kamera ${this.brand === "canon" ? "Canon" : "Nikon"} belum tersambung / tidak terdeteksi. ${tips}`;
+    return r;
+  }
+
+  async ensure(model, _zModel, maxMs = this.brand === "nikon" ? 20000 : 12000) { // Nikon lebih lambat menyapa lewat USB: beri waktu lebih lama sebelum menyerah
     const err = this.start(model);
     if (err) throw new Error(err);
     const t0 = Date.now();
@@ -183,7 +191,7 @@ class NativeBridge {
       }
       await wait(200);
     }
-    if (!this.connected) throw new Error(this.error || "Kamera belum tersambung (timeout). Nyalakan kamera & colok USB.");
+    if (!this.connected) throw new Error(this.explain(this.error));
   }
 
   /** Setelan kamera (ISO / shutter / aperture / white balance + daftar pilihan dari kamera). */

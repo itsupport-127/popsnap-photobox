@@ -1,0 +1,47 @@
+// Uji: Sesi belum selesai (daftar + foto + buat ulang), lama simpan uploads (0 = tak terbatas), antrean cetak.   node test/sesi-belum-selesai.js
+const os = require("os"), fs = require("fs"), path = require("path"), assert = require("assert"), { spawn } = require("child_process");
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-sbs-")); process.env.POPSNAP_DATA = DATA;
+const OUT = path.join(DATA, "output"); process.env.OUTPUT_DIR = OUT;
+const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+const mk = (id, files, extra = {}) => { const d = path.join(OUT, today, id); for (const [f, c] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), c); } for (const [f, c] of Object.entries(extra)) fs.writeFileSync(path.join(d, f), c); };
+mk("S-HILANG", { "tangkapan/foto-1.jpg": "A", "tangkapan/foto-2.jpg": "B" }, { "sesi.json": JSON.stringify({ templateId: "tpl1" }) });
+mk("S-SELESAI", { "tangkapan/foto-1.jpg": "A", "final.png": "F" });
+mk("S-RAW", { "raw/shot-1.jpg": "R" });
+mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
+(async () => {
+  const PORT = 5100 + Math.floor(Math.random() * 100), B = `http://127.0.0.1:${PORT}`;
+  const srv = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], { env: { ...process.env, PORT: String(PORT) }, stdio: ["ignore","pipe","pipe"] }); let LOG = ""; srv.stdout.on("data", (d) => (LOG += d)); srv.stderr.on("data", (d) => (LOG += d));
+  const j = async (u, body, tok, method) => { const r = await fetch(B + u, { method: method || (body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }); let b = null; try { b = await r.clone().json(); } catch { /* */ } return { status: r.status, body: b, res: r }; };
+  for (let i = 0; i < 60; i++) { try { await fetch(B + "/api/health"); break; } catch { await new Promise((r) => setTimeout(r, 250)); } }
+  try {
+    assert.strictEqual((await j("/api/session/unfinished")).status, 401, "butuh login");
+    const tok = (await j("/api/auth/setup", { username: "admin", password: "Passw0rd!x1", storeName: "T" })).body.token; assert(tok);
+    const l = (await j("/api/session/unfinished", null, tok)).body;
+    assert.deepStrictEqual(l.sessions.map((s) => s.id).sort(), ["S-HILANG", "S-RAW"], "hanya sesi tanpa final.png & bukan TEST");
+    const h = l.sessions.find((s) => s.id === "S-HILANG"); assert.strictEqual(h.templateId, "tpl1"); assert.strictEqual(h.shots.length, 2);
+    const ph = await j(`/api/session/unfinished/photo?date=${today}&id=S-HILANG&file=${encodeURIComponent("tangkapan/foto-2.jpg")}`, null, tok);
+    assert.strictEqual(await ph.res.text(), "B");
+    assert.strictEqual((await j(`/api/session/unfinished/photo?date=${today}&id=S-HILANG&file=${encodeURIComponent("../sesi.json")}`, null, tok)).status, 400, "path traversal ditolak");
+    const png = "data:image/png;base64," + Buffer.from("PNGX").toString("base64");
+    assert.strictEqual((await j("/api/session/rebuild", { date: today, id: "S-HILANG", image: "data:image/jpeg;base64,QQ==" }, tok)).status, 400, "harus PNG");
+    const rb = await j("/api/session/rebuild", { date: today, id: "S-HILANG", templateId: "tpl1", image: png }, tok);
+    assert.strictEqual(rb.status, 200, JSON.stringify(rb.body));
+    assert.strictEqual(fs.readFileSync(path.join(OUT, today, "S-HILANG", "final.png"), "utf8"), "PNGX");
+    assert.strictEqual((await j("/api/session/rebuild", { date: today, id: "S-HILANG", image: png }, tok)).status, 409, "tidak menimpa final.png");
+    assert.deepStrictEqual((await j("/api/session/unfinished", null, tok)).body.sessions.map((s) => s.id), ["S-RAW"], "setelah dibuat ulang hilang dari daftar");
+    // capture-backup menulis sesi.json
+    const cb = await j("/api/session/capture-backup", { sessionId: "S-BARU", n: 1, photo: "data:image/jpeg;base64,QUJD", templateId: "tplZ" });
+    assert.strictEqual(cb.status, 200);
+    const sj = JSON.parse(fs.readFileSync(path.join(OUT, today, "S-BARU", "sesi.json"), "utf8")); assert.strictEqual(sj.templateId, "tplZ"); assert.strictEqual(sj.shots, 1);
+    // antrean cetak
+    await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
+    await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);
+    // lama simpan uploads: 0 = tak terbatas disimpan & dibaca
+    await j("/api/settings", { general: { uploadsDays: 0 } }, tok, "PUT");
+    assert.strictEqual((await j("/api/settings", null, tok)).body.general.uploadsDays, 0);
+    await j("/api/settings", { general: { uploadsDays: 30 } }, tok, "PUT");
+    assert.strictEqual((await j("/api/settings", null, tok)).body.general.uploadsDays, 30);
+    console.log("ok  sesi-belum-selesai: daftar, foto, buat ulang, sesi.json, antrean cetak, lama simpan uploads");
+    srv.kill(); process.exit(0);
+  } catch (e) { console.error("GAGAL", e, LOG.slice(-1500)); srv.kill(); process.exit(1); }
+})();

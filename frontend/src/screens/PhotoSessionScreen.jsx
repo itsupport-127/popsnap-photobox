@@ -115,7 +115,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       if (photo) lumaOfImage(photo).then((l) => camera.learnPhotoLuma(l)).catch(() => {});
       return photo;
     },
-    onCaptured: (photo) => { backupShot(session.sessionId, ++capN.current, photo); dispatch({ type: "CAPTURE_SHOT", payload: { photo } }); },
+    onCaptured: (photo) => { backupShot(session.sessionId, ++capN.current, photo, session.selectedTemplate?.id); dispatch({ type: "CAPTURE_SHOT", payload: { photo } }); },
   });
 
   // Waktu sesi hanya berjalan saat kita MENUNGGU tamu (menunggu ketukan / diam). Saat hitung mundur, kilatan, tampil foto, dan jeda

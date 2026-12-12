@@ -60,10 +60,10 @@ async function finalToJpeg(src) {
 }
 
 /** Simpan SALINAN foto begitu dijepret (sebelum render) ke folder sesi di PC booth: ...\<tanggal>\<id sesi>\tangkapan\. Tidak pernah melempar / menghambat jepret. */
-export function backupShot(sessionId, n, photo) {
+export function backupShot(sessionId, n, photo, templateId) {
   try {
     if (!sessionId || !String(photo || "").startsWith("data:image")) return;
-    const body = JSON.stringify({ sessionId, n, photo });
+    const body = JSON.stringify({ sessionId, n, photo, templateId: templateId || undefined });
     const send = (left) => fetch(`${API_BASE}/api/session/capture-backup`, { method: "POST", headers: { "Content-Type": "application/json" }, body })
       .then((r) => { if (!r.ok && left > 0) setTimeout(() => send(left - 1), 1500); }).catch(() => { if (left > 0) setTimeout(() => send(left - 1), 1500); });
     send(2);

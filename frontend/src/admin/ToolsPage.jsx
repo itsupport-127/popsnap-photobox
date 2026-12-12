@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cleanupOrphanedFiles } from "../services/templateService";
-import { cleanArchive, fmtBytes, getStorage } from "../services/storageService";
+import { cleanArchive, fmtBytes, getStorage, listUnfinished, fetchUnfinishedPhoto, saveRebuilt } from "../services/storageService";
+import { listTemplates } from "../services/templateService";
+import { composeImage } from "../utils/composeImage";
+import { photoSlotPlan } from "../utils/templatePhotos";
 import { useOverview } from "./AdminApp";
 import { Btn, Card, Page, StatusDot } from "./ui";
 import { useKiosk } from "../hooks/useKiosk";
@@ -33,6 +36,32 @@ export default function ToolsPage() {
   const [arcMsg, setArcMsg] = useState(null);
   const loadStorage = (fresh) => getStorage(fresh).then((v) => { setSt(v); setStErr(null); }).catch((e) => setStErr(e.message));
   useEffect(() => { loadStorage(false); }, []);
+  // ---- Sesi belum selesai: buat ulang hasil dari foto yang sudah dijepret ----
+  const [unf, setUnf] = useState(null);
+  const [tpls, setTpls] = useState([]);
+  const [pick, setPick] = useState({});
+  const [rb, setRb] = useState({});
+  async function loadUnfinished() {
+    try { const [u, t] = await Promise.all([listUnfinished(14), listTemplates()]); setUnf(u); setTpls(Array.isArray(t) ? t : []); setRb({}); }
+    catch (e) { setUnf({ sessions: [], more: false, error: e.message }); }
+  }
+  async function rebuild(s) {
+    const key = `${s.date}/${s.id}`;
+    const tid = pick[key] || s.templateId || tpls[0]?.id;
+    const t = tpls.find((x) => x.id === tid);
+    if (!t) { setRb((o) => ({ ...o, [key]: { err: "Pilih template dulu." } })); return; }
+    setRb((o) => ({ ...o, [key]: { busy: true } }));
+    try {
+      const layers = t.layers ?? [];
+      const count = Math.max(1, photoSlotPlan(layers).count);
+      const use = s.shots.slice(0, count); // foto pertama sesuai jumlah slot (ulang foto = foto berikutnya; periksa hasilnya)
+      const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
+      const url = await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
+      const r = await saveRebuilt(s.date, s.id, t.id, url);
+      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, note: s.shots.length > count ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "" } }));
+      setUnf((u) => u && ({ ...u }));
+    } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
+  }
   async function cleanOldArchive() {
     const d = Math.floor(Number(keepDays));
     if (!(d >= 7)) { setArcMsg("Isi minimal 7 hari."); return; }
@@ -47,7 +76,7 @@ export default function ToolsPage() {
         <div className="grid grid-cols-2 gap-y-2 text-[13px]">
           <span className="text-[#55606E]">Internet</span><span><StatusDot on={!!overview?.payment?.online} label={overview?.payment?.online ? "Tersambung" : `Terputus${overview?.payment?.onlineReason ? " (" + overview.payment.onlineReason + ")" : ""}`} /></span>
           <span className="text-[#55606E]">Alamat backend (LAN)</span><span className="text-[#181B23]">{sys ? `http://${sys.publicHost}:${sys.port}` : "—"}</span>
-          <span className="text-[#55606E]">Retensi foto</span><span className="text-[#181B23]">{sys ? `${sys.retentionDays} hari` : "—"}</span>
+          <span className="text-[#55606E]">Retensi foto</span><span className="text-[#181B23]">{sys ? (sys.retentionDays > 0 ? `${sys.retentionDays} hari` : "tak terbatas") : "—"}</span>
           <span className="text-[#55606E]">Folder arsip foto</span><span className="text-[#181B23] break-all">{sys?.outputDir || "—"}</span>
         </div>
       </Card>
@@ -75,7 +104,7 @@ export default function ToolsPage() {
           <>
             <div className="grid grid-cols-2 gap-y-2 text-[13px]">
               <span className="text-[#55606E]">Disk kosong</span><span className="text-[#181B23]">{st.disk?.freeGB != null ? `${st.disk.freeGB} GB dari ${st.disk.totalGB} GB` : "—"}{st.disk?.level === "low" ? " · hampir penuh" : st.disk?.level === "critical" ? " · PENUH" : ""}</span>
-              <span className="text-[#55606E]">Uploads (sementara)</span><span className="text-[#181B23]">{fmtBytes(st.uploads.bytes)} · {st.uploads.files} file · dihapus otomatis setelah {st.retentionDays} hari</span>
+              <span className="text-[#55606E]">Uploads (sementara)</span><span className="text-[#181B23]">{fmtBytes(st.uploads.bytes)} · {st.uploads.files} file · {st.retentionDays > 0 ? `dihapus otomatis setelah ${st.retentionDays} hari` : "tidak dihapus otomatis (tak terbatas)"}</span>
               <span className="text-[#55606E]">Arsip foto (permanen)</span><span className="text-[#181B23]">{fmtBytes(st.output.bytes)} · {st.output.sessions} sesi · {st.output.dayCount} hari{st.output.oldest ? ` · tertua ${st.output.oldest}` : ""}</span>
               <span className="text-[#55606E]">Cadangan database</span><span className="text-[#181B23]">{fmtBytes(st.backups.bytes)} · {st.backups.files} file</span>
               <span className="text-[#55606E]">Pustaka (template &amp; setelan)</span><span className="text-[#181B23]">{fmtBytes(st.library.bytes)}</span>
@@ -99,6 +128,39 @@ export default function ToolsPage() {
           </>
         )}
         {!st && !stErr && <p className="text-[13px] text-[#55606E]">Menghitung…</p>}
+      </Card>
+
+      <Card title="SESI BELUM SELESAI" hint="Foto sudah dijepret tapi hasil akhirnya (final.png) tidak jadi, misalnya aplikasi mati saat render. Foto aman di folder arsip; di sini hasilnya bisa dibuat ulang dengan template (tanpa filter / stiker pilihan tamu). Hasil disimpan sebagai final.png di folder sesi untuk dikirim ke pelanggan.">
+        <Btn onClick={loadUnfinished}>{unf ? "Muat ulang daftar" : "Cari sesi (14 hari terakhir)"}</Btn>
+        {unf?.error && <p className="mt-2 text-[13px] text-[#B42318]">{unf.error}</p>}
+        {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">Tidak ada sesi yang belum selesai. 👍</p>}
+        {unf?.sessions?.map((s) => {
+          const key = `${s.date}/${s.id}`, st2 = rb[key];
+          return (
+            <div key={key} className="mt-3 rounded-lg border border-[#DDE3EA] p-3 text-[13px]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <b className="font-mono">{s.id}</b><span className="text-[#55606E]">{s.date} · {s.shots.length} foto</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <select className="rounded border border-[#C7D0DA] px-2 py-1" value={pick[key] || s.templateId || ""} onChange={(e) => setPick((o) => ({ ...o, [key]: e.target.value }))}>
+                  {!s.templateId && <option value="">— pilih template —</option>}
+                  {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || !!st2?.ok}>{st2?.busy ? "Membuat…" : st2?.ok ? "Selesai" : "Buat ulang hasil"}</Btn>
+              </div>
+              {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
+              {st2?.ok && (
+                <div className="mt-2">
+                  <p className="text-[#067647]">Hasil dibuat dan disimpan: <span className="break-all">{st2.folder}\final.png</span></p>
+                  {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
+                  <a href={st2.url} download={`${s.id}.png`} className="mt-1 inline-block font-bold text-[#0B5FFF] underline">Unduh gambar</a>
+                  <img src={st2.url} alt="" className="mt-2 max-h-48 rounded border border-[#DDE3EA]" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {unf?.more && <p className="mt-2 text-[12px] text-[#55606E]">Menampilkan 100 sesi pertama.</p>}
       </Card>
 
       <Card title="PEMBERSIHAN" hint="Menghapus file gambar template yang tidak lagi dipakai.">

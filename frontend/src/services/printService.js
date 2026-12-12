@@ -89,6 +89,13 @@ export function reportUnprinted({ sessionId, copies, reason }) {
   try { fetch(`${API_BASE}/api/print/unprinted`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId, copies, reason }), keepalive: true }).catch(() => {}); } catch { /* abaikan */ }
 }
 
+// Antrean cetak: jumlah lembar yang sedang dikirim ke printer. Dilaporkan ke backend (admin / Remote bisa melihat kalau menumpuk).
+let pendingSheets = 0;
+function queueDelta(n) {
+  pendingSheets = Math.max(0, pendingSheets + n);
+  fetch(`${API_BASE}/api/print/queue`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pending: pendingSheets }) }).catch(() => {});
+}
+
 /** Cetak hasil akhir. copies = jumlah salinan. Mengembalikan { ok, error? }. Hitungan cetak dicatat di backend (untuk batas per sesi / event). */
 export async function printFinal({ dataUrl, sessionId, copies = 1, template }) {
   const cfg = printingCfg();
@@ -102,7 +109,8 @@ export async function printFinal({ dataUrl, sessionId, copies = 1, template }) {
   const p = el();
   let r;
   if (p) {
-    r = await p.image({ dataUrl, ...unitOf(unit), copies, sharpening: cfg.sharpening, fit: cfg.fit, paper: paperForTemplate(cfg, template, dup), autorotate: cfg.autorotate, dup });
+    queueDelta(copies);
+    try { r = await p.image({ dataUrl, ...unitOf(unit), copies, sharpening: cfg.sharpening, fit: cfg.fit, paper: paperForTemplate(cfg, template, dup), autorotate: cfg.autorotate, dup }); } finally { queueDelta(-copies); }
     if (!r.ok && r.error && !/dibatalkan|CS/.test(r.error)) r = { ...r, error: `${r.error} Silakan hubungi CS.` };
   }
   else r = browserPrint(dataUrl);

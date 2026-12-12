@@ -416,10 +416,16 @@ function kioskKeepFront() {
   } catch { /* abaikan */ }
 }
 function kioskGuardInit() { if (!kioskGuardTimer && !isDev) kioskGuardTimer = setInterval(kioskKeepFront, 700); }
+let printChain = Promise.resolve();                          // antrean: satu pekerjaan cetak dikirim sekali, berurutan (tidak saling tabrak)
 async function printGuarded(fn, o) {
-  kioskBoostUntil = Date.now() + 60000;                      // selama mencetak: dorong ke depan setiap saat, tidak menunggu kehilangan fokus
-  try { return await fn(o || {}); }
-  finally { kioskBoostUntil = Date.now() + 25000; }          // popup progres sering muncul SESUDAH pekerjaan dikirim ke spooler
+  const run = async () => {
+    kioskBoostUntil = Date.now() + 60000;                    // selama mencetak: dorong ke depan setiap saat, tidak menunggu kehilangan fokus
+    try { return await fn(o || {}); }
+    finally { kioskBoostUntil = Date.now() + 25000; }        // popup progres sering muncul SESUDAH pekerjaan dikirim ke spooler
+  };
+  const job = printChain.then(run, run);
+  printChain = job.catch(() => {});
+  return job;
 }
 ipcMain.handle("print:image", async (_e, o) => printGuarded(printer.print, o));
 ipcMain.handle("print:test", async (_e, o) => printGuarded(printer.testPage, o));
