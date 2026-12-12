@@ -361,3 +361,6 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Payload ke kasir: `meta.event_id` + `meta.event_name`. Kasir saat ini membuang kunci itu (daftar putih BOOTH_META_KEYS), jadi aman; langkah 2 (kasir) menambahkannya + filter per event.
 - API: GET /api/events, POST /api/events/start {name, stopVouchers}, POST /api/events/end (izin settings.manage). Log aktivitas: event.start / event.end.
 - BELUM (langkah berikutnya): kasir (tampilkan & filter per event), galeri (kelompok per event), remote (kartu event + tombol mulai/akhiri), folder hasil per event. Teruji di server (test/events.js + uji HTTP); tampilan panel Admin belum dicoba di layar asli.
+
+- Cetak lewat kode unduh: batas waktu bisa dipilih (Pengaturan > Cetak): "Dibatasi hari" (bawaan 7) atau "Selama file hasil masih ada". Kalau sesi sudah hilang dari database, foto dicari di folder output (popsnap-share.json + final.png), disajikan lewat /api/print/archive-image.
+- Remote: kartu Event (tab "Harga, Voucher & Uji") untuk melihat / mulai / mengakhiri event booth dari jauh; perintah events.list / events.start / events.end; info "Event berjalan" ikut denyut.

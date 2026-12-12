@@ -59,6 +59,13 @@ db.prepare("INSERT INTO sessions (id) VALUES ('sX')").run();
 assert.strictEqual(one("SELECT event_id e FROM sessions WHERE id='sX'").e, null);
 assert.throws(() => ev.start("   "), /wajib/);
 assert.strictEqual(one("SELECT COUNT(*) n FROM events WHERE ended_at IS NULL").n, 0);
+// 6) perintah Remote: daftar tipe + validasi payload
+const spec = require("../remoteSpec");
+assert.ok(["events.list", "events.start", "events.end"].every((t) => spec.TOOL_TYPES.includes(t)));
+assert.deepStrictEqual(spec.validateTool("events.start", { name: " Wedding <b>Budi ", stopVouchers: true }).payload, { name: "Wedding bBudi", stopVouchers: true });
+assert.ok(!spec.validateTool("events.start", { name: "  " }).ok);
+assert.strictEqual(spec.validateTool("events.start", { name: "x", stopVouchers: "ya" }).payload.stopVouchers, false);
+assert.ok(spec.validateTool("events.end", {}).ok && spec.validateTool("events.list", null).ok);
 console.log("ok  events: tanda otomatis, batas cetak per event, hentikan voucher (kecuali kasir/POS), payload kasir");
 process.exit(0);
 })().catch((e) => { console.error("GAGAL:", e.message); process.exit(1); });

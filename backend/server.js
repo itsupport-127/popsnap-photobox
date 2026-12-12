@@ -150,7 +150,7 @@ const app = express();
 // admin dari perangkat lain (sudah wajib login), integrasi kasir (API key), dan webhook pembayaran.
 // Butuh akses kiosk dari perangkat lain? Isi POPSNAP_ALLOW_LAN=1 di .env.
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash", "/api/print/lookup"];
+const KIOSK_ONLY = ["/api/camera/", "/api/voucher/validate", "/api/discount/", "/api/kiosk/", "/api/session/", "/api/payment/qris", "/api/print/record", "/api/print/unprinted", "/api/print/room", "/api/print/cash", "/api/print/lookup", "/api/print/archive-image"];
 app.use((req, res, next) => {
   if (process.env.POPSNAP_ALLOW_LAN === "1" || !KIOSK_ONLY.some((p) => req.path.startsWith(p))) return next();
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
@@ -2309,6 +2309,42 @@ app.post("/api/print/cash", (req, res) => {
 });
 // Cetak dari layar awal: pelanggan memasukkan KODE UNDUH (10 karakter, sama dengan di halaman /s/<kode>) -> server mengembalikan foto hasilnya.
 let lookupFails = [];
+// Cari sesi dari kode unduh. 1) database (sesi yang masih tercatat) 2) folder output (arsip PERMANEN: output/<tanggal>/<id>/popsnap-share.json + final.png),
+// jadi foto yang sudah dihapus dari uploads/database tetap bisa dicetak selama foldernya masih ada. Mode "limited" membatasi ke N hari sejak sesi dibuat.
+function findPrintable(code, pr) {
+  const days = Math.max(1, Math.min(3650, Math.round(Number(pr.lookupDays) || 7)));
+  const cutoff = pr.lookupMode === "forever" ? 0 : Date.now() - days * 864e5;
+  const row = db.prepare("SELECT id, final_image_path, template_id, expires_at, created_at FROM sessions WHERE share_token = ? AND final_image_path IS NOT NULL AND (mode IS NULL OR mode = 'photo')").get(code);
+  if (row) {
+    const made = Date.parse(String(row.created_at || "").replace(" ", "T") + "Z");
+    const fresh = !row.expires_at || row.expires_at >= new Date().toISOString();
+    const fileOk = fresh || fs.existsSync(path.join(config.dataDir, String(row.final_image_path).replace(/^\/+/, "")));
+    if (fileOk && (!cutoff || !Number.isFinite(made) || made >= cutoff)) return { row };
+  }
+  const root = outputDir();
+  let dates = [];
+  try { dates = fs.readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { return null; }
+  const cd = cutoff ? new Date(cutoff) : null;
+  const cutDate = cd ? `${cd.getFullYear()}-${String(cd.getMonth() + 1).padStart(2, "0")}-${String(cd.getDate()).padStart(2, "0")}` : "";
+  let scanned = 0;
+  for (const d of dates) {
+    if (cutDate && d < cutDate) break; // tanggal lebih lama dari batas
+    let ids = [];
+    try { ids = fs.readdirSync(path.join(root, d)); } catch { continue; }
+    for (const id of ids) {
+      if (++scanned > 20000) return null;
+      if (!SAFE_ID.test(id)) continue;
+      const sf = path.join(root, d, id, "popsnap-share.json");
+      let tok = "";
+      try { tok = String(JSON.parse(fs.readFileSync(sf, "utf8")).token || "").toUpperCase(); } catch { continue; }
+      if (tok !== code) continue;
+      const file = path.join(root, d, id, "final.png");
+      if (!fs.existsSync(file)) return null;
+      return { archive: { sessionId: id, file } };
+    }
+  }
+  return null;
+}
 app.post("/api/print/lookup", (req, res) => {
   const pr = settingsStore.load().printing;
   if (!pr.enabled || !pr.showButton || !pr.startButton) return res.status(403).json({ error: "Cetak dari layar awal tidak aktif." });
@@ -2316,13 +2352,25 @@ app.post("/api/print/lookup", (req, res) => {
   if (lookupFails.length >= 8) return res.status(429).json({ error: "Terlalu banyak percobaan. Tunggu 1 menit." });
   const code = String(req.body?.code ?? "").toUpperCase().replace(/[^23456789A-HJ-NP-Z]/g, "");
   if (code.length !== 10) return res.status(400).json({ error: "Kode unduh terdiri dari 10 huruf/angka." });
-  const row = db.prepare("SELECT id, final_image_path, template_id, expires_at FROM sessions WHERE share_token = ? AND final_image_path IS NOT NULL AND (mode IS NULL OR mode = 'photo')").get(code);
-  if (!row || (row.expires_at && row.expires_at < new Date().toISOString())) {
+  const f = findPrintable(code, pr);
+  if (!f) {
     lookupFails.push(Date.now());
-    return res.status(404).json({ error: "Kode tidak ditemukan atau fotonya sudah dihapus." });
+    return res.status(404).json({ error: "Kode tidak ditemukan atau fotonya sudah tidak tersedia." });
   }
+  if (f.archive) return res.json({ ok: true, sessionId: f.archive.sessionId, imagePath: `/api/print/archive-image?code=${code}`, template: null });
+  const row = f.row;
   const t = row.template_id ? db.prepare("SELECT canvas_width, canvas_height, paper_size FROM templates WHERE id = ?").get(row.template_id) : null;
   res.json({ ok: true, sessionId: row.id, imagePath: row.final_image_path, template: t ? { canvasWidth: t.canvas_width, canvasHeight: t.canvas_height, paperSize: t.paper_size } : null });
+});
+// Foto dari folder output untuk kode unduh (hanya kalau sesinya tidak ada di uploads lagi); aturan & batas waktu sama dengan /api/print/lookup.
+app.get("/api/print/archive-image", (req, res) => {
+  const pr = settingsStore.load().printing;
+  if (!pr.enabled || !pr.showButton || !pr.startButton) return res.status(403).end();
+  const code = String(req.query.code ?? "").toUpperCase().replace(/[^23456789A-HJ-NP-Z]/g, "");
+  if (code.length !== 10) return res.status(400).end();
+  const f = findPrintable(code, pr);
+  if (!f?.archive) return res.status(404).end();
+  res.sendFile(f.archive.file);
 });
 app.get("/api/print/room", (req, res) => res.json({ max: printRoom({ sessionId: req.query.sessionId, upfront: req.query.upfront === "1" }) }));
 app.post("/api/payment/qris", async (req, res) => {
@@ -2649,6 +2697,21 @@ remoteAgent.registerTool("vouchers.void", (p) => {
   if (r.changes === 0) return { ok: false, error: "Voucher tidak ditemukan atau sudah dipakai / dibatalkan." };
   logActivity("remote", "voucher.void", p.code);
   return { ok: true, message: "Voucher dibatalkan" };
+});
+// Event (Pengaturan > Umum > EVENT) dari Remote: lihat, mulai, akhiri
+const eventsSnap = () => { const cur = events.current(); return { current: cur ? { ...cur, ...events.stats(cur.id) } : null, past: events.list(10).filter((e) => e.id !== cur?.id) }; };
+remoteAgent.registerTool("events.list", () => ({ ok: true, message: "Event dibaca", data: eventsSnap() }));
+remoteAgent.registerTool("events.start", (p) => {
+  const r = events.start(p.name, { stopVouchers: p.stopVouchers === true });
+  settingsStore.update({ event: { name: r.event.name } });
+  logActivity("remote", "event.start", r.event.name, { sebelumnya: r.previous?.name || null, voucherDihentikan: r.stoppedVouchers });
+  return { ok: true, message: `Event "${r.event.name}" dimulai` + (r.stoppedVouchers ? `, ${r.stoppedVouchers} voucher lama dihentikan` : ""), data: eventsSnap() };
+});
+remoteAgent.registerTool("events.end", () => {
+  const ended = events.end();
+  if (!ended) return { ok: false, error: "Tidak ada event yang sedang berjalan." };
+  logActivity("remote", "event.end", ended.name, events.stats(ended.id));
+  return { ok: true, message: `Event "${ended.name}" diakhiri`, data: eventsSnap() };
 });
 remoteAgent.registerTool("test.last", () => ({ ok: true, message: "Laporan uji dibaca", data: { last: testRun.last() } }));
 remoteAgent.registerTool("tools.storage", (p) => ({ ok: true, message: "Penyimpanan dibaca", data: getStorage(!!p.fresh) }));

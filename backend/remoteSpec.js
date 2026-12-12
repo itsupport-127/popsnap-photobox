@@ -282,6 +282,8 @@ const SECTIONS = [
       I("printing.autoCopies", "Salinan cetak otomatis", 1, 3, { when: "printing.enabled" }),
       B("printing.showButton", "Tampilkan tombol Add Print di akhir sesi", { when: "printing.enabled" }),
       B("printing.startButton", "Tombol Cetak di layar awal (cetak ulang dengan kode unduh)", { when: "printing.enabled", hint: "Butuh Add Print aktif. Bayar mengikuti Cara bayar cetak." }),
+      E("printing.lookupMode", "Cetak lewat kode: batas waktu", [["limited", "Dibatasi hari"], ["forever", "Selama file masih ada"]], { when: "printing.startButton" }),
+      I("printing.lookupDays", "Cetak lewat kode: batas (hari)", 1, 3650, { unit: "hari", when: "printing.startButton" }),
       I("printing.price", "Harga Add Print per lembar (0 = gratis)", 0, 10000000, { unit: "Rp", when: "printing.enabled" }),
       B("printing.upfront", "Mode print di depan (pilih jumlah cetak di layar bayar, bayar sekaligus)", { when: "printing.enabled" }),
       I("printing.copies", "Pilihan maks. salinan di tombol Print", 1, 9, { when: "printing.enabled" }),
@@ -327,13 +329,20 @@ for (const s of SECTIONS) for (const g of s.groups) for (const f of g.fields) FI
 
 // ---------- alat (perintah sekali jalan) ----------
 const CAM_PROPS = ["tv", "av", "iso", "wb"];
-const TOOL_TYPES = ["tools.storage", "tools.archive_cleanup", "tools.cleanup_orphans", "camera.status", "camera.exposure.get", "camera.exposure.set", "logs.read", "templates.list", "templates.prices", "test.start", "test.last", "vouchers.create", "vouchers.list", "vouchers.void"];
+const TOOL_TYPES = ["tools.storage", "tools.archive_cleanup", "tools.cleanup_orphans", "camera.status", "camera.exposure.get", "camera.exposure.set", "logs.read", "templates.list", "templates.prices", "test.start", "test.last", "vouchers.create", "vouchers.list", "vouchers.void", "events.list", "events.start", "events.end"];
 
 /** Periksa & rapikan payload perintah alat. Kembali { ok, payload, error }. */
 function validateTool(type, raw) {
   const p = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   switch (type) {
     case "tools.storage": return { ok: true, payload: { fresh: p.fresh === true } };
+    case "events.list":
+    case "events.end": return { ok: true, payload: null };
+    case "events.start": {
+      const name = String(p.name ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
+      if (!name) return { ok: false, error: "Nama event wajib diisi." };
+      return { ok: true, payload: { name, stopVouchers: p.stopVouchers === true } };
+    }
     case "tools.cleanup_orphans":
     case "templates.list":
     case "vouchers.list":

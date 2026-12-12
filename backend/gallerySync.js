@@ -158,7 +158,7 @@ async function syncSession(row) {
   const todo = all.filter((f) => !done.has(f.fid));
   if (todo.length) {
     const social = db.prepare("SELECT social_consent FROM sessions WHERE id = ?").get(row.session_id)?.social_consent;
-    const body = { token: row.token, txNo: txNoFor(row.session_id), mode: row.mode, studioCode: cfg().studioCode || undefined, social: social ?? undefined, files: todo.map((f) => ({ fid: f.fid, kind: f.kind, idx: f.idx, ext: f.ext, size: f.size })) };
+    const body = { token: row.token, txNo: txNoFor(row.session_id), event: eventFor(row.session_id), mode: row.mode, studioCode: cfg().studioCode || undefined, social: social ?? undefined, files: todo.map((f) => ({ fid: f.fid, kind: f.kind, idx: f.idx, ext: f.ext, size: f.size })) };
     if (failedFid.has(row.session_id) && row.attempts >= 2) body.retry = failedFid.get(row.session_id);
     const r = await apiRetry("POST", "/sessions", body);
     const byFid = new Map(todo.map((f) => [f.fid, f]));
@@ -277,6 +277,14 @@ function txNoFor(sessionId) {
   return /^PB-[A-Z0-9]{3,8}-\d{6}-\d{3,6}$/i.test(String(sessionId)) ? String(sessionId).toUpperCase() : undefined;
 }
 
+/** Nama event (Pengaturan > Umum > EVENT) saat sesi dibuat; kosong kalau tidak ada event berjalan. Dikirim ke galeri supaya link bisa disaring per event. */
+function eventFor(sessionId) {
+  try {
+    const r = db.prepare("SELECT event_id FROM sessions WHERE id = ?").get(sessionId);
+    return r?.event_id ? require("./events").nameOf(r.event_id) || undefined : undefined;
+  } catch { return undefined; }
+}
+
 function writeShareFile(folder, token, mode, social, txNo) {
   if (!ready() || !token) return;
   try {
@@ -345,4 +353,4 @@ function uploadArchive(outDir, date, id, redo = false) {
 }
 
 module.exports = {
-  newShareCode, txNoFor, writeShareFile, pushSocial, listArchive, uploadArchive, enabled, ready, shareUrlFor, enqueue, run, start, testConnection, status, nudge, deleteRemote };
+  newShareCode, txNoFor, eventFor, writeShareFile, pushSocial, listArchive, uploadArchive, enabled, ready, shareUrlFor, enqueue, run, start, testConnection, status, nudge, deleteRemote };

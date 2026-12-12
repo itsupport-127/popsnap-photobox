@@ -54,6 +54,8 @@ const DEFAULTS = {
     showButton: true,     // tombol ADD PRINT di layar hasil (tamu menambah cetakan)
     upfront: false,       // MODE PRINT DI DEPAN: tamu memilih jumlah cetak di layar bayar; total (sesi + cetak) dibayar sekali lewat QRIS, dicetak otomatis begitu foto jadi
     price: 0,             // harga Add Print per salinan (Rp); 0 = gratis. Berbayar -> tamu scan QRIS lagi sebelum dicetak
+    lookupMode: "limited", // cetak lewat kode unduh: limited = dibatasi lookupDays hari sejak sesi dibuat | forever = selama file hasil masih ada (database atau folder output)
+    lookupDays: 7,
     startButton: false,   // tombol kecil "Cetak" di layar awal: pelanggan memasukkan kode unduh lalu mencetak ulang fotonya (bayar mengikuti Cara bayar cetak)
     payMethod: "qris",    // cara bayar cetak BERBAYAR, tidak ikut mode pembayaran sesi: qris | cash (tunai, dikonfirmasi staf dengan PIN) | both (tamu memilih)
     both: false,          // cetak bergantian ke printer utama & kedua
@@ -355,7 +357,7 @@ function update(patch) {
     next.printing = {
       enabled: bool(pr.enabled, cp.enabled),
       main: unit(pr.main, cp.main), second: unit(pr.second, cp.second),
-      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), startButton: bool(pr.startButton, cp.startButton), payMethod: pick(pr.payMethod, ["qris", "cash", "both"], cp.payMethod ?? "qris"), showButton: bool(pr.showButton, cp.showButton), upfront: bool(pr.upfront, cp.upfront ?? false), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
+      auto: bool(pr.auto, cp.auto), autoCopies: num(pr.autoCopies, 1, 3, cp.autoCopies), price: num(pr.price, 0, 10000000, cp.price), startButton: bool(pr.startButton, cp.startButton), lookupMode: pick(pr.lookupMode, ["limited", "forever"], cp.lookupMode || "limited"), lookupDays: num(pr.lookupDays, 1, 3650, cp.lookupDays || 7), payMethod: pick(pr.payMethod, ["qris", "cash", "both"], cp.payMethod ?? "qris"), showButton: bool(pr.showButton, cp.showButton), upfront: bool(pr.upfront, cp.upfront ?? false), both: bool(pr.both, cp.both), autorotate: bool(pr.autorotate, cp.autorotate),
       fit: pick(pr.fit, ["fill", "fit"], cp.fit),
       paper: pick(pr.paper, ["auto", "template", "2x6", "4x6", "5x7", "6x8", "8x10", "a5", "a4"], cp.paper ?? "auto"),
       limit: { enabled: bool(lm.enabled, cp.limit.enabled), perEvent: num(lm.perEvent, 1, 1000000, cp.limit.perEvent), perSession: num(lm.perSession, 1, 99, cp.limit.perSession) },

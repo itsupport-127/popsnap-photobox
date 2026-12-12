@@ -68,7 +68,8 @@ function info() {
   const s = settingsStore.load();
   const cam = { webcam: "Webcam", dslr: "DSLR (digiCamControl)", canon: "Canon (langsung)", nikon: "Nikon (langsung)" }[s.camera?.mode] || s.camera?.mode || "-";
   let pending = null; try { pending = cloud.status().pending; } catch { /* */ }
-  return { camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
+  let ev = null; try { const c = require("./events").current(); ev = c ? { name: c.name, since: c.started_at } : null; } catch { /* */ }
+  return { event: ev, camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
 }
 function txPayload() {
   let rows = []; try { rows = cloud.recent(60); } catch { /* */ }
