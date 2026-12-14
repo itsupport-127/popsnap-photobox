@@ -34,7 +34,7 @@ import { clearClips } from "../utils/clipStore";
 import useShape from "../hooks/useShape";
 import { autoLightPhoto } from "../utils/photoLight";
 import { diag } from "../services/diag";
-import { backupShot } from "../services/sessionService";
+import { backupShot, backupClip } from "../services/sessionService";
 
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
@@ -63,7 +63,9 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   // Template animasi: rekam momen sebelum & sesudah tiap jepretan (klip per foto) — lihat hooks/useClipRecorder.js
   const animCfg = s.animated ?? {};
   const recordClips = (s.result?.live ?? true) !== false; // Live = fitur sendiri (Admin > GIF & Video > Hasil Akhir), tidak tergantung template
+  const clipBackupOn = (s.general?.clipBackup ?? true) !== false;
   const recorder = useClipRecorder({
+    onClipDone: (clipBackupOn ? (idx, clip) => backupClip(session.sessionId, idx, clip) : undefined),
     enabled: recordClips && camera.ready,
     grab: camera.grabCanvas,
     cfg: { secondsBefore: animCfg.secondsBefore ?? 3, secondsAfter: animCfg.secondsAfter ?? 4, fps: animCfg.fps ?? 10, clipWidth: animCfg.clipWidth ?? 640, look: { brightness: animCfg.liveBrightness ?? 100, contrast: animCfg.liveContrast ?? 100, sharpness: animCfg.liveSharpness ?? 0 } },
@@ -115,7 +117,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       if (photo) lumaOfImage(photo).then((l) => camera.learnPhotoLuma(l)).catch(() => {});
       return photo;
     },
-    onCaptured: (photo) => { backupShot(session.sessionId, ++capN.current, photo, session.selectedTemplate?.id); dispatch({ type: "CAPTURE_SHOT", payload: { photo } }); },
+    onCaptured: (photo) => { backupShot(session.sessionId, ++capN.current, photo, session.selectedTemplate?.id, shotIndexNow.current); dispatch({ type: "CAPTURE_SHOT", payload: { photo } }); },
   });
 
   // Waktu sesi hanya berjalan saat kita MENUNGGU tamu (menunggu ketukan / diam). Saat hitung mundur, kilatan, tampil foto, dan jeda

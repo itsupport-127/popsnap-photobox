@@ -14,7 +14,9 @@ const toBlob = (canvas, q) => new Promise((res) => canvas.toBlob(res, "image/jpe
  * @param {Function} p.grab     (maxWidth) => canvas | null   (useCamera.grabCanvas)
  * @param {object}   p.cfg      settings.animated  { secondsBefore, secondsAfter, fps, clipWidth }
  */
-export default function useClipRecorder({ enabled, grab, cfg }) {
+export default function useClipRecorder({ enabled, grab, cfg, onClipDone }) {
+  const doneRef = useRef(onClipDone);
+  doneRef.current = onClipDone;
   const grabRef = useRef(grab);
   grabRef.current = grab;
   const ring = useRef([]);
@@ -28,6 +30,7 @@ export default function useClipRecorder({ enabled, grab, cfg }) {
     clearTimeout(col.timer);
     collectors.current = collectors.current.filter((c) => c !== col);
     putClip(col.index, { frames: col.frames, shutterT: col.T, fps: cfgRef.current.fps });
+    try { doneRef.current?.(col.index, { frames: col.frames, shutterT: col.T, fps: cfgRef.current.fps }); } catch { /* pengaman disk tidak boleh mengganggu */ }
     endPending();
   }, []);
 

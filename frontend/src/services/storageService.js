@@ -32,6 +32,20 @@ export async function fetchUnfinishedPhoto(date, id, file) { // -> data URL
   const blob = await res.blob();
   return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 }
+export async function fetchUnfinishedClip(date, id, n) { // -> { frames:[{t,blob}], shutterT, fps } | null
+  const base = `${API_BASE}/api/session/unfinished/photo?date=${encodeURIComponent(date)}&id=${encodeURIComponent(id)}&file=`;
+  const mr = await fetch(base + encodeURIComponent(`tangkapan/klip-${n}/meta.json`), { headers: authHeader() });
+  if (!mr.ok) return null;
+  const meta = await mr.json();
+  const ts = Array.isArray(meta.ts) ? meta.ts : [];
+  const frames = [];
+  for (let i = 0; i < ts.length; i++) {
+    const r = await fetch(base + encodeURIComponent(`tangkapan/klip-${n}/f-${String(i + 1).padStart(4, "0")}.jpg`), { headers: authHeader() });
+    if (!r.ok) return null;
+    frames.push({ t: ts[i], blob: await r.blob() });
+  }
+  return frames.length >= 2 ? { frames, shutterT: meta.shutterT, fps: meta.fps } : null;
+}
 export async function saveRebuilt(date, id, templateId, image, extra = {}) {
   const res = await fetch(`${API_BASE}/api/session/rebuild`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id, templateId, image, ...extra }) });
   if (handleAuthError(res.status)) return null;

@@ -60,13 +60,31 @@ async function finalToJpeg(src) {
 }
 
 /** Simpan SALINAN foto begitu dijepret (sebelum render) ke folder sesi di PC booth: ...\<tanggal>\<id sesi>\tangkapan\. Tidak pernah melempar / menghambat jepret. */
-export function backupShot(sessionId, n, photo, templateId) {
+export function backupShot(sessionId, n, photo, templateId, shotIdx) {
   try {
     if (!sessionId || !String(photo || "").startsWith("data:image")) return;
-    const body = JSON.stringify({ sessionId, n, photo, templateId: templateId || undefined });
+    const body = JSON.stringify({ sessionId, n, photo, templateId: templateId || undefined, shotIdx });
     const send = (left) => fetch(`${API_BASE}/api/session/capture-backup`, { method: "POST", headers: { "Content-Type": "application/json" }, body })
       .then((r) => { if (!r.ok && left > 0) setTimeout(() => send(left - 1), 1500); }).catch(() => { if (left > 0) setTimeout(() => send(left - 1), 1500); });
     send(2);
+  } catch { /* abaikan */ }
+}
+
+// Klip live per foto → disk (antrean berurutan supaya PC lemah tidak kewalahan). Gagal = diam saja.
+let clipQ = Promise.resolve();
+export function backupClip(sessionId, shotIdx, clip) {
+  try {
+    const frames = (clip?.frames ?? []).filter((f) => f?.blob);
+    if (!sessionId || frames.length < 2 || frames.length > 200) return;
+    clipQ = clipQ.then(async () => {
+      try {
+        const bufs = await Promise.all(frames.map((f) => f.blob.arrayBuffer()));
+        const head = new TextEncoder().encode(JSON.stringify({ fps: clip.fps, shutterT: clip.shutterT, ts: frames.map((f) => f.t), sizes: bufs.map((b) => b.byteLength) }));
+        const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length);
+        const body = new Blob([len, head, ...bufs]);
+        await fetch(`${API_BASE}/api/session/clip-backup?sessionId=${encodeURIComponent(sessionId)}&n=${shotIdx}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body });
+      } catch { /* abaikan */ }
+    });
   } catch { /* abaikan */ }
 }
 

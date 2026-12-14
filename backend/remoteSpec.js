@@ -122,6 +122,7 @@ const SECTIONS = [
       E("general.mirrorDefault", "Pilihan awal Mirror", [["camera", "Ikut pengaturan Kamera (Mirror Image)"], ["on", "Mirror"], ["off", "No Mirror"]]),
       B("general.mirrorChoice", "Tamu boleh memilih Mirror / No Mirror", { hint: "Mati: tombolnya disembunyikan, selalu pakai pilihan awal." }),
       B("general.eventFolder", "Folder hasil per event (_EVENT)"),
+      B("general.clipBackup", "Simpan klip live ke disk saat jepret (buat ulang Live)"),
       I("general.uploadsDays", "Lama file unduhan (uploads) disimpan", 0, 3650, { unit: "hari", hint: "0 = tidak terbatas (tidak dihapus otomatis). Berlaku untuk sesi baru." }),
       B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto & klip Live mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
       B("editor.protectDetail", "Jaga detail foto saat filter dipasang", { hint: "Hidup (disarankan): filter tidak memotong bagian gelap/terang jadi hitam/putih rata di hasil cetak." }),

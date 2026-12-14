@@ -32,6 +32,7 @@ const DEFAULTS = {
     checkPhotos: true,     // false = layar "Check your photos" (pratinjau semua foto + retake di akhir) dilewati, langsung ke editor
     mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
     mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
+    clipBackup: true,     // simpan klip live tiap foto ke disk saat jepret (supaya Video Live bisa dibuat ulang kalau aplikasi mati); dihapus saat sesi selesai normal
     eventFolder: true,    // salinan per event: <folder hasil>/_EVENT/<Nama event>/... (hard link, tanpa memakan ruang dobel)
     uploadsDays: 7,       // lama file di folder uploads (link QR / unduh) disimpan: hari; 0 = tak terbatas (tidak dihapus otomatis)
     rawFilter: false, // true = filter pilihan tamu ikut dipasang ke file foto mentah (bawaan: mentah polos)
@@ -321,6 +322,7 @@ function update(patch) {
       ng.flow = { steps: [...given, ...cg.flow.steps.filter((x) => !seen.has(x))] }; // langkah yang hilang ditambahkan di belakang: tidak pernah ada langkah terlewat
     }
     ng.eventFolder = bool(g.eventFolder, cg.eventFolder);
+    ng.clipBackup = bool(g.clipBackup, cg.clipBackup);
     ng.uploadsDays = num(g.uploadsDays, 0, 3650, cg.uploadsDays ?? 7);
     ng.rawFilter = bool(g.rawFilter, cg.rawFilter);
     ng.editorStickers = bool(g.editorStickers, cg.editorStickers);

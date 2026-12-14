@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cleanupOrphanedFiles } from "../services/templateService";
-import { cleanArchive, fmtBytes, getStorage, listUnfinished, fetchUnfinishedPhoto, saveRebuilt } from "../services/storageService";
+import { cleanArchive, fmtBytes, getStorage, listUnfinished, fetchUnfinishedPhoto, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import { photoSlotPlan } from "../utils/templatePhotos";
+import { buildAnimatedAssets } from "../utils/animate";
+import { putClip, clearClips } from "../utils/clipStore";
+import { getAdminSettings } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
 import { Btn, Card, Page, StatusDot } from "./ui";
 import { useKiosk } from "../hooks/useKiosk";
@@ -55,7 +58,13 @@ export default function ToolsPage() {
     try {
       const layers = t.layers ?? [];
       const count = Math.max(1, photoSlotPlan(layers).count);
-      const use = s.shots.slice(0, count); // foto pertama sesuai jumlah slot (ulang foto = foto berikutnya; periksa hasilnya)
+      // Posisi foto asli (retake menimpa posisi yang sama): pakai catatan sesi.json kalau ada, kalau tidak: foto pertama sesuai jumlah slot
+      let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
+      if (s.idx) {
+        const bySlot = {};
+        for (const x of [...s.shots].sort((a, b) => a.n - b.n)) { const i = s.idx[x.n]; if (i != null && i < count) bySlot[i] = x; }
+        if (Object.keys(bySlot).length === count) { slotIdx = [...Array(count).keys()]; use = slotIdx.map((i) => bySlot[i]); }
+      }
       const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
       const url = await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
       // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
@@ -65,15 +74,34 @@ export default function ToolsPage() {
         im.onerror = () => reject(new Error("Gagal membuat print.jpg."));
         im.src = url;
       });
-      let gifUrl = null;
+      let gifUrl = null, videoUrl = null, liveGifUrl = null, liveNote = "";
+      const toDataUrl = (blob) => new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
+      // Live / GIF bergerak dari klip yang tersimpan di disk (hanya sesi yang dijepret setelah fitur "Simpan klip Live" aktif, mode webcam)
+      if ((s.clips || []).length > 0) {
+        try {
+          clearClips();
+          for (const i of slotIdx) { if ((s.clips || []).includes(i)) { const c = await fetchUnfinishedClip(s.date, s.id, i); if (c) putClip(i, c); } }
+          const st = await getAdminSettings();
+          const a = st.animated ?? {};
+          const cfg = { fps: a.fps ?? 10, secondsBefore: a.secondsBefore ?? 3, secondsAfter: a.secondsAfter ?? 4, gifWidth: a.gifWidth ?? 480, templateMp4: a.templateMp4, loop: a.loop ?? "pingpong", rawClips: false, rawFormat: a.rawFormat };
+          const out = await buildAnimatedAssets({
+            session: { selectedTemplate: t, editorState: { filter: "none", mirror: false }, photosForTemplate: slotIdx.map((_, k) => k), shots: photos },
+            cfg,
+          });
+          if (out.mp4) videoUrl = await toDataUrl(out.mp4);
+          else if (out.gif) liveGifUrl = await toDataUrl(out.gif);
+          else liveNote = "Klip tersimpan tapi tidak bisa dijadikan Live.";
+        } catch (e) { liveNote = "Live gagal dibuat: " + (e?.message || e); }
+        finally { clearClips(); }
+      }
       if (use.length >= 2) {
         try {
           const blob = await encodeGif(await Promise.all(photos.map((u) => dataUrlToImageData(u, 480))), 600);
-          gifUrl = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
+          gifUrl = await toDataUrl(blob);
         } catch { /* GIF opsional: hasil foto tetap disimpan */ }
       }
-      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}) });
-      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, gifUrl, made: r?.made || [], note: s.shots.length > count ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "" } }));
+      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
+      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, gifUrl, made: r?.made || [], note: (liveNote ? liveNote + " " : "") + (s.shots.length > count && !s.idx ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "") } }));
       setUnf((u) => u && ({ ...u }));
     } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
   }
@@ -167,7 +195,7 @@ export default function ToolsPage() {
               {st2?.ok && (
                 <div className="mt-2">
                   <p className="text-[#067647]">Dibuat dan disimpan di <span className="break-all">{st2.folder}</span>: <b>{(st2.made || ["final.png"]).join(", ")}</b></p>
-                  <p className="text-[#55606E]">GIF dibuat dari foto-foto sesi (bukan video Live: klip live tidak tersimpan kalau aplikasi mati sebelum layar hasil).</p>
+                  <p className="text-[#55606E]">Video Live dibuat ulang dari klip yang tersimpan saat jepret (hanya sesi baru, mode webcam). Kalau tidak ada klip, hanya foto, print.jpg, dan GIF dari foto-foto sesi.</p>
                   {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
                   <a href={st2.url} download={`${s.id}.png`} className="mt-1 inline-block font-bold text-[#0B5FFF] underline">Unduh gambar</a>
                   <div className="mt-2 flex flex-wrap gap-2">

@@ -2068,10 +2068,39 @@ app.post("/api/session/capture-backup", express.json({ limit: "60mb" }), (req, r
       const sf = path.join(archiveFolder(id), "sesi.json");
       let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* baru */ }
       const tid = String(req.body?.templateId ?? "").slice(0, 64);
-      fs.writeFileSync(sf, JSON.stringify({ ...cur, sessionId: id, templateId: SAFE_ID.test(tid) ? tid : cur.templateId, shots: Math.max(n, cur.shots || 0), updatedAt: new Date().toISOString() }));
+      const si = Math.round(Number(req.body?.shotIdx)); // posisi foto di sesi (retake menimpa posisi yang sama)
+      const idx = { ...(cur.idx || {}) }; if (si >= 0 && si < 40) idx[n] = si;
+      fs.writeFileSync(sf, JSON.stringify({ ...cur, sessionId: id, templateId: SAFE_ID.test(tid) ? tid : cur.templateId, shots: Math.max(n, cur.shots || 0), idx, updatedAt: new Date().toISOString() }));
     } catch { /* catatan opsional */ }
     res.json({ ok: true });
   } catch (e) { console.error("[output] Gagal simpan salinan foto:", e.message); res.status(500).json({ error: "Gagal menyimpan salinan foto." }); }
+});
+
+// Klip live per foto (frame JPEG kecil) disimpan ke disk saat dijepret, supaya Video Live / GIF bisa dibuat ulang kalau aplikasi mati sebelum layar hasil.
+// Format badan: [4 byte panjang header][header JSON {fps, shutterT, ts:[...], sizes:[...]}][JPEG 1][JPEG 2]...  -> tangkapan/klip-<n>/f-0001.jpg + meta.json
+// Folder tangkapan dihapus otomatis saat sesi selesai normal (sama dengan salinan foto), jadi tidak menumpuk.
+app.post("/api/session/clip-backup", express.raw({ type: () => true, limit: "80mb" }), (req, res) => {
+  const id = String(req.query.sessionId ?? ""), n = Math.round(Number(req.query.n));
+  if (!SAFE_ID.test(id) || !(n >= 0 && n <= 39)) return res.status(400).json({ error: "Data tidak valid." });
+  if (settingsStore.load().general?.clipBackup === false) return res.json({ ok: true, skipped: "dimatikan" });
+  if (testRun.isTestSession(id)) return res.json({ ok: true, skipped: true });
+  const b = req.body;
+  try {
+    if (!Buffer.isBuffer(b) || b.length < 8) return res.status(400).json({ error: "Badan kosong." });
+    const hl = b.readUInt32BE(0);
+    if (hl < 2 || hl > 65536 || 4 + hl > b.length) return res.status(400).json({ error: "Header tidak valid." });
+    const h = JSON.parse(b.slice(4, 4 + hl).toString("utf8"));
+    const sizes = Array.isArray(h.sizes) ? h.sizes.map(Number) : [], ts = Array.isArray(h.ts) ? h.ts.map(Number) : [];
+    if (sizes.length < 2 || sizes.length > 200 || ts.length !== sizes.length || sizes.some((x) => !(x > 100 && x < 4e6)) || ts.some((x) => !Number.isFinite(x))) return res.status(400).json({ error: "Isi klip tidak valid." });
+    if (4 + hl + sizes.reduce((a, c) => a + c, 0) !== b.length) return res.status(400).json({ error: "Ukuran tidak cocok." });
+    const dir = path.join(archiveFolder(id), "tangkapan", `klip-${n}`);
+    fs.rmSync(dir, { recursive: true, force: true }); // klip baru untuk posisi yang sama (retake) menggantikan yang lama
+    fs.mkdirSync(dir, { recursive: true });
+    let off = 4 + hl;
+    sizes.forEach((sz, i) => { const f = b.slice(off, off + sz); off += sz; if (f[0] !== 0xff || f[1] !== 0xd8) throw new Error("frame bukan JPEG"); fs.writeFileSync(path.join(dir, `f-${String(i + 1).padStart(4, "0")}.jpg`), f); });
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({ fps: Number(h.fps) || 10, shutterT: Number(h.shutterT) || 0, ts, frames: sizes.length }));
+    res.json({ ok: true, frames: sizes.length });
+  } catch (e) { console.error("[output] Gagal simpan klip:", e.message); res.status(400).json({ error: "Gagal menyimpan klip: " + e.message }); }
 });
 
 // ---------- Sesi belum selesai: foto sudah dijepret tapi hasil akhir (final.png) tidak pernah jadi ----------
@@ -2102,7 +2131,9 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
       if (!shots.length) continue;
       let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
       let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
-      out.push({ date: d, id, templateId: info.templateId || null, shots, at });
+      const clips = [];
+      try { for (const e of fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true })) { const m = /^klip-(\d{1,2})$/.exec(e.name); if (m && e.isDirectory() && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))) clips.push(Number(m[1])); } } catch { /* tanpa klip */ }
+      out.push({ date: d, id, templateId: info.templateId || null, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
       if (out.length >= 100) return res.json({ sessions: out, more: true });
     }
   }
@@ -2110,9 +2141,11 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
 });
 app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
   const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");
-  if (!dir || !/^(tangkapan|raw)\/[\w.-]+$/.test(f)) return res.status(400).end();
+  const parts = f.split("/");
+  const okName = /^(tangkapan|raw)$/.test(parts[0]) && parts.length >= 2 && parts.length <= 3 && parts.every((x) => /^[\w.-]+$/.test(x) && x !== "." && x !== "..") && (parts.length === 2 || /^klip-\d{1,2}$/.test(parts[1]));
+  if (!dir || !okName) return res.status(400).end();
   const file = path.join(dir, f);
-  if (!fs.existsSync(file)) return res.status(404).end();
+  if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return res.status(404).end();
   res.sendFile(file);
 });
 app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "60mb" }), (req, res) => {
@@ -2131,6 +2164,16 @@ app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json(
     if (mg && !fs.existsSync(path.join(dir, "session.gif"))) {
       const gb = Buffer.from(mg[1], "base64");
       if (gb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "session.gif"), gb); made.push("session.gif"); }
+    }
+    const mv = /^data:video\/mp4;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.video ?? ""));
+    if (mv && !fs.existsSync(path.join(dir, "video.mp4"))) {
+      const vb = Buffer.from(mv[1], "base64");
+      if (vb.slice(4, 8).toString("latin1") === "ftyp") { fs.writeFileSync(path.join(dir, "video.mp4"), vb); made.push("video.mp4"); }
+    }
+    const ml = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.liveGif ?? ""));
+    if (ml && !fs.existsSync(path.join(dir, "live.gif"))) {
+      const lb = Buffer.from(ml[1], "base64");
+      if (lb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "live.gif"), lb); made.push("live.gif"); }
     }
     try { const sf = path.join(dir, "sesi.json"); let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* */ } fs.writeFileSync(sf, JSON.stringify({ ...cur, rebuiltAt: new Date().toISOString(), templateId: req.body?.templateId || cur.templateId })); } catch { /* */ }
     logActivity(req.user, "session.rebuild", String(req.body.id), { date: req.body.date }, req);

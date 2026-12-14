@@ -172,6 +172,9 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Folder hasil per event" hint="Saat ada event berjalan, hasil setiap sesi juga muncul di <folder hasil>\_EVENT\<Nama event>\<tanggal>_<sesi>\ supaya mudah diserahkan ke klien. Berupa tautan ke file yang sama (tidak memakan ruang dobel); arsip biasa per tanggal tidak berubah.">
           <Check checked={g.eventFolder !== false} onChange={(v) => set(["general", "eventFolder"], v)} label="Buat folder per event" />
         </Row>
+        <Row label="Simpan klip Live saat jepret" hint="Tiap foto, rekaman singkat Live-nya ikut disimpan sementara di folder sesi (sekitar 15–50 MB per sesi). Kalau aplikasi mati sebelum hasil jadi, Video Live/GIF bisa dibuat ulang di Admin > Alat > Sesi belum selesai. Dihapus otomatis kalau sesi selesai normal. Hanya untuk mode webcam (live view langsung), bukan DSLR.">
+          <Check checked={g.clipBackup !== false} onChange={(v) => set(["general", "clipBackup"], v)} label="Simpan klip Live ke disk" />
+        </Row>
       </Card>)}
       {picker && <FolderPicker title={picker.title} start={picker.start} onClose={() => setPicker(null)} onPick={(d) => { picker.onPick(d); setPicker(null); }} />}
     </>
