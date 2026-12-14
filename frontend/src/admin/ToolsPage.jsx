@@ -4,6 +4,7 @@ import { cleanupOrphanedFiles } from "../services/templateService";
 import { cleanArchive, fmtBytes, getStorage, listUnfinished, fetchUnfinishedPhoto, saveRebuilt } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
+import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import { photoSlotPlan } from "../utils/templatePhotos";
 import { useOverview } from "./AdminApp";
 import { Btn, Card, Page, StatusDot } from "./ui";
@@ -57,8 +58,22 @@ export default function ToolsPage() {
       const use = s.shots.slice(0, count); // foto pertama sesuai jumlah slot (ulang foto = foto berikutnya; periksa hasilnya)
       const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
       const url = await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
-      const r = await saveRebuilt(s.date, s.id, t.id, url);
-      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, note: s.shots.length > count ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "" } }));
+      // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
+      const printJpeg = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0); resolve(c.toDataURL("image/jpeg", 0.95)); };
+        im.onerror = () => reject(new Error("Gagal membuat print.jpg."));
+        im.src = url;
+      });
+      let gifUrl = null;
+      if (use.length >= 2) {
+        try {
+          const blob = await encodeGif(await Promise.all(photos.map((u) => dataUrlToImageData(u, 480))), 600);
+          gifUrl = await new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
+        } catch { /* GIF opsional: hasil foto tetap disimpan */ }
+      }
+      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}) });
+      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, gifUrl, made: r?.made || [], note: s.shots.length > count ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "" } }));
       setUnf((u) => u && ({ ...u }));
     } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
   }
@@ -151,10 +166,14 @@ export default function ToolsPage() {
               {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
               {st2?.ok && (
                 <div className="mt-2">
-                  <p className="text-[#067647]">Hasil dibuat dan disimpan: <span className="break-all">{st2.folder}\final.png</span></p>
+                  <p className="text-[#067647]">Dibuat dan disimpan di <span className="break-all">{st2.folder}</span>: <b>{(st2.made || ["final.png"]).join(", ")}</b></p>
+                  <p className="text-[#55606E]">GIF dibuat dari foto-foto sesi (bukan video Live: klip live tidak tersimpan kalau aplikasi mati sebelum layar hasil).</p>
                   {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
                   <a href={st2.url} download={`${s.id}.png`} className="mt-1 inline-block font-bold text-[#0B5FFF] underline">Unduh gambar</a>
-                  <img src={st2.url} alt="" className="mt-2 max-h-48 rounded border border-[#DDE3EA]" />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <img src={st2.url} alt="" className="max-h-48 rounded border border-[#DDE3EA]" />
+                    {st2.gifUrl && <img src={st2.gifUrl} alt="GIF" className="max-h-48 rounded border border-[#DDE3EA]" />}
+                  </div>
                 </div>
               )}
             </div>

@@ -1,0 +1,42 @@
+// Salinan per event: <folder hasil>/_EVENT/<Nama event>/<tanggal>_<id sesi>/... berisi file yang sama dengan arsip normal
+// (<folder hasil>/<tanggal>/<id sesi>/). Memakai hard link (tidak memakan ruang disk dobel); kalau gagal, disalin biasa.
+// Arsip normal TIDAK berubah, jadi cetak lewat kode, galeri, Sesi belum selesai, dan pembersihan tetap bekerja seperti biasa.
+const fs = require("fs"), path = require("path");
+
+const ROOT_NAME = "_EVENT";
+const SKIP = new Set(["tangkapan", "sesi.json"]); // salinan pengaman & catatan internal tidak perlu di folder event
+
+/** Nama event -> nama folder aman untuk Windows. */
+function safeName(name) {
+  const s = String(name ?? "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 60);
+  return s || "";
+}
+
+function linkOrCopy(src, dst) {
+  try { fs.linkSync(src, dst); return true; } catch { /* beda drive / tidak didukung */ }
+  try { fs.copyFileSync(src, dst); return true; } catch { return false; }
+}
+
+/** Sinkronkan satu folder sesi ke folder event. Hanya menambah file yang belum ada. Mengembalikan jumlah file baru. */
+function mirrorSession({ outRoot, eventName, srcDir }) {
+  const en = safeName(eventName);
+  if (!en || !fs.existsSync(srcDir)) return 0;
+  const id = path.basename(srcDir), date = path.basename(path.dirname(srcDir));
+  const dst = path.join(outRoot, ROOT_NAME, en, `${date}_${id}`);
+  let n = 0;
+  const walk = (s, d) => {
+    let ents = []; try { ents = fs.readdirSync(s, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (SKIP.has(e.name)) continue;
+      const sp = path.join(s, e.name), dp = path.join(d, e.name);
+      if (e.isDirectory()) { walk(sp, dp); continue; }
+      if (!e.isFile() || fs.existsSync(dp)) continue;
+      try { fs.mkdirSync(d, { recursive: true }); } catch { return; }
+      if (linkOrCopy(sp, dp)) n++;
+    }
+  };
+  walk(srcDir, dst);
+  return n;
+}
+
+module.exports = { mirrorSession, safeName, ROOT_NAME };

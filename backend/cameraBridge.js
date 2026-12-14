@@ -62,8 +62,15 @@ function httpGet(urlStr, timeout) {
 
 function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Penghubung "auto": merek/model diambil dari hasil deteksi USB (cameraDetect). Kalau tidak ada kamera Canon/Nikon/Sony terdeteksi -> jalur digiCamControl
+  // (supaya studio yang memakai digiCamControl tetap jalan). Pilihan manual (digicam/canon/nikon/sony) tidak terpengaruh sama sekali.
+  const cameraDetect = require("./cameraDetect");
   const cfg = () => {
     const d = settingsStore.load().camera?.dslr ?? {};
+    if (d.driver === "auto") {
+      const p = cameraDetect.last()?.pick;
+      return { host: String(d.host || DEFAULT_HOST).replace(/\/+$/, ""), camera: String(d.camera || ""), driver: p ? p.driver : "digicam", model: p ? p.model : "", zModel: p ? p.zModel : "", auto: true, autoNone: !p };
+    }
     return { host: String(d.host || DEFAULT_HOST).replace(/\/+$/, ""), camera: String(d.camera || ""), driver: ["canon", "nikon", "sony"].includes(d.driver) ? d.driver : "digicam", model: String(d.model || ""), zModel: String(d.zModel || "") };
   };
   const q = (s) => encodeURIComponent(s);
@@ -175,12 +182,37 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
     return out;
   }
 
+  // ---- Deteksi otomatis kamera (USB) ----
+  const dslrMode = () => (settingsStore.load().camera?.mode ?? "webcam") === "dslr";
+  let appliedKey = null;
+  async function autoTick() {
+    try {
+      if (settingsStore.load().camera?.dslr?.driver !== "auto" || !dslrMode()) { appliedKey = null; return; }
+      if (sessionActive?.()) return; // jangan ganti kamera di tengah sesi tamu
+      const r = await cameraDetect.detect({ maxAgeMs: appliedKey ? 30000 : 5000 });
+      const key = r.pick ? `${r.pick.driver}/${r.pick.model}/${r.pick.zModel}` : "";
+      if (key !== appliedKey) {
+        console.log(`[kamera] deteksi otomatis: ${r.pick ? r.pick.name + " -> " + key : "tidak ada kamera (" + (r.note || "") + ")"}`);
+        if (appliedKey !== null) sdkBridge.stopAll(); // kamera berganti / dicabut: program perantara lama dilepas, yang baru dijalankan saat dipakai
+        appliedKey = key;
+      }
+    } catch (e) { console.log("[kamera] deteksi otomatis gagal:", e.message); }
+  }
+  setTimeout(autoTick, 1500).unref?.();
+  setInterval(autoTick, 6000).unref?.();
+  app.get("/api/camera/detect", async (req, res) => {
+    const r = await cameraDetect.detect({ force: true });
+    appliedKey = null; // biar tick berikut menerapkan hasil terbaru
+    const c = cfg();
+    res.json({ ...r, auto: c.auto === true, using: { driver: c.driver, model: c.model, zModel: c.zModel } });
+  });
+
   app.get("/api/camera/dslr/status", async (req, res) => {
     const c = cfg();
     if (c.driver !== "digicam") {
       const b = sdkBridge.get(c.driver, c.model);
       try { await b.ensure(c.model, c.zModel, 4000); } catch (e) { return res.json({ online: !!sdkBridge.findDir(c.driver, c.model), driver: c.driver, cameras: [], sdkError: e.message, sdk: b.status() }); }
-      return res.json({ online: true, driver: c.driver, cameras: b.camera ? [b.camera] : ["(kamera)"], sdk: b.status(), fps: Date.now() - fpsT < 4000 ? fps : 0, stream: streamHealth() });
+      return res.json({ online: true, driver: c.driver, auto: c.auto ? { name: cameraDetect.last()?.pick?.name || null, model: c.model } : undefined, cameras: b.camera ? [b.camera] : ["(kamera)"], sdk: b.status(), fps: Date.now() - fpsT < 4000 ? fps : 0, stream: streamHealth() });
     }
     sdkBridge.stopAll(); // mode digiCamControl: pastikan program SDK tidak ikut memegang kamera
     try {
@@ -192,7 +224,7 @@ function mount(app, { settingsStore, remoteTools, sessionActive, frontIdle }) {
       if (!raw) await dcc("/?slc=get&param1=lastcaptured&param2=");
       const all = parseCameras(raw);
       const cameras = all.filter((n) => !isVirtual(n));
-      res.json({ online: true, host: goodHost || c.host, stream: streamHealth(), cameras, virtualOnly: all.length > 0 && cameras.length === 0, raw: raw.slice(0, 500) });
+      res.json({ online: true, host: goodHost || c.host, auto: c.auto ? { none: true, note: cameraDetect.last()?.note || null } : undefined, stream: streamHealth(), cameras, virtualOnly: all.length > 0 && cameras.length === 0, raw: raw.slice(0, 500) });
     } catch (err) {
       res.json({ online: false, host: c.host, cameras: [], tried: await probeAll(), error: err.name === "AbortError" ? "Tidak ada jawaban dari digiCamControl (timeout)." : `Tidak bisa terhubung ke ${c.host} (sudah dicoba 127.0.0.1, localhost, [::1]): ${err.cause?.code || err.message}` });
     }

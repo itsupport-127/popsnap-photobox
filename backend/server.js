@@ -1995,7 +1995,26 @@ function sessionExpiry() {
 function archiveFolder(id) {
   const folder = path.join(outputDir(), localDate(), id);
   fs.mkdirSync(folder, { recursive: true });
+  scheduleEventMirror(id, folder);
   return folder;
+}
+// Salinan per event (Pengaturan > Umum > Event > "Folder hasil per event"): setelah file sesi selesai ditulis (jeda 5 dtk, digabung),
+// file sesi ditautkan ke <folder hasil>/_EVENT/<Nama event>/<tanggal>_<sesi>/. Tidak pernah mengganggu arsip utama.
+const eventMirrorTimers = new Map();
+function scheduleEventMirror(id, folder) {
+  try {
+    if (settingsStore.load().general?.eventFolder === false || testRun.isTestSession(id)) return;
+    clearTimeout(eventMirrorTimers.get(id));
+    eventMirrorTimers.set(id, setTimeout(() => {
+      eventMirrorTimers.delete(id);
+      try {
+        const r = db.prepare("SELECT event_id FROM sessions WHERE id = ?").get(id);
+        const ev = require("./events");
+        const name = r?.event_id ? ev.nameOf(r.event_id) : (ev.current()?.name || "");
+        if (name) require("./eventFolders").mirrorSession({ outRoot: outputDir(), eventName: name, srcDir: folder });
+      } catch (e) { console.error("[event] salinan folder event gagal:", e.message); }
+    }, 5000).unref?.() ?? 0);
+  } catch { /* opsional */ }
 }
 
 // Booth offline? Layar akhir lalu tanpa QR (foto dikirim CS lewat WhatsApp setelah diupload). Pengaturan: Tampilan > Mode offline.
@@ -2104,9 +2123,18 @@ app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json(
   if (fs.existsSync(path.join(dir, "final.png"))) return res.status(409).json({ error: "Sesi ini sudah punya final.png." });
   try {
     fs.writeFileSync(path.join(dir, "final.png"), Buffer.from(m[2], "base64"));
+    // Tambahan (opsional, tidak menimpa yang sudah ada): print.jpg (versi cetak) dan session.gif (GIF dari foto-foto sesi)
+    const made = ["final.png"];
+    const mj = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.printJpeg ?? ""));
+    if (mj && !fs.existsSync(path.join(dir, "print.jpg"))) { fs.writeFileSync(path.join(dir, "print.jpg"), Buffer.from(mj[1], "base64")); made.push("print.jpg"); }
+    const mg = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.gif ?? ""));
+    if (mg && !fs.existsSync(path.join(dir, "session.gif"))) {
+      const gb = Buffer.from(mg[1], "base64");
+      if (gb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "session.gif"), gb); made.push("session.gif"); }
+    }
     try { const sf = path.join(dir, "sesi.json"); let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* */ } fs.writeFileSync(sf, JSON.stringify({ ...cur, rebuiltAt: new Date().toISOString(), templateId: req.body?.templateId || cur.templateId })); } catch { /* */ }
     logActivity(req.user, "session.rebuild", String(req.body.id), { date: req.body.date }, req);
-    res.json({ ok: true, folder: dir });
+    res.json({ ok: true, folder: dir, made });
   } catch (e) { res.status(500).json({ error: "Gagal menyimpan hasil: " + e.message }); }
 });
 

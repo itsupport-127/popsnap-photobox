@@ -60,6 +60,17 @@ export default function SettingsCamera({ s, set, only }) {
   const [shot, setShot] = useState(null); // hasil tes jepret: { busy } | { image } | { error }
   const [lvSrc, setLvSrc] = useState(null);
   const d = c.dslr ?? { host: "http://localhost:5513", camera: "", driver: "digicam", model: "", zModel: "" };
+  // Deteksi otomatis (USB): dipakai kalau Penghubung = Otomatis
+  const [det, setDet] = useState(null);
+  const [detBusy, setDetBusy] = useState(false);
+  async function checkAuto() {
+    setDetBusy(true);
+    try { setDet(await fetch(`${API_BASE}/api/camera/detect`).then((r) => r.json())); }
+    catch (err) { setDet({ pick: null, devices: [], note: `Gagal memeriksa: ${err.message}` }); }
+    setDetBusy(false);
+  }
+  useEffect(() => { if (c.mode === "dslr" && (c.dslr?.driver ?? "auto") === "auto") checkAuto(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.mode, c.dslr?.driver]);
   async function detectDslr() {
     setDslrBusy(true);
     try { setDslr(await fetch(`${API_BASE}/api/camera/dslr/status`).then((r) => r.json())); }
@@ -185,7 +196,20 @@ export default function SettingsCamera({ s, set, only }) {
       {vis("KAMERA DSLR / MIRRORLESS") && c.mode === "dslr" && (
         <Card title="KAMERA DSLR / MIRRORLESS" hint="Kamera seperti Canon EOS & Nikon muncul di Windows sebagai 'Portable Devices', jadi tidak terbaca browser. POPSNAP memakai digiCamControl (gratis) sebagai penghubung.">
           <Row label="Penghubung kamera" hint="digiCamControl = aplikasi gratis terpisah. Canon / Nikon / Sony SDK = program perantara resmi pabrikan, sudah ikut terpasang di aplikasi. Pilih lalu Simpan.">
-            <Select value={d.driver ?? "digicam"} onChange={(v) => set(["camera", "dslr", "driver"], v)} options={[["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]]} className="max-w-xs" />
+            <Select value={d.driver ?? "auto"} onChange={(v) => set(["camera", "dslr", "driver"], v)} options={[["auto", "Otomatis (deteksi kamera)"], ["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]]} className="max-w-xs" />
+            {(d.driver ?? "auto") === "auto" && (
+              <div className="mt-2 space-y-2">
+                <Notice tone={det?.pick ? "ok" : "warn"}>
+                  {det == null ? "Memeriksa kamera di USB…" : det.pick ? `Kamera terdeteksi: ${det.pick.name} → dipakai ${det.pick.driver === "nikon" ? "Nikon SDK" + (det.pick.model ? " (" + det.pick.model + (det.pick.zModel ? " " + det.pick.zModel : "") + ")" : "") : det.pick.driver === "canon" ? "Canon SDK" : "Sony SDK"}.` : (det.note || "Kamera belum terdeteksi.")}
+                  {det && !det.pick && " Sementara dipakai jalur digiCamControl kalau tersedia."}
+                </Notice>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Btn onClick={checkAuto} disabled={detBusy}>{detBusy ? "Memeriksa…" : "Cek kamera"}</Btn>
+                  <span className="text-[12px] text-[#55606E]">Otomatis memilih merek & model dari kamera yang tercolok. Mau memilih sendiri? Ganti pilihan di atas ke Canon / Nikon / digiCamControl.</span>
+                </div>
+                {det?.devices?.length > 0 && <details className="text-[12px] text-[#55606E]"><summary className="cursor-pointer">Perangkat USB yang terbaca ({det.devices.length})</summary><ul className="mt-1 list-disc pl-5">{det.devices.map((x, i) => <li key={i} className="break-all">{x.name || "(tanpa nama)"} — {x.id}</li>)}</ul></details>}
+              </div>
+            )}
             {d.driver === "nikon" && (
               <div className="mt-2 flex gap-2 flex-wrap">
                 <Select value={d.model ?? ""} onChange={(v) => set(["camera", "dslr", "model"], v)} options={[["", "(pilih model Nikon)"], ...["D500", "D5000", "D5100", "D5200", "D5300", "D5500", "D5600", "D600", "D610", "D700", "D7000", "D7100", "D7200", "D750", "D7500", "D780", "D800", "D810", "D850", "Z_SERIES"].map((m) => [m, m === "Z_SERIES" ? "Z series (Z6, Z7, ...)" : m])]} className="max-w-xs" />
@@ -195,7 +219,7 @@ export default function SettingsCamera({ s, set, only }) {
           </Row>
           <Row label="Status">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${dslr?.online ? "bg-[#E6F6EE] text-[#0F5C52]" : "bg-[#FDE8EA] text-[#8A1C2B]"}`}>{dslr == null ? "Memeriksa…" : dslr.driver && dslr.driver !== "digicam" ? (dslr.sdkError ? "SDK belum tersambung" : "Kamera tersambung (SDK)") : dslr.online ? "digiCamControl tersambung" : "digiCamControl tidak terdeteksi"}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${dslr?.online ? "bg-[#E6F6EE] text-[#0F5C52]" : "bg-[#FDE8EA] text-[#8A1C2B]"}`}>{dslr == null ? "Memeriksa…" : dslr.driver && dslr.driver !== "digicam" ? (dslr.sdkError ? "SDK belum tersambung" : "Kamera tersambung (SDK" + (dslr.auto ? ", otomatis" : "") + ")") : dslr.online ? "digiCamControl tersambung" : "digiCamControl tidak terdeteksi"}</span>
               <Btn onClick={detectDslr} disabled={dslrBusy}>{dslrBusy ? "Mencari…" : "Deteksi kamera"}</Btn>
             </div>
             {dslr?.sdkError && <div className="mt-2"><Notice tone="warn">{dslr.sdkError}{dslr.sdk?.lines?.length ? ` — Log: ${dslr.sdk.lines.slice(-6).join(" | ")}` : ""}</Notice></div>}

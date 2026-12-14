@@ -32,6 +32,7 @@ const DEFAULTS = {
     checkPhotos: true,     // false = layar "Check your photos" (pratinjau semua foto + retake di akhir) dilewati, langsung ke editor
     mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
     mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
+    eventFolder: true,    // salinan per event: <folder hasil>/_EVENT/<Nama event>/... (hard link, tanpa memakan ruang dobel)
     uploadsDays: 7,       // lama file di folder uploads (link QR / unduh) disimpan: hari; 0 = tak terbatas (tidak dihapus otomatis)
     rawFilter: false, // true = filter pilihan tamu ikut dipasang ke file foto mentah (bawaan: mentah polos)
     consent: { enabled: false, title: "IZIN FOTO", text: "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajang di mading toko? Pilih yang kakak nyaman ya.", seconds: 20 },
@@ -76,7 +77,7 @@ const DEFAULTS = {
     resolution: 2,     // 0 = frame rate tinggi (640x480) ... 3 = kualitas tertinggi (4K)
     videoDeviceId: "",
     audioDeviceId: "",
-    dslr: { host: "http://localhost:5513", camera: "", driver: "digicam", model: "", zModel: "" }, // DSLR via digiCamControl (web server lokal)
+    dslr: { host: "http://localhost:5513", camera: "", driver: "auto", model: "", zModel: "" }, // DSLR via digiCamControl (web server lokal)
     orientation: "auto", // auto = ikut gambar kamera | landscape | portrait (kamera dipasang tegak: gambar otomatis diputar 90°)
     liveSource: "camera", // mode DSLR: sumber tampilan live view. camera = live view dari kamera (USB, lewat program perantara) | webcam = webcam / capture card HDMI (lebih cepat, tanpa delay); foto tetap dari DSLR
     exposureSchedule: { enabled: false, periods: [] }, // Jadwal otomatis ganti setelan kamera per jam (siang / malam): tiap periode = jam mulai-selesai + profil live & foto
@@ -319,6 +320,7 @@ function update(patch) {
       const given = (Array.isArray(obj(g.flow).steps) ? obj(g.flow).steps : []).filter((x) => FLOW_STEPS.includes(x) && !seen.has(x) && seen.add(x));
       ng.flow = { steps: [...given, ...cg.flow.steps.filter((x) => !seen.has(x))] }; // langkah yang hilang ditambahkan di belakang: tidak pernah ada langkah terlewat
     }
+    ng.eventFolder = bool(g.eventFolder, cg.eventFolder);
     ng.uploadsDays = num(g.uploadsDays, 0, 3650, cg.uploadsDays ?? 7);
     ng.rawFilter = bool(g.rawFilter, cg.rawFilter);
     ng.editorStickers = bool(g.editorStickers, cg.editorStickers);
@@ -395,7 +397,7 @@ function update(patch) {
       dslr: (() => {
         const d = obj(c.dslr), cd = cc.dslr ?? { host: "http://localhost:5513", camera: "", driver: "digicam", model: "", zModel: "" };
         const host = d.host === undefined ? cd.host : String(d.host).trim().replace(/\/+$/, "");
-        return { host: /^https?:\/\/[A-Za-z0-9.\-]+(:\d{2,5})?$/.test(host) ? host : cd.host, camera: d.camera === undefined ? cd.camera : str(d.camera, 200, ""), driver: pick(d.driver, ["digicam", "canon", "nikon", "sony"], cd.driver ?? "digicam"), model: d.model === undefined ? (cd.model ?? "") : str(d.model, 40, "").replace(/[^A-Za-z0-9_\- ]/g, ""), zModel: d.zModel === undefined ? (cd.zModel ?? "") : str(d.zModel, 40, "").replace(/[^A-Za-z0-9_\- ]/g, "") };
+        return { host: /^https?:\/\/[A-Za-z0-9.\-]+(:\d{2,5})?$/.test(host) ? host : cd.host, camera: d.camera === undefined ? cd.camera : str(d.camera, 200, ""), driver: pick(d.driver, ["auto", "digicam", "canon", "nikon", "sony"], cd.driver ?? "digicam"), model: d.model === undefined ? (cd.model ?? "") : str(d.model, 40, "").replace(/[^A-Za-z0-9_\- ]/g, ""), zModel: d.zModel === undefined ? (cd.zModel ?? "") : str(d.zModel, 40, "").replace(/[^A-Za-z0-9_\- ]/g, "") };
       })(),
       liveView: {
         enabled: bool(lv.enabled, cc.liveView.enabled), mirror: bool(lv.mirror, cc.liveView.mirror),

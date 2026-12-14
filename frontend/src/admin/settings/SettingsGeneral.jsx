@@ -169,6 +169,9 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Nama event (judul layar Start)"><input className={inputCls} maxLength={60} value={s.event.name} onChange={(e) => set(["event", "name"], e.target.value)} /></Row>
         <Row label="Subjudul"><input className={inputCls} maxLength={100} value={s.event.subtitle} onChange={(e) => set(["event", "subtitle"], e.target.value)} /></Row>
         <EventPanel onStarted={(n) => set(["event", "name"], n)} />
+        <Row label="Folder hasil per event" hint="Saat ada event berjalan, hasil setiap sesi juga muncul di <folder hasil>\_EVENT\<Nama event>\<tanggal>_<sesi>\ supaya mudah diserahkan ke klien. Berupa tautan ke file yang sama (tidak memakan ruang dobel); arsip biasa per tanggal tidak berubah.">
+          <Check checked={g.eventFolder !== false} onChange={(v) => set(["general", "eventFolder"], v)} label="Buat folder per event" />
+        </Row>
       </Card>)}
       {picker && <FolderPicker title={picker.title} start={picker.start} onClose={() => setPicker(null)} onPick={(d) => { picker.onPick(d); setPicker(null); }} />}
     </>

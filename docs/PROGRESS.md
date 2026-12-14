@@ -368,3 +368,6 @@ Variabel penting: lihat `docs/PRD.md` bagian 7. Ganti port dengan `PORT`, folder
 - Lama file unduhan (uploads) bisa diatur: Pengaturan > Umum (beberapa hari / tak terbatas = 0).
 - Antrean cetak: layar booth melaporkan lembar yang sedang dikirim (/api/print/queue); Electron mengirim pekerjaan cetak berurutan; tampil di info Remote.
 - Nikon: setelan profil yang dijawab "tidak didukung" dilewati sampai kamera tersambung ulang; CONNECT menunggu 20 dtk (Nikon) + pesan cek yang jelas.
+- Folder hasil per event: salinan (hard link) ke <folder hasil>/_EVENT/<Nama event>/<tanggal>_<sesi>/ saat event berjalan (Pengaturan > Umum > Event, bisa dimatikan).
+- Kamera: Penghubung DSLR "Otomatis" (bawaan baru): deteksi merek/model dari USB (Windows PnP: VID Canon 04A9 / Nikon 04B0 / Sony 054C; model Nikon dari nama perangkat), tetap bisa pilih manual. Tombol "Cek kamera" menampilkan perangkat USB yang terbaca. [belum teruji kamera asli]
+- Sesi belum selesai (tahap A): Buat ulang hasil juga membuat print.jpg dan session.gif (GIF dari foto-foto sesi; bukan Live). Tahap B/C (simpan klip live ke disk + buat ulang Live) belum.

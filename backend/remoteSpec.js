@@ -121,6 +121,7 @@ const SECTIONS = [
       B("general.editorStickers", "Langkah tambah stiker", { hint: "Mati: setelah pilih foto & filter langsung ke hasil." }),
       E("general.mirrorDefault", "Pilihan awal Mirror", [["camera", "Ikut pengaturan Kamera (Mirror Image)"], ["on", "Mirror"], ["off", "No Mirror"]]),
       B("general.mirrorChoice", "Tamu boleh memilih Mirror / No Mirror", { hint: "Mati: tombolnya disembunyikan, selalu pakai pilihan awal." }),
+      B("general.eventFolder", "Folder hasil per event (_EVENT)"),
       I("general.uploadsDays", "Lama file unduhan (uploads) disimpan", 0, 3650, { unit: "hari", hint: "0 = tidak terbatas (tidak dihapus otomatis). Berlaku untuk sesi baru." }),
       B("general.rawFilter", "Filter pilihan tamu ikut dipasang ke foto & klip Live mentah", { hint: "Mati (disarankan): file mentah tetap polos sebagai cadangan foto asli." }),
       B("editor.protectDetail", "Jaga detail foto saat filter dipasang", { hint: "Hidup (disarankan): filter tidak memotong bagian gelap/terang jadi hitam/putih rata di hasil cetak." }),
@@ -167,7 +168,7 @@ const SECTIONS = [
       E("camera.orientation", "Orientasi kamera", [["auto", "Otomatis (ikut gambar kamera)"], ["landscape", "Landscape (melebar)"], ["portrait", "Portrait (tegak)"]]),
       B("camera.autoTrigger", "Jepret otomatis saat hitung mundur selesai"),
       I("camera.resolution", "Resolusi webcam (0 = frame rate tinggi 640×480 … 3 = kualitas tertinggi 4K)", 0, 3),
-      E("camera.dslr.driver", "Penghubung DSLR", [["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]], { when: "camera.mode", whenValue: "dslr" }),
+      E("camera.dslr.driver", "Penghubung DSLR", [["auto", "Otomatis (deteksi kamera)"], ["digicam", "digiCamControl"], ["canon", "Canon SDK (EDSDK)"], ["nikon", "Nikon SDK"], ["sony", "Sony SDK (Camera Remote)"]], { when: "camera.mode", whenValue: "dslr" }),
     ] },
     { id: "liveview", title: "Live view", fields: [
       B("camera.liveView.enabled", "Tampilkan video pratinjau saat hitung mundur"),

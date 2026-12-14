@@ -32,9 +32,9 @@ export async function fetchUnfinishedPhoto(date, id, file) { // -> data URL
   const blob = await res.blob();
   return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 }
-export async function saveRebuilt(date, id, templateId, image) {
-  const res = await fetch(`${API_BASE}/api/session/rebuild`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id, templateId, image }) });
+export async function saveRebuilt(date, id, templateId, image, extra = {}) {
+  const res = await fetch(`${API_BASE}/api/session/rebuild`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id, templateId, image, ...extra }) });
   if (handleAuthError(res.status)) return null;
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal menyimpan hasil.");
-  return res.json(); // { ok, folder }
+  return res.json(); // { ok, folder, made:[nama file yang dibuat] }
 }

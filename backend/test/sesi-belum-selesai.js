@@ -24,9 +24,12 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     assert.strictEqual((await j(`/api/session/unfinished/photo?date=${today}&id=S-HILANG&file=${encodeURIComponent("../sesi.json")}`, null, tok)).status, 400, "path traversal ditolak");
     const png = "data:image/png;base64," + Buffer.from("PNGX").toString("base64");
     assert.strictEqual((await j("/api/session/rebuild", { date: today, id: "S-HILANG", image: "data:image/jpeg;base64,QQ==" }, tok)).status, 400, "harus PNG");
-    const rb = await j("/api/session/rebuild", { date: today, id: "S-HILANG", templateId: "tpl1", image: png }, tok);
+    const rb = await j("/api/session/rebuild", { date: today, id: "S-HILANG", templateId: "tpl1", image: png, printJpeg: "data:image/jpeg;base64," + Buffer.from("JPG").toString("base64"), gif: "data:image/gif;base64," + Buffer.from("GIF89a-x").toString("base64") }, tok);
     assert.strictEqual(rb.status, 200, JSON.stringify(rb.body));
     assert.strictEqual(fs.readFileSync(path.join(OUT, today, "S-HILANG", "final.png"), "utf8"), "PNGX");
+    assert.deepStrictEqual(rb.body.made, ["final.png", "print.jpg", "session.gif"]);
+    assert.strictEqual(fs.readFileSync(path.join(OUT, today, "S-HILANG", "print.jpg"), "utf8"), "JPG");
+    assert.strictEqual(fs.readFileSync(path.join(OUT, today, "S-HILANG", "session.gif"), "utf8"), "GIF89a-x");
     assert.strictEqual((await j("/api/session/rebuild", { date: today, id: "S-HILANG", image: png }, tok)).status, 409, "tidak menimpa final.png");
     assert.deepStrictEqual((await j("/api/session/unfinished", null, tok)).body.sessions.map((s) => s.id), ["S-RAW"], "setelah dibuat ulang hilang dari daftar");
     // capture-backup menulis sesi.json
