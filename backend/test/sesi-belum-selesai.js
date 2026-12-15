@@ -60,6 +60,10 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     assert.ok(!(await j("/api/session/unfinished?days=14", null, tok)).body.sessions.some((x) => x.id === "S-SUDAH"), "mode otomatis tetap menyembunyikan yang sudah selesai");
     assert.deepStrictEqual((await j("/api/session/unfinished?date=2001-01-01", null, tok)).body.sessions, []);
     assert.ok((await j("/api/session/archive-dates", null, tok)).body.dates.includes(today));
+    const phs = (id, f) => fetch(B + "/api/session/unfinished/photo?date=" + today + "&id=" + id + "&file=" + encodeURIComponent(f), { headers: { Authorization: "Bearer " + tok } });
+    assert.strictEqual((await phs("S-SUDAH", "final.png")).status, 200, "final.png bisa dipratinjau");
+    assert.strictEqual((await phs("S-SUDAH", "sesi.json")).status, 400, "file lain tetap ditolak");
+    assert.strictEqual((await phs("S-SUDAH", "video.mp4")).status, 400);
     // antrean cetak
     await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
     await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);

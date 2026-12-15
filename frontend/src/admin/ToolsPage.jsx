@@ -11,6 +11,74 @@ import { putClip, clearClips } from "../utils/clipStore";
 import { getAdminSettings } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
 import { Btn, Card, Page, StatusDot } from "./ui";
+// ---- Pratinjau sesi belum selesai: foto-foto + hasil dengan template terpilih (gambar kecil, dimuat satu per satu saat kartu terlihat) ----
+let thumbQ = Promise.resolve();
+const thumbOf = (date, id, file, w = 600) => new Promise((resolve) => {
+  thumbQ = thumbQ.then(async () => {
+    try {
+      const url = await fetchUnfinishedPhoto(date, id, file);
+      const bmp = await createImageBitmap(await (await fetch(url)).blob(), { resizeWidth: w, resizeQuality: "medium" });
+      const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height; c.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
+      resolve(c.toDataURL("image/jpeg", 0.8));
+    } catch { resolve(null); }
+  });
+});
+function pickShots(s, count) { // foto per slot template (sama dengan yang dipakai saat membuat ulang)
+  let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
+  if (s.idx) {
+    const bySlot = {};
+    for (const x of [...s.shots].sort((a, b) => a.n - b.n)) { const i = s.idx[x.n]; if (i != null && i < count) bySlot[i] = x; }
+    if (Object.keys(bySlot).length === count) { slotIdx = [...Array(count).keys()]; use = slotIdx.map((i) => bySlot[i]); }
+  }
+  return { use, slotIdx };
+}
+function SessionPreview({ s, tpl }) {
+  const ref = React.useRef(null);
+  const [vis, setVis] = useState(false);
+  const [th, setTh] = useState(null);   // { [file]: dataUrl }
+  const [fin, setFin] = useState(null); // final.png yang sudah ada
+  const [prev, setPrev] = useState(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    if (!("IntersectionObserver" in window)) { setVis(true); return; }
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setVis(true); io.disconnect(); } }, { rootMargin: "200px" });
+    io.observe(el); return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!vis) return; let dead = false;
+    (async () => {
+      const o = {};
+      for (const x of s.shots) { const u = await thumbOf(s.date, s.id, x.file); if (dead) return; o[x.file] = u; setTh({ ...o }); }
+      if (s.hasFinal) { const u = await thumbOf(s.date, s.id, "final.png", 400); if (!dead) setFin(u); }
+    })();
+    return () => { dead = true; };
+  }, [vis, s.date, s.id, s.hasFinal, s.shots.length]);
+  useEffect(() => { // pratinjau hasil dengan template terpilih, dari gambar kecil
+    if (!th || !tpl || s.hasFinal) { setPrev(null); return; }
+    let dead = false;
+    (async () => {
+      try {
+        const layers = tpl.layers ?? [], { use } = pickShots(s, Math.max(1, photoSlotPlan(layers).count));
+        const photos = use.map((x) => th[x.file]); if (photos.some((p) => !p)) return;
+        const u = await composeImage({ canvasWidth: tpl.canvasWidth, canvasHeight: tpl.canvasHeight, layers, photos, backgroundColor: tpl.backgroundColor, scale: Math.min(1, 480 / (tpl.canvasWidth || 1200)), editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
+        if (!dead) setPrev(u);
+      } catch { if (!dead) setPrev(null); }
+    })();
+    return () => { dead = true; };
+  }, [th, tpl?.id, s.hasFinal]);
+  return (
+    <div ref={ref} className="mt-2 flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap gap-1.5 max-w-full">
+        {s.shots.map((x) => th?.[x.file]
+          ? <img key={x.file} src={th[x.file]} alt="" title={x.file} className="h-20 rounded border border-[#DDE3EA]" />
+          : <div key={x.file} className="h-20 w-14 rounded border border-dashed border-[#C7D0DA] bg-[#F4F7FA]" />)}
+      </div>
+      {s.hasFinal && fin && <div><p className="text-[11px] text-[#55606E]">Hasil (final.png)</p><img src={fin} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+      {prev && <div><p className="text-[11px] text-[#55606E]">Pratinjau dengan template ini</p><img src={prev} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+    </div>
+  );
+}
+
 import { useKiosk } from "../hooks/useKiosk";
 import appConfig from "../config/appConfig";
 
@@ -63,12 +131,7 @@ export default function ToolsPage() {
       const layers = t.layers ?? [];
       const count = Math.max(1, photoSlotPlan(layers).count);
       // Posisi foto asli (retake menimpa posisi yang sama): pakai catatan sesi.json kalau ada, kalau tidak: foto pertama sesuai jumlah slot
-      let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
-      if (s.idx) {
-        const bySlot = {};
-        for (const x of [...s.shots].sort((a, b) => a.n - b.n)) { const i = s.idx[x.n]; if (i != null && i < count) bySlot[i] = x; }
-        if (Object.keys(bySlot).length === count) { slotIdx = [...Array(count).keys()]; use = slotIdx.map((i) => bySlot[i]); }
-      }
+      const { use, slotIdx } = pickShots(s, count);
       const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
       const url = await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
       // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
@@ -197,6 +260,7 @@ export default function ToolsPage() {
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <b className="font-mono">{s.id}</b><span className="text-[#55606E]">{s.date} · {s.shots.length} foto</span>
               </div>
+              <SessionPreview s={s} tpl={tpls.find((x) => x.id === (pick[key] || s.templateId || tpls[0]?.id))} />
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <select className="rounded border border-[#C7D0DA] px-2 py-1" value={pick[key] || s.templateId || ""} onChange={(e) => setPick((o) => ({ ...o, [key]: e.target.value }))}>
                   {!s.templateId && <option value="">— pilih template —</option>}

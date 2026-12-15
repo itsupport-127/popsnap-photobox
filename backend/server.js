@@ -2151,7 +2151,8 @@ app.get("/api/session/archive-dates", requirePerm("tools.maintenance"), (req, re
 app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
   const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");
   const parts = f.split("/");
-  const okName = /^(tangkapan|raw)$/.test(parts[0]) && parts.length >= 2 && parts.length <= 3 && parts.every((x) => /^[\w.-]+$/.test(x) && x !== "." && x !== "..") && (parts.length === 2 || /^klip-\d{1,2}$/.test(parts[1]));
+  const okTop = parts.length === 1 && (f === "final.png" || f === "print.jpg"); // hasil jadi (untuk pratinjau di daftar)
+  const okName = okTop || /^(tangkapan|raw)$/.test(parts[0]) && parts.length >= 2 && parts.length <= 3 && parts.every((x) => /^[\w.-]+$/.test(x) && x !== "." && x !== "..") && (parts.length === 2 || /^klip-\d{1,2}$/.test(parts[1]));
   if (!dir || !okName) return res.status(400).end();
   const file = path.join(dir, f);
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return res.status(404).end();
