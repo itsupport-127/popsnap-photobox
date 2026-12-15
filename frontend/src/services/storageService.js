@@ -56,6 +56,12 @@ export async function fetchUnfinishedClip(date, id, n) { // -> { frames:[{t,blob
   }
   return frames.length >= 2 ? { frames, shutterT: meta.shutterT, fps: meta.fps } : null;
 }
+export async function restoreOriginal(date, id) {
+  const res = await fetch(`${API_BASE}/api/session/restore-original`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id }) });
+  if (handleAuthError(res.status)) return null;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal mengembalikan template awal.");
+  return res.json();
+}
 export async function saveRebuilt(date, id, templateId, image, extra = {}) {
   const res = await fetch(`${API_BASE}/api/session/rebuild`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ date, id, templateId, image, ...extra }) });
   if (handleAuthError(res.status)) return null;

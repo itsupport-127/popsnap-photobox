@@ -76,6 +76,30 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     const hs = (await j("/api/session/unfinished?date=" + today, null, tok)).body.sessions.find((x) => x.id === "S-HILANG");
     assert.deepStrictEqual([hs.has.final, hs.has.print, hs.has.gif, hs.has.gifplain, hs.has.video], [true, true, true, true, true], "daftar menyebut file yang sudah ada");
     assert.strictEqual((await phs("S-HILANG", "gifplain.gif")).status, 200); assert.strictEqual((await phs("S-HILANG", "video.mp4")).status, 200);
+    // ganti template (file lama diamankan di _asli) lalu kembalikan ke awal
+    mk("S-GANTI", { "final.png": "PNG-LAMA", "print.jpg": "JPG-LAMA", "session.gif": "GIF89a-lama", "raw/shot-1.jpg": "x", "raw/shot-2.jpg": "y" }, { "sesi.json": JSON.stringify({ templateId: "tplAsli" }) });
+    const SG = path.join(OUT, today, "S-GANTI");
+    const lst0 = (await j("/api/session/unfinished?date=" + today, null, tok)).body.sessions.find((x) => x.id === "S-GANTI");
+    assert.strictEqual(lst0.templateId, "tplAsli"); assert.strictEqual(lst0.replaced, false); assert.strictEqual(lst0.originalTemplateId, "tplAsli");
+    const gif = (t) => "data:image/gif;base64," + Buffer.from("GIF89a-" + t).toString("base64");
+    const rp1 = await j("/api/session/rebuild", { date: today, id: "S-GANTI", templateId: "tplBaru", replace: true, image: png, printJpeg: "data:image/jpeg;base64," + Buffer.from("JPG-BARU").toString("base64"), gif: gif("baru"), gifPlain: gif("polos") }, tok);
+    assert.strictEqual(rp1.status, 200, JSON.stringify(rp1.body)); assert.deepStrictEqual(rp1.body.made.sort(), ["final.png", "gifplain.gif", "print.jpg", "session.gif"]);
+    assert.strictEqual(fs.readFileSync(path.join(SG, "final.png"), "utf8"), "PNGX"); assert.strictEqual(fs.readFileSync(path.join(SG, "_asli", "final.png"), "utf8"), "PNG-LAMA");
+    assert.ok(!fs.existsSync(path.join(SG, "_asli", "gifplain.gif")), "yang tidak ada di awal tidak masuk _asli");
+    // ganti lagi: yang asli tetap yang pertama
+    await j("/api/session/rebuild", { date: today, id: "S-GANTI", templateId: "tplC", replace: true, image: "data:image/png;base64," + Buffer.from("PNG-C").toString("base64") }, tok);
+    assert.strictEqual(fs.readFileSync(path.join(SG, "_asli", "final.png"), "utf8"), "PNG-LAMA", "asli tidak tertimpa penggantian kedua");
+    const lst1 = (await j("/api/session/unfinished?date=" + today, null, tok)).body.sessions.find((x) => x.id === "S-GANTI");
+    assert.deepStrictEqual([lst1.replaced, lst1.templateId, lst1.originalTemplateId], [true, "tplC", "tplAsli"]);
+    // melengkapi (tanpa replace) tidak mengubah template / tidak menimpa
+    await j("/api/session/rebuild", { date: today, id: "S-GANTI", templateId: "tplZ", image: png }, tok);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(SG, "sesi.json"), "utf8")).templateId, "tplC", "lengkapi tidak mengganti template");
+    const rs = await j("/api/session/restore-original", { date: today, id: "S-GANTI" }, tok);
+    assert.strictEqual(rs.status, 200, JSON.stringify(rs.body));
+    assert.strictEqual(fs.readFileSync(path.join(SG, "final.png"), "utf8"), "PNG-LAMA"); assert.strictEqual(fs.readFileSync(path.join(SG, "print.jpg"), "utf8"), "JPG-LAMA"); assert.strictEqual(fs.readFileSync(path.join(SG, "session.gif"), "utf8"), "GIF89a-lama");
+    assert.ok(!fs.existsSync(path.join(SG, "gifplain.gif")), "file yang baru dibuat dihapus saat kembali"); assert.ok(!fs.existsSync(path.join(SG, "_asli")));
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(SG, "sesi.json"), "utf8")).templateId, "tplAsli");
+    assert.strictEqual((await j("/api/session/restore-original", { date: today, id: "S-GANTI" }, tok)).status, 409, "belum pernah diganti");
     // antrean cetak
     await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
     await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);

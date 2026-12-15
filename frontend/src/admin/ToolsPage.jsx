@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cleanupOrphanedFiles } from "../services/templateService";
-import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedBlobUrl, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
+import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedBlobUrl, fetchUnfinishedClip, saveRebuilt, restoreOriginal } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
@@ -32,7 +32,7 @@ function pickShots(s, count) { // foto per slot template (sama dengan yang dipak
   }
   return { use, slotIdx };
 }
-function SessionPreview({ s, tpl }) {
+function SessionPreview({ s, tpl, showPrev }) {
   const ref = React.useRef(null);
   const [vis, setVis] = useState(false);
   const [th, setTh] = useState(null);   // { [file]: dataUrl }
@@ -68,7 +68,7 @@ function SessionPreview({ s, tpl }) {
     return () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)); };
   }, [vis, s.date, s.id, hasKey]);
   useEffect(() => { // pratinjau hasil dengan template terpilih, dari gambar kecil
-    if (!th || !tpl || s.hasFinal) { setPrev(null); return; }
+    if (!th || !tpl || !showPrev) { setPrev(null); return; }
     let dead = false;
     (async () => {
       try {
@@ -79,7 +79,7 @@ function SessionPreview({ s, tpl }) {
       } catch { if (!dead) setPrev(null); }
     })();
     return () => { dead = true; };
-  }, [th, tpl?.id, s.hasFinal]);
+  }, [th, tpl?.id, showPrev]);
   return (
     <div ref={ref} className="mt-2 flex flex-wrap items-start gap-3">
       <div className="flex flex-wrap gap-1.5 max-w-full">
@@ -145,6 +145,19 @@ export default function ToolsPage() {
     if (resCfg.live !== false && (s.clips?.length ?? 0) > 0 && !h.video && !h.live) m.push("video Live");
     return m;
   }
+  const [rev, setRev] = useState(0); // naik tiap hasil berubah -> pratinjau dimuat ulang
+  async function restore(s) {
+    const key = `${s.date}/${s.id}`;
+    const nm = tpls.find((x) => x.id === s.originalTemplateId)?.name || "awal";
+    if (!confirm(`Kembalikan sesi ini ke template ${nm}?\n\nfinal.png, print.jpg, dan GIF versi sekarang akan diganti dengan versi aslinya dari folder "_asli".`)) return;
+    setRb((o) => ({ ...o, [key]: { busy: true } }));
+    try {
+      const r = await restoreOriginal(s.date, s.id);
+      await loadUnfinished(unf?.manual || undefined);
+      setRev((n) => n + 1);
+      setRb((o) => ({ ...o, [key]: { ok: true, restored: true, folder: null, made: [...(r?.restored || [])], note: "Sudah kembali ke template awal." } }));
+    } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
+  }
   const [manDate, setManDate] = useState("");
   const [arcDates, setArcDates] = useState([]);
   useEffect(() => { listArchiveDates().then(setArcDates).catch(() => {}); }, []);
@@ -158,6 +171,10 @@ export default function ToolsPage() {
     const tid = pick[key] || s.templateId || tpls[0]?.id;
     const t = tpls.find((x) => x.id === tid);
     if (!t) { setRb((o) => ({ ...o, [key]: { err: "Pilih template dulu." } })); return; }
+    // Folder yang sudah punya final.png: memilih template BERBEDA = ganti template (file lama diamankan di _asli, bisa dikembalikan); tanpa itu = hanya melengkapi yang kurang
+    const replaceMode = !!s.hasFinal && !!pick[key] && pick[key] !== s.templateId;
+    const unknownTpl = !!s.hasFinal && !replaceMode && !s.templateId; // template sesi tidak tercatat: GIF dibuat polos dari semua foto
+    if (replaceMode && !confirm(`Ganti template sesi ini ke "${t.name}"?\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
       const layers = t.layers ?? [];
@@ -166,7 +183,7 @@ export default function ToolsPage() {
       const { use, slotIdx } = pickShots(s, count);
       const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
       // Folder yang sudah punya final.png: pakai gambar ASLI itu (bukan susunan ulang) untuk print.jpg
-      const url = s.hasFinal ? await fetchUnfinishedPhoto(s.date, s.id, "final.png") : await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
+      const url = (s.hasFinal && !replaceMode) ? await fetchUnfinishedPhoto(s.date, s.id, "final.png") : await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
       // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
       const printJpeg = await new Promise((resolve, reject) => {
         const im = new Image();
@@ -200,7 +217,7 @@ export default function ToolsPage() {
       let R = { gif: true, gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true }, G = {};
       try { const st = await getAdminSettings(); R = { ...R, ...(st.result || {}) }; G = st.gif || {}; } catch { /* pakai bawaan */ }
       const gifW = G.width ?? 480, delay = G.frameDelayMs ?? 600;
-      const fromAll = use.length < 2 && R.gifAllTakes !== false && s.shots.length >= 2;
+      const fromAll = unknownTpl ? s.shots.length >= 2 : use.length < 2 && R.gifAllTakes !== false && s.shots.length >= 2;
       if (R.gif !== false && (use.length >= 2 || fromAll)) {
         try {
           const style = fromAll ? "plain" : R.gifStyle;
@@ -214,10 +231,14 @@ export default function ToolsPage() {
           }
         } catch { /* GIF opsional: hasil foto tetap disimpan */ }
       }
-      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(gifPlainUrl ? { gifPlain: gifPlainUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
-      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, gifUrl, made: r?.made || [], note: (liveNote ? liveNote + " " : "") + (s.shots.length > count && !s.idx ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "") } }));
+      const r = await saveRebuilt(s.date, s.id, t.id, url, { replace: replaceMode, printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(gifPlainUrl ? { gifPlain: gifPlainUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
+      const noteTxt = (liveNote ? liveNote + " " : "") + (replaceMode && !videoUrl && s.has?.video ? "Video Live lama tetap dipakai (klip tidak ada untuk dibuat ulang dengan template baru). " : "") + (unknownTpl ? "Template sesi tidak tercatat: GIF dibuat polos dari semua foto. " : "") + (!replaceMode && s.shots.length > count && !s.idx && !s.hasFinal ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "");
       const madeSet = new Set(r?.made || []);
-      setUnf((u) => u && ({ ...u, sessions: u.sessions.map((x) => (x.date === s.date && x.id === s.id ? { ...x, hasFinal: true, has: { ...(x.has || {}), final: true, print: !!x.has?.print || madeSet.has("print.jpg"), gif: !!x.has?.gif || madeSet.has("session.gif"), gifplain: !!x.has?.gifplain || madeSet.has("gifplain.gif"), video: !!x.has?.video || madeSet.has("video.mp4"), live: !!x.has?.live || madeSet.has("live.gif") } } : x)) }));
+      setPick((o) => { const n = { ...o }; delete n[key]; return n; });
+      if (unf?.manual) { await loadUnfinished(unf.manual); }
+      else setUnf((u) => u && ({ ...u, sessions: u.sessions.map((x) => (x.date === s.date && x.id === s.id ? { ...x, hasFinal: true, templateId: replaceMode || !x.templateId ? t.id : x.templateId, replaced: x.replaced || replaceMode, has: { ...(x.has || {}), final: true, print: !!x.has?.print || madeSet.has("print.jpg"), gif: !!x.has?.gif || madeSet.has("session.gif"), gifplain: !!x.has?.gifplain || madeSet.has("gifplain.gif"), video: !!x.has?.video || madeSet.has("video.mp4"), live: !!x.has?.live || madeSet.has("live.gif") } } : x)) }));
+      setRev((n) => n + 1);
+      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, made: r?.made || [], replaced: replaceMode, note: noteTxt } }));
     } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
   }
   async function cleanOldArchive() {
@@ -303,24 +324,36 @@ export default function ToolsPage() {
         {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">{unf.manual ? "Tidak ada folder sesi berisi foto di tanggal ini." : "Tidak ada sesi yang belum selesai. 👍"}</p>}
         {unf?.sessions?.map((s) => {
           const key = `${s.date}/${s.id}`, st2 = rb[key];
+          const chosen = pick[key] || s.templateId || (s.hasFinal ? "" : tpls[0]?.id);
+          const replaceMode = !!s.hasFinal && !!pick[key] && pick[key] !== s.templateId;
+          const miss = missingOf(s);
+          const nameOf = (id) => tpls.find((x) => x.id === id)?.name || "(template tidak ditemukan)";
+          const origId = s.originalTemplateId;
           return (
             <div key={key} className="mt-3 rounded-lg border border-[#DDE3EA] p-3 text-[13px]">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <b className="font-mono">{s.id}</b><span className="text-[#55606E]">{s.date} · {s.shots.length} foto</span>
+                {s.hasFinal && <span className="text-[#55606E]">Template sekarang: <b>{s.templateId ? nameOf(s.templateId) : "tidak tercatat"}</b></span>}
+                {s.replaced && <span className="rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[12px] font-bold text-[#B54708]">Template sudah diganti{origId ? ` · asli: ${nameOf(origId)}` : ""}</span>}
               </div>
-              <SessionPreview s={s} tpl={tpls.find((x) => x.id === (pick[key] || s.templateId || tpls[0]?.id))} />
+              <SessionPreview key={`${key}-${rev}`} s={s} tpl={tpls.find((x) => x.id === chosen)} showPrev={!s.hasFinal || replaceMode} />
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <select className="rounded border border-[#C7D0DA] px-2 py-1" value={pick[key] || s.templateId || ""} onChange={(e) => setPick((o) => ({ ...o, [key]: e.target.value }))}>
-                  {!s.templateId && <option value="">— pilih template —</option>}
-                  {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                <select className="rounded border border-[#C7D0DA] px-2 py-1" value={chosen || ""} onChange={(e) => setPick((o) => ({ ...o, [key]: e.target.value }))}>
+                  {!s.templateId && <option value="">{s.hasFinal ? "— template sekarang tidak tercatat —" : "— pilih template —"}</option>}
+                  {tpls.map((t) => <option key={t.id} value={t.id}>{t.id === origId ? "★ " : ""}{t.name}{t.id === origId ? " (template awal)" : ""}{s.hasFinal && t.id === s.templateId && t.id !== origId ? " (dipakai sekarang)" : ""}{s.hasFinal && t.id === s.templateId && t.id === origId ? " — dipakai sekarang" : ""}</option>)}
                 </select>
-                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || (s.hasFinal && missingOf(s).length === 0)}>{st2?.busy ? "Membuat…" : s.hasFinal ? (missingOf(s).length ? `Lengkapi yang kurang (${missingOf(s).join(", ")})` : "Semua file sudah lengkap") : st2?.ok ? "Selesai — buat ulang" : "Buat ulang hasil"}</Btn>
+                {replaceMode ? (
+                  <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy}>{st2?.busy ? "Mengganti…" : `Ganti template ke "${nameOf(pick[key])}"`}</Btn>
+                ) : (
+                  <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || (s.hasFinal && miss.length === 0)}>{st2?.busy ? "Membuat…" : s.hasFinal ? (miss.length ? `Lengkapi yang kurang (${miss.join(", ")})` : "Semua file sudah lengkap") : "Buat ulang hasil"}</Btn>
+                )}
+                {s.replaced && <Btn onClick={() => restore(s)} disabled={!!st2?.busy}>Kembalikan ke template awal{origId ? ` (${nameOf(origId)})` : ""}</Btn>}
               </div>
+              {replaceMode && <p className="mt-1 text-[12px] text-[#55606E]">Pratinjau template baru ada di atas. File lama disimpan di folder "_asli" dan bisa dikembalikan. Link/galeri yang sudah dikirim ke tamu tidak berubah.</p>}
               {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
               {st2?.ok && (
                 <div className="mt-2">
-                  <p className="text-[#067647]">Dibuat dan disimpan di <span className="break-all">{st2.folder}</span>: <b>{st2.made?.length ? st2.made.join(", ") : "tidak ada file baru (semua sudah lengkap)"}</b></p>
-                  <p className="text-[#55606E]">Video Live hanya bisa dibuat kalau klipnya tersimpan saat jepret (sesi baru yang macet sebelum selesai). Hasilnya tampil di atas.</p>
+                  <p className="text-[#067647]">{st2.restored ? "Dikembalikan ke template awal." : st2.replaced ? "Template diganti." : "Selesai."} {st2.made?.length ? <>File: <b>{st2.made.join(", ")}</b></> : "Tidak ada file baru (semua sudah lengkap)."}</p>
                   {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
                 </div>
               )}

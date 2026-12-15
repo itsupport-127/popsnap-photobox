@@ -2137,7 +2137,10 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
       let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
       const clips = [];
       try { for (const e of fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true })) { const m = /^klip-(\d{1,2})$/.exec(e.name); if (m && e.isDirectory() && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))) clips.push(Number(m[1])); } } catch { /* tanpa klip */ }
-      out.push({ date: d, id, templateId: info.templateId || null, hasFinal, has: { final: hasFinal, print: fs.existsSync(path.join(dir, "print.jpg")), gif: fs.existsSync(path.join(dir, "session.gif")), gifplain: fs.existsSync(path.join(dir, "gifplain.gif")), video: fs.existsSync(path.join(dir, "video.mp4")), live: fs.existsSync(path.join(dir, "live.gif")) }, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
+      let man = null; try { man = JSON.parse(fs.readFileSync(path.join(dir, "_asli", "manifest.json"), "utf8")); } catch { /* belum pernah diganti */ }
+      let tid = SAFE_ID.test(String(info.templateId ?? "")) ? info.templateId : null;
+      if (!tid && manualDate) { try { tid = db.prepare("SELECT template_id FROM sessions WHERE id = ?").get(id)?.template_id || null; } catch { /* */ } }
+      out.push({ date: d, id, templateId: tid, replaced: !!man, originalTemplateId: man ? man.originalTemplateId || null : (tid || null), hasFinal, has: { final: hasFinal, print: fs.existsSync(path.join(dir, "print.jpg")), gif: fs.existsSync(path.join(dir, "session.gif")), gifplain: fs.existsSync(path.join(dir, "gifplain.gif")), video: fs.existsSync(path.join(dir, "video.mp4")), live: fs.existsSync(path.join(dir, "live.gif")) }, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
       if (out.length >= 100) return res.json({ sessions: out, more: true });
     }
   }
@@ -2158,43 +2161,81 @@ app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req,
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return res.status(404).end();
   res.sendFile(file);
 });
+// Kembalikan hasil ke template awal: file lama dari _asli dipindah balik; file yang baru dibuat saat penggantian (tidak ada di awal) dihapus.
+app.post("/api/session/restore-original", requirePerm("tools.maintenance"), (req, res) => {
+  const dir = unfinishedDir(req.body?.date, req.body?.id);
+  if (!dir || !fs.existsSync(dir)) return res.status(404).json({ error: "Folder sesi tidak ditemukan." });
+  const adir = path.join(dir, "_asli");
+  let man; try { man = JSON.parse(fs.readFileSync(path.join(adir, "manifest.json"), "utf8")); } catch { return res.status(409).json({ error: "Sesi ini belum pernah diganti templatenya." }); }
+  const OK = new Set(["final.png", "print.jpg", "session.gif", "gifplain.gif", "video.mp4", "live.gif"]);
+  try {
+    const back = [], removed = [];
+    for (const name of man.replaced || []) {
+      if (!OK.has(name)) continue;
+      const f = path.join(dir, name);
+      if ((man.had || []).includes(name)) { fs.renameSync(path.join(adir, name), f); back.push(name); } // menimpa versi baru
+      else { fs.rmSync(f, { force: true }); removed.push(name); }
+    }
+    try { const sj = path.join(dir, "sesi.json"); const cur = JSON.parse(fs.readFileSync(sj, "utf8")); if (man.originalTemplateId) cur.templateId = man.originalTemplateId; cur.restoredAt = new Date().toISOString(); fs.writeFileSync(sj, JSON.stringify(cur)); } catch { /* */ }
+    // Hanya hapus _asli kalau semua file aslinya sudah kembali
+    const left = (man.had || []).filter((n) => fs.existsSync(path.join(adir, n)));
+    if (!left.length) fs.rmSync(adir, { recursive: true, force: true });
+    logActivity(req.user, "session.restore_template", String(req.body.id), { date: req.body.date }, req);
+    res.json({ ok: true, restored: back, removed, templateId: man.originalTemplateId || null });
+  } catch (e) { res.status(500).json({ error: "Gagal mengembalikan: " + e.message }); }
+});
 app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "60mb" }), (req, res) => {
   const dir = unfinishedDir(req.body?.date, req.body?.id);
   const m = DATA_IMG.exec(String(req.body?.image ?? ""));
   if (!dir) return res.status(400).json({ error: "Data tidak valid (butuh tanggal dan id sesi)." });
   if (!fs.existsSync(dir)) return res.status(404).json({ error: "Folder sesi tidak ditemukan." });
-  // final.png sudah ada: tidak ditimpa, tapi file yang HILANG (print.jpg, GIF, video Live) tetap boleh dilengkapi
+  // final.png sudah ada: tidak ditimpa, tapi file yang HILANG (print.jpg, GIF, video Live) tetap boleh dilengkapi.
+  // replace:true = GANTI TEMPLATE: file hasil yang dikirim menggantikan yang lama, dan yang lama disimpan dulu di <folder sesi>/_asli/ (bisa dikembalikan).
   const hasFinal = fs.existsSync(path.join(dir, "final.png"));
-  if (!hasFinal && (!m || m[1] !== "png")) return res.status(400).json({ error: "Data tidak valid (butuh gambar PNG)." });
+  const replace = req.body?.replace === true && hasFinal;
+  if ((!hasFinal || replace) && (!m || m[1] !== "png")) return res.status(400).json({ error: "Data tidak valid (butuh gambar PNG)." });
   try {
-    if (!hasFinal) fs.writeFileSync(path.join(dir, "final.png"), Buffer.from(m[2], "base64"));
-    // Tambahan (opsional, tidak menimpa yang sudah ada): print.jpg (versi cetak) dan session.gif (GIF dari foto-foto sesi)
-    const made = hasFinal ? [] : ["final.png"];
-    const mj = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.printJpeg ?? ""));
-    if (mj && !fs.existsSync(path.join(dir, "print.jpg"))) { fs.writeFileSync(path.join(dir, "print.jpg"), Buffer.from(mj[1], "base64")); made.push("print.jpg"); }
-    const mg = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.gif ?? ""));
-    if (mg && !fs.existsSync(path.join(dir, "session.gif"))) {
-      const gb = Buffer.from(mg[1], "base64");
-      if (gb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "session.gif"), gb); made.push("session.gif"); }
+    const made = [];
+    const adir = path.join(dir, "_asli"), mf = path.join(adir, "manifest.json");
+    let man = null; try { man = JSON.parse(fs.readFileSync(mf, "utf8")); } catch { /* belum pernah diganti */ }
+    const sj = path.join(dir, "sesi.json"); let cur = {}; try { cur = JSON.parse(fs.readFileSync(sj, "utf8")); } catch { /* tanpa catatan */ }
+    if (replace && !man) {
+      let orig = SAFE_ID.test(String(cur.templateId ?? "")) ? cur.templateId : null;
+      if (!orig) { try { orig = db.prepare("SELECT template_id FROM sessions WHERE id = ?").get(String(req.body.id))?.template_id || null; } catch { /* */ } }
+      fs.mkdirSync(adir, { recursive: true });
+      man = { at: new Date().toISOString(), originalTemplateId: orig, had: [], replaced: [] };
     }
-    const mp = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.gifPlain ?? ""));
-    if (mp && !fs.existsSync(path.join(dir, "gifplain.gif"))) {
-      const pb = Buffer.from(mp[1], "base64");
-      if (pb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "gifplain.gif"), pb); made.push("gifplain.gif"); }
+    // Tulis satu file hasil. Biasa: tidak menimpa. Ganti template: file lama dipindah ke _asli (hanya pada penggantian pertama) lalu ditimpa.
+    const put = (name, buf) => {
+      const f = path.join(dir, name);
+      if (fs.existsSync(f)) {
+        if (!replace) return;
+        if (!man.had.includes(name) && !man.replaced.includes(name)) { fs.renameSync(f, path.join(adir, name)); man.had.push(name); }
+      }
+      fs.writeFileSync(f, buf);
+      if (replace && !man.replaced.includes(name)) man.replaced.push(name);
+      made.push(name);
+    };
+    if (!hasFinal || replace) put("final.png", Buffer.from(m[2], "base64"));
+    const mj = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.printJpeg ?? ""));
+    if (mj) put("print.jpg", Buffer.from(mj[1], "base64"));
+    const gifs = [["gif", "session.gif"], ["gifPlain", "gifplain.gif"], ["liveGif", "live.gif"]];
+    for (const [k, name] of gifs) {
+      const mm = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.[k] ?? ""));
+      if (!mm) continue;
+      const gb = Buffer.from(mm[1], "base64");
+      if (gb.slice(0, 4).toString("latin1") === "GIF8") put(name, gb);
     }
     const mv = /^data:video\/mp4;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.video ?? ""));
-    if (mv && !fs.existsSync(path.join(dir, "video.mp4"))) {
-      const vb = Buffer.from(mv[1], "base64");
-      if (vb.slice(4, 8).toString("latin1") === "ftyp") { fs.writeFileSync(path.join(dir, "video.mp4"), vb); made.push("video.mp4"); }
-    }
-    const ml = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.liveGif ?? ""));
-    if (ml && !fs.existsSync(path.join(dir, "live.gif"))) {
-      const lb = Buffer.from(ml[1], "base64");
-      if (lb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "live.gif"), lb); made.push("live.gif"); }
-    }
-    try { const sf = path.join(dir, "sesi.json"); let cur = {}; try { cur = JSON.parse(fs.readFileSync(sf, "utf8")); } catch { /* */ } fs.writeFileSync(sf, JSON.stringify({ ...cur, rebuiltAt: new Date().toISOString(), templateId: req.body?.templateId || cur.templateId })); } catch { /* */ }
-    logActivity(req.user, "session.rebuild", String(req.body.id), { date: req.body.date }, req);
-    res.json({ ok: true, folder: dir, made });
+    if (mv) { const vb = Buffer.from(mv[1], "base64"); if (vb.slice(4, 8).toString("latin1") === "ftyp") put("video.mp4", vb); }
+    if (replace) fs.writeFileSync(mf, JSON.stringify(man));
+    try {
+      const next = { ...cur, rebuiltAt: new Date().toISOString() };
+      if (!hasFinal || replace) next.templateId = SAFE_ID.test(String(req.body?.templateId ?? "")) ? req.body.templateId : cur.templateId; // melengkapi file saja: template tidak diubah
+      fs.writeFileSync(sj, JSON.stringify(next));
+    } catch { /* */ }
+    logActivity(req.user, replace ? "session.replace_template" : "session.rebuild", String(req.body.id), { date: req.body.date, template: replace ? req.body.templateId : undefined }, req);
+    res.json({ ok: true, folder: dir, made, replaced: replace });
   } catch (e) { res.status(500).json({ error: "Gagal menyimpan hasil: " + e.message }); }
 });
 
