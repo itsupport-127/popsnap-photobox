@@ -20,8 +20,13 @@ export async function cleanArchive(olderThanDays) {
 export const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n || 0} B`);
 
 // ---- Sesi belum selesai (foto ada, final.png tidak jadi): daftar + buat ulang hasil ----
-export async function listUnfinished(days = 14) {
-  const res = await fetch(`${API_BASE}/api/session/unfinished?days=${days}`, { headers: authHeader() });
+export async function listArchiveDates() {
+  const res = await fetch(`${API_BASE}/api/session/archive-dates`, { headers: authHeader() });
+  if (!res.ok) return [];
+  return (await res.json()).dates || [];
+}
+export async function listUnfinished(days = 14, date = null) {
+  const res = await fetch(`${API_BASE}/api/session/unfinished?days=${days}${date ? `&date=${encodeURIComponent(date)}` : ""}`, { headers: authHeader() });
   if (handleAuthError(res.status)) return { sessions: [], more: false };
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal membaca daftar sesi.");
   return res.json(); // { sessions:[{date,id,templateId,shots:[{n,file}],at}], more }

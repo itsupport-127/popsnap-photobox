@@ -2118,26 +2118,35 @@ const shotFiles = (dir) => {
 app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) => {
   const days = Math.max(1, Math.min(60, Math.round(Number(req.query.days) || 14)));
   const root = outputDir(), since = new Date(Date.now() - days * 864e5), out = [];
+  // Mode manual: ?date=YYYY-MM-DD -> semua folder sesi tanggal itu (umur berapa pun), termasuk yang sudah punya final.png (ditandai hasFinal)
+  const manualDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date ?? "")) ? String(req.query.date) : null;
   let dates = []; try { dates = fs.readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { /* belum ada folder */ }
+  if (manualDate) dates = dates.filter((d) => d === manualDate);
   const cut = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
   for (const d of dates) {
-    if (d < cut) break;
+    if (!manualDate && d < cut) break;
     let ids = []; try { ids = fs.readdirSync(path.join(root, d)); } catch { continue; }
     for (const id of ids) {
       if (!SAFE_ID.test(id) || /^TEST-/.test(id)) continue;
       const dir = path.join(root, d, id);
-      if (fs.existsSync(path.join(dir, "final.png"))) continue;
+      const hasFinal = fs.existsSync(path.join(dir, "final.png"));
+      if (hasFinal && !manualDate) continue;
       const shots = shotFiles(dir);
       if (!shots.length) continue;
       let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
       let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
       const clips = [];
       try { for (const e of fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true })) { const m = /^klip-(\d{1,2})$/.exec(e.name); if (m && e.isDirectory() && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))) clips.push(Number(m[1])); } } catch { /* tanpa klip */ }
-      out.push({ date: d, id, templateId: info.templateId || null, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
+      out.push({ date: d, id, templateId: info.templateId || null, hasFinal, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
       if (out.length >= 100) return res.json({ sessions: out, more: true });
     }
   }
   res.json({ sessions: out, more: false });
+});
+// Daftar tanggal yang punya folder sesi (untuk pilihan manual)
+app.get("/api/session/archive-dates", requirePerm("tools.maintenance"), (req, res) => {
+  let dates = []; try { dates = fs.readdirSync(outputDir()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, 400); } catch { /* belum ada */ }
+  res.json({ dates });
 });
 app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
   const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");

@@ -52,6 +52,14 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     assert.strictEqual((await phk("tangkapan/klip-0/f-0002.jpg")).status, 200);
     assert.strictEqual((await phk("tangkapan/klip-0/meta.json")).status, 200);
     for (const bad of ["tangkapan/../sesi.json", "tangkapan/klip-0/../../sesi.json", "../sesi.json", "tangkapan/./foto-1.jpg/x/y"]) assert.ok([400, 404].includes((await phk(bad)).status), "path berbahaya ditolak: " + bad);
+    // mode manual: pilih tanggal -> semua folder sesi (termasuk yang sudah ada final.png, ditandai hasFinal)
+    mk("S-SUDAH", { "final.png": "PNG", "raw/shot-1.jpg": "x" });
+    const man = (await j("/api/session/unfinished?date=" + today, null, tok)).body.sessions;
+    assert.strictEqual(man.find((x) => x.id === "S-SUDAH")?.hasFinal, true);
+    assert.ok(man.some((x) => x.id === "S-BARU" && !x.hasFinal));
+    assert.ok(!(await j("/api/session/unfinished?days=14", null, tok)).body.sessions.some((x) => x.id === "S-SUDAH"), "mode otomatis tetap menyembunyikan yang sudah selesai");
+    assert.deepStrictEqual((await j("/api/session/unfinished?date=2001-01-01", null, tok)).body.sessions, []);
+    assert.ok((await j("/api/session/archive-dates", null, tok)).body.dates.includes(today));
     // antrean cetak
     await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
     await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);

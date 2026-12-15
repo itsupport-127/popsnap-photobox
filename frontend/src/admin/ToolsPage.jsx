@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cleanupOrphanedFiles } from "../services/templateService";
-import { cleanArchive, fmtBytes, getStorage, listUnfinished, fetchUnfinishedPhoto, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
+import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
@@ -45,8 +45,12 @@ export default function ToolsPage() {
   const [tpls, setTpls] = useState([]);
   const [pick, setPick] = useState({});
   const [rb, setRb] = useState({});
-  async function loadUnfinished() {
-    try { const [u, t] = await Promise.all([listUnfinished(14), listTemplates()]); setUnf(u); setTpls(Array.isArray(t) ? t : []); setRb({}); }
+  const [manDate, setManDate] = useState("");
+  const [arcDates, setArcDates] = useState([]);
+  useEffect(() => { listArchiveDates().then(setArcDates).catch(() => {}); }, []);
+  async function loadUnfinished(date) {
+    const d = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+    try { const [u, t] = await Promise.all([listUnfinished(14, d), listTemplates()]); if (d) u.manual = d; setUnf(u); setTpls(Array.isArray(t) ? t : []); setRb({}); }
     catch (e) { setUnf({ sessions: [], more: false, error: e.message }); }
   }
   async function rebuild(s) {
@@ -174,9 +178,18 @@ export default function ToolsPage() {
       </Card>
 
       <Card title="SESI BELUM SELESAI" hint="Foto sudah dijepret tapi hasil akhirnya (final.png) tidak jadi, misalnya aplikasi mati saat render. Foto aman di folder arsip; di sini hasilnya bisa dibuat ulang dengan template (tanpa filter / stiker pilihan tamu). Hasil disimpan sebagai final.png di folder sesi untuk dikirim ke pelanggan.">
-        <Btn onClick={loadUnfinished}>{unf ? "Muat ulang daftar" : "Cari sesi (14 hari terakhir)"}</Btn>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn onClick={() => loadUnfinished()}>{unf && !unf.manual ? "Muat ulang daftar" : "Cari otomatis (14 hari terakhir)"}</Btn>
+          <span className="text-[12px] text-[#55606E]">atau pilih manual:</span>
+          <select className="rounded border border-[#C7D0DA] px-2 py-1 text-[13px]" value={manDate} onChange={(e) => setManDate(e.target.value)}>
+            <option value="">— pilih tanggal folder —</option>
+            {arcDates.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <Btn onClick={() => manDate && loadUnfinished(manDate)} disabled={!manDate}>Tampilkan folder tanggal ini</Btn>
+        </div>
+        {unf?.manual && <p className="mt-2 text-[12px] text-[#55606E]">Semua folder sesi tanggal {unf.manual}. Folder yang sudah punya final.png tidak bisa dibuat ulang (tidak ditimpa).</p>}
         {unf?.error && <p className="mt-2 text-[13px] text-[#B42318]">{unf.error}</p>}
-        {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">Tidak ada sesi yang belum selesai. 👍</p>}
+        {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">{unf.manual ? "Tidak ada folder sesi berisi foto di tanggal ini." : "Tidak ada sesi yang belum selesai. 👍"}</p>}
         {unf?.sessions?.map((s) => {
           const key = `${s.date}/${s.id}`, st2 = rb[key];
           return (
@@ -189,7 +202,7 @@ export default function ToolsPage() {
                   {!s.templateId && <option value="">— pilih template —</option>}
                   {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
-                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || !!st2?.ok}>{st2?.busy ? "Membuat…" : st2?.ok ? "Selesai" : "Buat ulang hasil"}</Btn>
+                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || !!st2?.ok || !!s.hasFinal}>{st2?.busy ? "Membuat…" : st2?.ok ? "Selesai" : s.hasFinal ? "Sudah ada final.png" : "Buat ulang hasil"}</Btn>
               </div>
               {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
               {st2?.ok && (
