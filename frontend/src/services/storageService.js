@@ -37,6 +37,11 @@ export async function fetchUnfinishedPhoto(date, id, file) { // -> data URL
   const blob = await res.blob();
   return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 }
+export async function fetchUnfinishedBlobUrl(date, id, file) { // -> blob URL (untuk GIF / video di pratinjau)
+  const res = await fetch(`${API_BASE}/api/session/unfinished/photo?date=${encodeURIComponent(date)}&id=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`, { headers: authHeader() });
+  if (!res.ok) return null;
+  return URL.createObjectURL(await res.blob());
+}
 export async function fetchUnfinishedClip(date, id, n) { // -> { frames:[{t,blob}], shutterT, fps } | null
   const base = `${API_BASE}/api/session/unfinished/photo?date=${encodeURIComponent(date)}&id=${encodeURIComponent(id)}&file=`;
   const mr = await fetch(base + encodeURIComponent(`tangkapan/klip-${n}/meta.json`), { headers: authHeader() });

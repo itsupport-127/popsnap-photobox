@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-template",
   "version": 1,
-  "savedAt": "2026-12-15T10:45:47.270Z",
+  "savedAt": "2026-12-15T10:56:01.251Z",
   "row": {
     "id": "A5Bho4VHxOftFJyBzAmOY",
     "name": "test",
@@ -18,7 +18,7 @@
     "paper_size": "4x6",
     "orientation": "landscape",
     "dpi": 300,
-    "favorite": 0,
+    "favorite": 1,
     "animated": 0
   }
 }

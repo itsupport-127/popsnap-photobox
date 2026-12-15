@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { cleanupOrphanedFiles } from "../services/templateService";
-import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
+import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedBlobUrl, fetchUnfinishedClip, saveRebuilt } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
 import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import { photoSlotPlan } from "../utils/templatePhotos";
-import { buildAnimatedAssets } from "../utils/animate";
+import { buildAnimatedAssets, buildRevealGif } from "../utils/animate";
 import { putClip, clearClips } from "../utils/clipStore";
 import { getAdminSettings } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
@@ -37,6 +37,8 @@ function SessionPreview({ s, tpl }) {
   const [vis, setVis] = useState(false);
   const [th, setTh] = useState(null);   // { [file]: dataUrl }
   const [fin, setFin] = useState(null); // final.png yang sudah ada
+  const [more, setMore] = useState({}); // isi folder lain: print.jpg, session.gif, gifplain.gif, video.mp4 / live.gif
+  const hasKey = JSON.stringify(s.has || {});
   const [prev, setPrev] = useState(null);
   useEffect(() => {
     const el = ref.current; if (!el) return;
@@ -53,6 +55,18 @@ function SessionPreview({ s, tpl }) {
     })();
     return () => { dead = true; };
   }, [vis, s.date, s.id, s.hasFinal, s.shots.length]);
+  useEffect(() => { // file hasil lain yang sudah ada di folder
+    if (!vis) return; let dead = false; const urls = [];
+    (async () => {
+      const o = {};
+      const h = s.has || {};
+      if (h.print) o.print = await thumbOf(s.date, s.id, "print.jpg", 400);
+      for (const [k, f] of [["gif", "session.gif"], ["gifplain", "gifplain.gif"]]) if (h[k]) { const u = await fetchUnfinishedBlobUrl(s.date, s.id, f); if (u) { urls.push(u); o[k] = u; } }
+      if (h.video || h.live) { const f = h.video ? "video.mp4" : "live.gif"; const u = await fetchUnfinishedBlobUrl(s.date, s.id, f); if (u) { urls.push(u); o.video = u; o.videoIsGif = f === "live.gif"; } }
+      if (!dead) setMore(o);
+    })();
+    return () => { dead = true; urls.forEach((u) => URL.revokeObjectURL(u)); };
+  }, [vis, s.date, s.id, hasKey]);
   useEffect(() => { // pratinjau hasil dengan template terpilih, dari gambar kecil
     if (!th || !tpl || s.hasFinal) { setPrev(null); return; }
     let dead = false;
@@ -74,6 +88,10 @@ function SessionPreview({ s, tpl }) {
           : <div key={x.file} className="h-20 w-14 rounded border border-dashed border-[#C7D0DA] bg-[#F4F7FA]" />)}
       </div>
       {s.hasFinal && fin && <div><p className="text-[11px] text-[#55606E]">Hasil (final.png)</p><img src={fin} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+      {more.print && <div><p className="text-[11px] text-[#55606E]">print.jpg</p><img src={more.print} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+      {more.gif && <div><p className="text-[11px] text-[#55606E]">session.gif</p><img src={more.gif} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+      {more.gifplain && <div><p className="text-[11px] text-[#55606E]">gifplain.gif</p><img src={more.gifplain} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
+      {more.video && <div><p className="text-[11px] text-[#55606E]">{more.videoIsGif ? "live.gif" : "video.mp4 (Live)"}</p>{more.videoIsGif ? <img src={more.video} alt="" className="h-40 rounded border border-[#DDE3EA]" /> : <video src={more.video} controls loop muted playsInline className="h-40 rounded border border-[#DDE3EA]" />}</div>}
       {prev && <div><p className="text-[11px] text-[#55606E]">Pratinjau dengan template ini</p><img src={prev} alt="" className="h-40 rounded border border-[#DDE3EA]" /></div>}
     </div>
   );
@@ -113,6 +131,20 @@ export default function ToolsPage() {
   const [tpls, setTpls] = useState([]);
   const [pick, setPick] = useState({});
   const [rb, setRb] = useState({});
+  const [resCfg, setResCfg] = useState({ gif: true, gifStyle: "template", live: true });
+  useEffect(() => { getAdminSettings().then((st) => setResCfg((c) => ({ ...c, ...(st.result || {}) }))).catch(() => {}); }, []);
+  // File hasil yang masih kurang di folder (sesuai pengaturan GIF & Video) dan memang bisa dibuat dari isi folder
+  function missingOf(s) {
+    const h = s.has || {}, m = [];
+    if (!h.final) m.push("final.png");
+    if (!h.print) m.push("print.jpg");
+    if (resCfg.gif !== false && (s.shots?.length ?? 0) >= 2) {
+      if (!h.gif) m.push("session.gif");
+      if (resCfg.gifStyle === "both" && !h.gifplain) m.push("gifplain.gif");
+    }
+    if (resCfg.live !== false && (s.clips?.length ?? 0) > 0 && !h.video && !h.live) m.push("video Live");
+    return m;
+  }
   const [manDate, setManDate] = useState("");
   const [arcDates, setArcDates] = useState([]);
   useEffect(() => { listArchiveDates().then(setArcDates).catch(() => {}); }, []);
@@ -133,7 +165,8 @@ export default function ToolsPage() {
       // Posisi foto asli (retake menimpa posisi yang sama): pakai catatan sesi.json kalau ada, kalau tidak: foto pertama sesuai jumlah slot
       const { use, slotIdx } = pickShots(s, count);
       const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
-      const url = await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
+      // Folder yang sudah punya final.png: pakai gambar ASLI itu (bukan susunan ulang) untuk print.jpg
+      const url = s.hasFinal ? await fetchUnfinishedPhoto(s.date, s.id, "final.png") : await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
       // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
       const printJpeg = await new Promise((resolve, reject) => {
         const im = new Image();
@@ -141,7 +174,7 @@ export default function ToolsPage() {
         im.onerror = () => reject(new Error("Gagal membuat print.jpg."));
         im.src = url;
       });
-      let gifUrl = null, videoUrl = null, liveGifUrl = null, liveNote = "";
+      let gifUrl = null, gifPlainUrl = null, videoUrl = null, liveGifUrl = null, liveNote = "";
       const toDataUrl = (blob) => new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
       // Live / GIF bergerak dari klip yang tersimpan di disk (hanya sesi yang dijepret setelah fitur "Simpan klip Live" aktif, mode webcam)
       if ((s.clips || []).length > 0) {
@@ -161,15 +194,30 @@ export default function ToolsPage() {
         } catch (e) { liveNote = "Live gagal dibuat: " + (e?.message || e); }
         finally { clearClips(); }
       }
-      if (use.length >= 2) {
+      // GIF: ikut Pengaturan > GIF & Video > Hasil Akhir > "Gaya GIF" (sama dengan layar hasil): template = foto muncul satu per satu DI DALAM template
+      // (session.gif), plain = hanya foto bergantian (session.gif), both = keduanya (session.gif di dalam template + gifplain.gif polos).
+      // Template 1 slot: GIF polos dari semua jepretan (kalau ada >= 2 dan "GIF dari semua jepretan" tidak dimatikan).
+      let R = { gif: true, gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true }, G = {};
+      try { const st = await getAdminSettings(); R = { ...R, ...(st.result || {}) }; G = st.gif || {}; } catch { /* pakai bawaan */ }
+      const gifW = G.width ?? 480, delay = G.frameDelayMs ?? 600;
+      const fromAll = use.length < 2 && R.gifAllTakes !== false && s.shots.length >= 2;
+      if (R.gif !== false && (use.length >= 2 || fromAll)) {
         try {
-          const blob = await encodeGif(await Promise.all(photos.map((u) => dataUrlToImageData(u, 480))), 600);
-          gifUrl = await toDataUrl(blob);
+          const style = fromAll ? "plain" : R.gifStyle;
+          const plainSrc = fromAll ? await Promise.all(s.shots.slice(0, 12).map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file))) : photos;
+          const plain = async () => toDataUrl(await encodeGif(await Promise.all(plainSrc.map((u) => dataUrlToImageData(u, gifW))), delay));
+          if (style === "plain") gifUrl = await plain();
+          else {
+            const main = await buildRevealGif({ template: t, chosen: photos, editorState: { filter: "none", mirror: false }, width: Math.min(gifW, 600), delayMs: delay, holdMs: R.gifHoldMs ?? 1800 });
+            if (main) gifUrl = await toDataUrl(main);
+            if (style === "both") gifPlainUrl = await plain();
+          }
         } catch { /* GIF opsional: hasil foto tetap disimpan */ }
       }
-      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
+      const r = await saveRebuilt(s.date, s.id, t.id, url, { printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(gifPlainUrl ? { gifPlain: gifPlainUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
       setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, url, gifUrl, made: r?.made || [], note: (liveNote ? liveNote + " " : "") + (s.shots.length > count && !s.idx ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "") } }));
-      setUnf((u) => u && ({ ...u }));
+      const madeSet = new Set(r?.made || []);
+      setUnf((u) => u && ({ ...u, sessions: u.sessions.map((x) => (x.date === s.date && x.id === s.id ? { ...x, hasFinal: true, has: { ...(x.has || {}), final: true, print: !!x.has?.print || madeSet.has("print.jpg"), gif: !!x.has?.gif || madeSet.has("session.gif"), gifplain: !!x.has?.gifplain || madeSet.has("gifplain.gif"), video: !!x.has?.video || madeSet.has("video.mp4"), live: !!x.has?.live || madeSet.has("live.gif") } } : x)) }));
     } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
   }
   async function cleanOldArchive() {
@@ -250,7 +298,7 @@ export default function ToolsPage() {
           </select>
           <Btn onClick={() => manDate && loadUnfinished(manDate)} disabled={!manDate}>Tampilkan folder tanggal ini</Btn>
         </div>
-        {unf?.manual && <p className="mt-2 text-[12px] text-[#55606E]">Semua folder sesi tanggal {unf.manual}. Folder yang sudah punya final.png tidak bisa dibuat ulang (tidak ditimpa).</p>}
+        {unf?.manual && <p className="mt-2 text-[12px] text-[#55606E]">Semua folder sesi tanggal {unf.manual}. Folder yang sudah punya final.png: final.png tidak ditimpa, tombol hanya melengkapi file yang hilang (print.jpg, GIF, Live).</p>}
         {unf?.error && <p className="mt-2 text-[13px] text-[#B42318]">{unf.error}</p>}
         {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">{unf.manual ? "Tidak ada folder sesi berisi foto di tanggal ini." : "Tidak ada sesi yang belum selesai. 👍"}</p>}
         {unf?.sessions?.map((s) => {
@@ -266,19 +314,14 @@ export default function ToolsPage() {
                   {!s.templateId && <option value="">— pilih template —</option>}
                   {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
-                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || !!st2?.ok || !!s.hasFinal}>{st2?.busy ? "Membuat…" : st2?.ok ? "Selesai" : s.hasFinal ? "Sudah ada final.png" : "Buat ulang hasil"}</Btn>
+                <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || (s.hasFinal && missingOf(s).length === 0)}>{st2?.busy ? "Membuat…" : s.hasFinal ? (missingOf(s).length ? `Lengkapi yang kurang (${missingOf(s).join(", ")})` : "Semua file sudah lengkap") : st2?.ok ? "Selesai — buat ulang" : "Buat ulang hasil"}</Btn>
               </div>
               {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
               {st2?.ok && (
                 <div className="mt-2">
-                  <p className="text-[#067647]">Dibuat dan disimpan di <span className="break-all">{st2.folder}</span>: <b>{(st2.made || ["final.png"]).join(", ")}</b></p>
-                  <p className="text-[#55606E]">Video Live dibuat ulang dari klip yang tersimpan saat jepret (hanya sesi baru, mode webcam). Kalau tidak ada klip, hanya foto, print.jpg, dan GIF dari foto-foto sesi.</p>
+                  <p className="text-[#067647]">Dibuat dan disimpan di <span className="break-all">{st2.folder}</span>: <b>{st2.made?.length ? st2.made.join(", ") : "tidak ada file baru (semua sudah lengkap)"}</b></p>
+                  <p className="text-[#55606E]">Video Live hanya bisa dibuat kalau klipnya tersimpan saat jepret (sesi baru yang macet sebelum selesai). Hasilnya tampil di atas.</p>
                   {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
-                  <a href={st2.url} download={`${s.id}.png`} className="mt-1 inline-block font-bold text-[#0B5FFF] underline">Unduh gambar</a>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <img src={st2.url} alt="" className="max-h-48 rounded border border-[#DDE3EA]" />
-                    {st2.gifUrl && <img src={st2.gifUrl} alt="GIF" className="max-h-48 rounded border border-[#DDE3EA]" />}
-                  </div>
                 </div>
               )}
             </div>

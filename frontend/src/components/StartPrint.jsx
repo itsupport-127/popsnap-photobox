@@ -20,9 +20,10 @@ async function toDataUrl(url) {
 
 export default function StartPrint({ onClose }) {
   const pcfg = printingCfg() || {};
-  const price = pcfg.price || 0;
-  const payMethod = pcfg.payMethod || "qris";
   const payment = appConfig.settings?.payment || {};
+  // Pembayaran "Tanpa pembayaran" (Admin > Pembayaran): booth tidak menarik uang, jadi cetak dengan kode juga gratis (tanpa harga / bayar)
+  const price = payment.free ? 0 : (pcfg.price || 0);
+  const payMethod = pcfg.payMethod || "qris";
   const qrisOk = typeof navigator === "undefined" || navigator.onLine !== false ? (payment.qrisUsable ?? !!payment.methods?.includes("qris")) : false;
   const opts = price <= 0 ? ["free"] : [payMethod !== "cash" && qrisOk ? "qris" : null, payMethod !== "qris" ? "cash" : null].filter(Boolean);
 

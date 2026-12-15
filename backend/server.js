@@ -2137,7 +2137,7 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
       let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
       const clips = [];
       try { for (const e of fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true })) { const m = /^klip-(\d{1,2})$/.exec(e.name); if (m && e.isDirectory() && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))) clips.push(Number(m[1])); } } catch { /* tanpa klip */ }
-      out.push({ date: d, id, templateId: info.templateId || null, hasFinal, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
+      out.push({ date: d, id, templateId: info.templateId || null, hasFinal, has: { final: hasFinal, print: fs.existsSync(path.join(dir, "print.jpg")), gif: fs.existsSync(path.join(dir, "session.gif")), gifplain: fs.existsSync(path.join(dir, "gifplain.gif")), video: fs.existsSync(path.join(dir, "video.mp4")), live: fs.existsSync(path.join(dir, "live.gif")) }, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
       if (out.length >= 100) return res.json({ sessions: out, more: true });
     }
   }
@@ -2151,7 +2151,7 @@ app.get("/api/session/archive-dates", requirePerm("tools.maintenance"), (req, re
 app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
   const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");
   const parts = f.split("/");
-  const okTop = parts.length === 1 && (f === "final.png" || f === "print.jpg"); // hasil jadi (untuk pratinjau di daftar)
+  const okTop = parts.length === 1 && ["final.png", "print.jpg", "session.gif", "gifplain.gif", "video.mp4", "live.gif"].includes(f); // hasil jadi (untuk pratinjau di daftar)
   const okName = okTop || /^(tangkapan|raw)$/.test(parts[0]) && parts.length >= 2 && parts.length <= 3 && parts.every((x) => /^[\w.-]+$/.test(x) && x !== "." && x !== "..") && (parts.length === 2 || /^klip-\d{1,2}$/.test(parts[1]));
   if (!dir || !okName) return res.status(400).end();
   const file = path.join(dir, f);
@@ -2161,19 +2161,26 @@ app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req,
 app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "60mb" }), (req, res) => {
   const dir = unfinishedDir(req.body?.date, req.body?.id);
   const m = DATA_IMG.exec(String(req.body?.image ?? ""));
-  if (!dir || !m || m[1] !== "png") return res.status(400).json({ error: "Data tidak valid (butuh tanggal, id sesi, dan gambar PNG)." });
+  if (!dir) return res.status(400).json({ error: "Data tidak valid (butuh tanggal dan id sesi)." });
   if (!fs.existsSync(dir)) return res.status(404).json({ error: "Folder sesi tidak ditemukan." });
-  if (fs.existsSync(path.join(dir, "final.png"))) return res.status(409).json({ error: "Sesi ini sudah punya final.png." });
+  // final.png sudah ada: tidak ditimpa, tapi file yang HILANG (print.jpg, GIF, video Live) tetap boleh dilengkapi
+  const hasFinal = fs.existsSync(path.join(dir, "final.png"));
+  if (!hasFinal && (!m || m[1] !== "png")) return res.status(400).json({ error: "Data tidak valid (butuh gambar PNG)." });
   try {
-    fs.writeFileSync(path.join(dir, "final.png"), Buffer.from(m[2], "base64"));
+    if (!hasFinal) fs.writeFileSync(path.join(dir, "final.png"), Buffer.from(m[2], "base64"));
     // Tambahan (opsional, tidak menimpa yang sudah ada): print.jpg (versi cetak) dan session.gif (GIF dari foto-foto sesi)
-    const made = ["final.png"];
+    const made = hasFinal ? [] : ["final.png"];
     const mj = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.printJpeg ?? ""));
     if (mj && !fs.existsSync(path.join(dir, "print.jpg"))) { fs.writeFileSync(path.join(dir, "print.jpg"), Buffer.from(mj[1], "base64")); made.push("print.jpg"); }
     const mg = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.gif ?? ""));
     if (mg && !fs.existsSync(path.join(dir, "session.gif"))) {
       const gb = Buffer.from(mg[1], "base64");
       if (gb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "session.gif"), gb); made.push("session.gif"); }
+    }
+    const mp = /^data:image\/gif;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.gifPlain ?? ""));
+    if (mp && !fs.existsSync(path.join(dir, "gifplain.gif"))) {
+      const pb = Buffer.from(mp[1], "base64");
+      if (pb.slice(0, 4).toString("latin1") === "GIF8") { fs.writeFileSync(path.join(dir, "gifplain.gif"), pb); made.push("gifplain.gif"); }
     }
     const mv = /^data:video\/mp4;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.video ?? ""));
     if (mv && !fs.existsSync(path.join(dir, "video.mp4"))) {
