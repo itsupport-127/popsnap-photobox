@@ -188,6 +188,9 @@ app.use(cors());
 // Hasil sesi = gambar akhir + SEMUA foto mentah (data URL). Kamera beresolusi tinggi (4K / DSLR) bisa melewati 50 MB, jadi
 // khusus rute ini batasnya longgar (server ini hanya menerima dari booth sendiri di komputer yang sama).
 app.use("/api/session/finish", express.json({ limit: "400mb" }));
+// Batas yang tertulis di rute-rute ini harus berlaku: parser global 50 MB di bawah akan menolak lebih dulu kalau tidak didahulukan
+app.use(["/api/session/shots", "/api/session/rebuild"], express.json({ limit: "100mb" }));
+app.use("/api/session/capture-backup", express.json({ limit: "60mb" }));
 app.use(express.json({ limit: "50mb" })); // rute lain
 app.use("/uploads", express.static(path.join(config.dataDir, "uploads")));
 
@@ -1993,7 +1996,16 @@ function sessionExpiry() {
 }
 
 function archiveFolder(id) {
-  const folder = path.join(outputDir(), localDate(), id);
+  // Sesi yang melewati tengah malam tetap memakai folder tanggal awalnya (id sesi unik), bukan terpecah ke tanggal baru
+  const today = localDate();
+  let folder = path.join(outputDir(), today, id);
+  if (!fs.existsSync(folder)) {
+    for (let k = 1; k <= 2; k++) {
+      const d = new Date(Date.now() - k * 864e5), ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const old = path.join(outputDir(), ds, id);
+      if (fs.existsSync(old)) { folder = old; break; }
+    }
+  }
   fs.mkdirSync(folder, { recursive: true });
   scheduleEventMirror(id, folder);
   return folder;
@@ -2015,6 +2027,17 @@ function scheduleEventMirror(id, folder) {
       } catch (e) { console.error("[event] salinan folder event gagal:", e.message); }
     }, 5000).unref?.() ?? 0);
   } catch { /* opsional */ }
+}
+
+// Setelah ganti template / kembalikan: perbarui salinan file yang sudah ada di folder event (tanpa menunggu sesi diproses lagi)
+function refreshEventMirror(id, folder, names) {
+  try {
+    if (settingsStore.load().general?.eventFolder === false || testRun.isTestSession(id)) return;
+    const r = db.prepare("SELECT event_id FROM sessions WHERE id = ?").get(id);
+    const ev = require("./events");
+    const name = r?.event_id ? ev.nameOf(r.event_id) : (ev.current()?.name || "");
+    if (name) require("./eventFolders").refreshFiles({ outRoot: outputDir(), eventName: name, srcDir: folder, names });
+  } catch (e) { console.error("[event] segarkan salinan folder event gagal:", e.message); }
 }
 
 // Booth offline? Layar akhir lalu tanpa QR (foto dikirim CS lewat WhatsApp setelah diupload). Pengaturan: Tampilan > Mode offline.
@@ -2076,6 +2099,16 @@ app.post("/api/session/capture-backup", express.json({ limit: "60mb" }), (req, r
   } catch (e) { console.error("[output] Gagal simpan salinan foto:", e.message); res.status(500).json({ error: "Gagal menyimpan salinan foto." }); }
 });
 
+// Sesi sudah punya hasil akhir di arsip (folder tangkapan sudah dibersihkan) -> salinan pengaman / klip yang terlambat diabaikan
+function sessionAlreadyFinal(id) {
+  try {
+    for (let k = 0; k <= 2; k++) {
+      const d = new Date(Date.now() - k * 864e5), ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (fs.existsSync(path.join(outputDir(), ds, id, "final.png"))) return true;
+    }
+  } catch { /* anggap belum */ }
+  return false;
+}
 // Klip live per foto (frame JPEG kecil) disimpan ke disk saat dijepret, supaya Video Live / GIF bisa dibuat ulang kalau aplikasi mati sebelum layar hasil.
 // Format badan: [4 byte panjang header][header JSON {fps, shutterT, ts:[...], sizes:[...]}][JPEG 1][JPEG 2]...  -> tangkapan/klip-<n>/f-0001.jpg + meta.json
 // Folder tangkapan dihapus otomatis saat sesi selesai normal (sama dengan salinan foto), jadi tidak menumpuk.
@@ -2084,6 +2117,7 @@ app.post("/api/session/clip-backup", express.raw({ type: () => true, limit: "80m
   if (!SAFE_ID.test(id) || !(n >= 0 && n <= 39)) return res.status(400).json({ error: "Data tidak valid." });
   if (settingsStore.load().general?.clipBackup === false) return res.json({ ok: true, skipped: "dimatikan" });
   if (testRun.isTestSession(id)) return res.json({ ok: true, skipped: true });
+  if (sessionAlreadyFinal(id)) return res.json({ ok: true, skipped: "sesi sudah selesai" }); // klip terlambat tidak boleh menghidupkan lagi folder tangkapan
   const b = req.body;
   try {
     if (!Buffer.isBuffer(b) || b.length < 8) return res.status(400).json({ error: "Badan kosong." });
@@ -2115,11 +2149,11 @@ const shotFiles = (dir) => {
   }
   return out.sort((a, b) => a.n - b.n);
 };
-app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) => {
-  const days = Math.max(1, Math.min(60, Math.round(Number(req.query.days) || 14)));
+function scanSessions(daysIn, manualIn) {
+  const days = Math.max(1, Math.min(60, Math.round(Number(daysIn) || 14)));
   const root = outputDir(), since = new Date(Date.now() - days * 864e5), out = [];
   // Mode manual: ?date=YYYY-MM-DD -> semua folder sesi tanggal itu (umur berapa pun), termasuk yang sudah punya final.png (ditandai hasFinal)
-  const manualDate = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date ?? "")) ? String(req.query.date) : null;
+  const manualDate = /^\d{4}-\d{2}-\d{2}$/.test(String(manualIn ?? "")) ? String(manualIn) : null;
   let dates = []; try { dates = fs.readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse(); } catch { /* belum ada folder */ }
   if (manualDate) dates = dates.filter((d) => d === manualDate);
   const cut = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
@@ -2130,9 +2164,13 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
       if (!SAFE_ID.test(id) || /^TEST-/.test(id)) continue;
       const dir = path.join(root, d, id);
       const hasFinal = fs.existsSync(path.join(dir, "final.png"));
-      if (hasFinal && !manualDate) continue;
       const shots = shotFiles(dir);
       if (!shots.length) continue;
+      // Mode otomatis juga memunculkan hasil yang KURANG LENGKAP (sudah ada final.png tapi GIF belum ada, padahal fitur GIF aktif) untuk 3 hari terakhir
+      const gifOn = settingsStore.load().result?.gif !== false;
+      const c3 = new Date(Date.now() - 3 * 864e5), cut3 = `${c3.getFullYear()}-${String(c3.getMonth() + 1).padStart(2, "0")}-${String(c3.getDate()).padStart(2, "0")}`;
+      const lacksGif = hasFinal && gifOn && shots.length >= 2 && d >= cut3 && !fs.existsSync(path.join(dir, "session.gif")) && !fs.existsSync(path.join(dir, "_asli"));
+      if (hasFinal && !manualDate && !lacksGif) continue;
       let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
       let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
       const clips = [];
@@ -2140,12 +2178,26 @@ app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) 
       let man = null; try { man = JSON.parse(fs.readFileSync(path.join(dir, "_asli", "manifest.json"), "utf8")); } catch { /* belum pernah diganti */ }
       let tid = SAFE_ID.test(String(info.templateId ?? "")) ? info.templateId : null;
       if (!tid && manualDate) { try { tid = db.prepare("SELECT template_id FROM sessions WHERE id = ?").get(id)?.template_id || null; } catch { /* */ } }
-      out.push({ date: d, id, templateId: tid, replaced: !!man, originalTemplateId: man ? man.originalTemplateId || null : (tid || null), hasFinal, has: { final: hasFinal, print: fs.existsSync(path.join(dir, "print.jpg")), gif: fs.existsSync(path.join(dir, "session.gif")), gifplain: fs.existsSync(path.join(dir, "gifplain.gif")), video: fs.existsSync(path.join(dir, "video.mp4")), live: fs.existsSync(path.join(dir, "live.gif")) }, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
-      if (out.length >= 100) return res.json({ sessions: out, more: true });
+      out.push({ date: d, id, templateId: tid, replaced: !!man, originalTemplateId: man ? man.originalTemplateId || null : (tid || null), hasFinal, incomplete: !!lacksGif, has: { final: hasFinal, print: fs.existsSync(path.join(dir, "print.jpg")), gif: fs.existsSync(path.join(dir, "session.gif")), gifplain: fs.existsSync(path.join(dir, "gifplain.gif")), video: fs.existsSync(path.join(dir, "video.mp4")), live: fs.existsSync(path.join(dir, "live.gif")) }, idx: info.idx || null, clips: clips.sort((a, b) => a - b), shots, at });
+      if (out.length >= 100) return { sessions: out, more: true };
     }
   }
-  res.json({ sessions: out, more: false });
-});
+  return { sessions: out, more: false };
+}
+app.get("/api/session/unfinished", requirePerm("tools.maintenance"), (req, res) => res.json(scanSessions(req.query.days, req.query.date)));
+// Ringkasan untuk Remote Booth: sesi yang SUDAH tidak aktif (>20 menit sejak file terakhir) tapi hasilnya belum jadi / kurang lengkap. Di-cache 60 dtk.
+let healthCache = { at: 0, v: null };
+function sessionHealth() {
+  if (healthCache.v && Date.now() - healthCache.at < 60000) return healthCache.v;
+  let v = null;
+  try {
+    const list = scanSessions(14, null).sessions.filter((x) => !x.at || Date.now() - Date.parse(x.at) > 20 * 60000);
+    v = { unfinished: list.filter((x) => !x.hasFinal).length, incomplete: list.filter((x) => x.hasFinal && x.incomplete).length };
+  } catch { /* abaikan */ }
+  healthCache = { at: Date.now(), v };
+  return v;
+}
+
 // Daftar tanggal yang punya folder sesi (untuk pilihan manual)
 app.get("/api/session/archive-dates", requirePerm("tools.maintenance"), (req, res) => {
   let dates = []; try { dates = fs.readdirSync(outputDir()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, 400); } catch { /* belum ada */ }
@@ -2173,9 +2225,13 @@ app.post("/api/session/restore-original", requirePerm("tools.maintenance"), (req
     for (const name of man.replaced || []) {
       if (!OK.has(name)) continue;
       const f = path.join(dir, name);
-      if ((man.had || []).includes(name)) { fs.renameSync(path.join(adir, name), f); back.push(name); } // menimpa versi baru
-      else { fs.rmSync(f, { force: true }); removed.push(name); }
+      if ((man.had || []).includes(name)) {
+        const src = path.join(adir, name);
+        if (fs.existsSync(src)) { fs.renameSync(src, f); back.push(name); } // menimpa versi baru
+        // sudah dikembalikan pada percobaan sebelumnya (atau hilang): lewati, jangan macet
+      } else { fs.rmSync(f, { force: true }); removed.push(name); }
     }
+    refreshEventMirror(String(req.body.id), dir, [...back, ...removed]);
     try { const sj = path.join(dir, "sesi.json"); const cur = JSON.parse(fs.readFileSync(sj, "utf8")); if (man.originalTemplateId) cur.templateId = man.originalTemplateId; cur.restoredAt = new Date().toISOString(); fs.writeFileSync(sj, JSON.stringify(cur)); } catch { /* */ }
     // Hanya hapus _asli kalau semua file aslinya sudah kembali
     const left = (man.had || []).filter((n) => fs.existsSync(path.join(adir, n)));
@@ -2204,14 +2260,19 @@ app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json(
       if (!orig) { try { orig = db.prepare("SELECT template_id FROM sessions WHERE id = ?").get(String(req.body.id))?.template_id || null; } catch { /* */ } }
       fs.mkdirSync(adir, { recursive: true });
       man = { at: new Date().toISOString(), originalTemplateId: orig, had: [], replaced: [] };
+      fs.writeFileSync(mf, JSON.stringify(man)); // catatan lebih dulu: kalau proses terhenti, file asli tetap bisa dikembalikan
     }
+    const saveMan = () => fs.writeFileSync(mf, JSON.stringify(man));
     // Tulis satu file hasil. Biasa: tidak menimpa. Ganti template: file lama dipindah ke _asli (hanya pada penggantian pertama) lalu ditimpa.
     const put = (name, buf) => {
       const f = path.join(dir, name);
       if (fs.existsSync(f)) {
         if (!replace) return;
-        if (!man.had.includes(name) && !man.replaced.includes(name)) { fs.renameSync(f, path.join(adir, name)); man.had.push(name); }
-      }
+        if (!man.had.includes(name) && !man.replaced.includes(name)) {
+          man.had.push(name); man.replaced.push(name); saveMan(); // dicatat SEBELUM dipindah
+          fs.renameSync(f, path.join(adir, name));
+        }
+      } else if (replace && !man.replaced.includes(name)) { man.replaced.push(name); saveMan(); }
       fs.writeFileSync(f, buf);
       if (replace && !man.replaced.includes(name)) man.replaced.push(name);
       made.push(name);
@@ -2228,7 +2289,7 @@ app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json(
     }
     const mv = /^data:video\/mp4;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.video ?? ""));
     if (mv) { const vb = Buffer.from(mv[1], "base64"); if (vb.slice(4, 8).toString("latin1") === "ftyp") put("video.mp4", vb); }
-    if (replace) fs.writeFileSync(mf, JSON.stringify(man));
+    if (replace) { saveMan(); refreshEventMirror(String(req.body.id), dir, made); }
     try {
       const next = { ...cur, rebuiltAt: new Date().toISOString() };
       if (!hasFinal || replace) next.templateId = SAFE_ID.test(String(req.body?.templateId ?? "")) ? req.body.templateId : cur.templateId; // melengkapi file saja: template tidak diubah
@@ -2869,6 +2930,7 @@ cloud.start();
 // Remote Booth (opsional, mati kalau belum diatur): sambung KELUAR ke server popsnap-remote. Lihat remoteAgent.js.
 const remoteAgent = require("./remoteAgent");
 remoteAgent.mount(app, requirePerm);
+remoteAgent.setSessionHealth(sessionHealth);
 // Alat yang boleh dipanggil dari Remote Booth (daftar tetap, dicek lagi oleh remoteSpec.validateTool)
 remoteAgent.registerTool("templates.list", () => ({ ok: true, message: "Daftar template dibaca", data: { templates: db.prepare("SELECT id, name, category, price, favorite FROM templates ORDER BY favorite DESC, category, name").all().map((t) => ({ id: t.id, name: t.name, category: t.category, price: t.price, live: !!t.favorite })) } }));
 remoteAgent.registerTool("templates.prices", (p) => {

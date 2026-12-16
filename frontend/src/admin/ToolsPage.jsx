@@ -13,15 +13,16 @@ import { useOverview } from "./AdminApp";
 import { Btn, Card, Page, StatusDot } from "./ui";
 // ---- Pratinjau sesi belum selesai: foto-foto + hasil dengan template terpilih (gambar kecil, dimuat satu per satu saat kartu terlihat) ----
 let thumbQ = Promise.resolve();
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("waktu habis")), ms))]);
 const thumbOf = (date, id, file, w = 600) => new Promise((resolve) => {
-  thumbQ = thumbQ.then(async () => {
+  thumbQ = thumbQ.then(() => withTimeout((async () => {
     try {
       const url = await fetchUnfinishedPhoto(date, id, file);
       const bmp = await createImageBitmap(await (await fetch(url)).blob(), { resizeWidth: w, resizeQuality: "medium" });
       const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height; c.getContext("2d").drawImage(bmp, 0, 0); bmp.close?.();
       resolve(c.toDataURL("image/jpeg", 0.8));
     } catch { resolve(null); }
-  });
+  })(), 20000).catch(() => resolve(null))); // satu gambar yang macet tidak boleh menahan semua pratinjau
 });
 function pickShots(s, count) { // foto per slot template (sama dengan yang dipakai saat membuat ulang)
   let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
@@ -145,6 +146,22 @@ export default function ToolsPage() {
     if (resCfg.live !== false && (s.clips?.length ?? 0) > 0 && !h.video && !h.live) m.push("video Live");
     return m;
   }
+  // Lengkapi SEMUA: satu per satu (berat untuk PC, jadi berurutan). Hanya sesi yang templatenya diketahui / sudah punya final.png; sisanya dilewati.
+  const [batch, setBatch] = useState(null); // { i, total, skipped, done }
+  const stopBatch = React.useRef(false);
+  async function runAll() {
+    const list = (unf?.sessions || []).filter((s) => (s.hasFinal ? missingOf(s).length > 0 : !!s.templateId && tpls.some((t) => t.id === s.templateId)));
+    const skipped = (unf?.sessions || []).filter((s) => !s.hasFinal && !(s.templateId && tpls.some((t) => t.id === s.templateId))).length;
+    if (!list.length) { setBatch({ i: 0, total: 0, skipped, done: true }); return; }
+    stopBatch.current = false;
+    setBatch({ i: 0, total: list.length, skipped, done: false });
+    for (let k = 0; k < list.length; k++) {
+      if (stopBatch.current) break;
+      setBatch((b) => ({ ...b, i: k + 1 }));
+      try { await rebuild(list[k], { batch: true }); } catch { /* lanjut ke sesi berikutnya */ }
+    }
+    setBatch((b) => ({ ...b, done: true, stopped: stopBatch.current }));
+  }
   const [rev, setRev] = useState(0); // naik tiap hasil berubah -> pratinjau dimuat ulang
   async function restore(s) {
     const key = `${s.date}/${s.id}`;
@@ -166,15 +183,17 @@ export default function ToolsPage() {
     try { const [u, t] = await Promise.all([listUnfinished(14, d), listTemplates()]); if (d) u.manual = d; setUnf(u); setTpls(Array.isArray(t) ? t : []); setRb({}); }
     catch (e) { setUnf({ sessions: [], more: false, error: e.message }); }
   }
-  async function rebuild(s) {
+  async function rebuild(s, opt = {}) {
     const key = `${s.date}/${s.id}`;
     const tid = pick[key] || s.templateId || tpls[0]?.id;
     const t = tpls.find((x) => x.id === tid);
     if (!t) { setRb((o) => ({ ...o, [key]: { err: "Pilih template dulu." } })); return; }
     // Folder yang sudah punya final.png: memilih template BERBEDA = ganti template (file lama diamankan di _asli, bisa dikembalikan); tanpa itu = hanya melengkapi yang kurang
-    const replaceMode = !!s.hasFinal && !!pick[key] && pick[key] !== s.templateId;
+    const replaceMode = !opt.batch && !!s.hasFinal && !!pick[key] && pick[key] !== s.templateId;
     const unknownTpl = !!s.hasFinal && !replaceMode && !s.templateId; // template sesi tidak tercatat: GIF dibuat polos dari semua foto
-    if (replaceMode && !confirm(`Ganti template sesi ini ke "${t.name}"?\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
+    let warnFoto = "";
+    if (replaceMode && !s.idx) { const cnt = Math.max(1, photoSlotPlan(t.layers ?? []).count); if (s.shots.length > cnt) warnFoto = `\n\nPERHATIAN: sesi ini punya ${s.shots.length} foto, template baru ${cnt} slot, dan tidak ada catatan foto mana yang dipilih tamu. Dipakai ${cnt} foto pertama; periksa pratinjau dulu (kalau tamu pernah foto ulang, bisa berbeda dari hasil sebelumnya).`; }
+    if (replaceMode && !confirm(`Ganti template sesi ini ke "${t.name}"?${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
       const layers = t.layers ?? [];
@@ -319,6 +338,13 @@ export default function ToolsPage() {
           </select>
           <Btn onClick={() => manDate && loadUnfinished(manDate)} disabled={!manDate}>Tampilkan folder tanggal ini</Btn>
         </div>
+        {unf && !unf.error && unf.sessions.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Btn onClick={runAll} disabled={!!batch && !batch.done}>Lengkapi semua yang kurang</Btn>
+            {batch && !batch.done && <Btn onClick={() => { stopBatch.current = true; }}>Berhenti setelah yang ini</Btn>}
+            {batch && <span className="text-[12px] text-[#55606E]">{batch.done ? (batch.total ? `Selesai ${batch.stopped ? "(dihentikan)" : ""}: ${batch.total} sesi diproses.` : "Tidak ada yang perlu dilengkapi.") : `Memproses ${batch.i} dari ${batch.total}… (jangan tutup halaman ini)`}{batch.skipped ? ` ${batch.skipped} sesi dilewati karena templatenya tidak diketahui — pilih template lalu proses manual.` : ""}</span>}
+          </div>
+        )}
         {unf?.manual && <p className="mt-2 text-[12px] text-[#55606E]">Semua folder sesi tanggal {unf.manual}. Folder yang sudah punya final.png: final.png tidak ditimpa, tombol hanya melengkapi file yang hilang (print.jpg, GIF, Live).</p>}
         {unf?.error && <p className="mt-2 text-[13px] text-[#B42318]">{unf.error}</p>}
         {unf && !unf.error && unf.sessions.length === 0 && <p className="mt-2 text-[13px] text-[#55606E]">{unf.manual ? "Tidak ada folder sesi berisi foto di tanggal ini." : "Tidak ada sesi yang belum selesai. 👍"}</p>}

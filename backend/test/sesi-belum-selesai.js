@@ -100,6 +100,26 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     assert.ok(!fs.existsSync(path.join(SG, "gifplain.gif")), "file yang baru dibuat dihapus saat kembali"); assert.ok(!fs.existsSync(path.join(SG, "_asli")));
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(SG, "sesi.json"), "utf8")).templateId, "tplAsli");
     assert.strictEqual((await j("/api/session/restore-original", { date: today, id: "S-GANTI" }, tok)).status, 409, "belum pernah diganti");
+    // ketahanan: catatan _asli ditulis sebelum file dipindah; restore bisa diulang; klip terlambat setelah final diabaikan
+    mk("S-TAHAN", { "final.png": "ASLI1", "print.jpg": "JPG1", "raw/shot-1.jpg": "x", "raw/shot-2.jpg": "y" });
+    const ST = path.join(OUT, today, "S-TAHAN");
+    await j("/api/session/rebuild", { date: today, id: "S-TAHAN", templateId: "t2", replace: true, image: png, printJpeg: "data:image/jpeg;base64," + Buffer.from("JPG2").toString("base64") }, tok);
+    const mfst = JSON.parse(fs.readFileSync(path.join(ST, "_asli", "manifest.json"), "utf8"));
+    assert.deepStrictEqual([mfst.had.sort(), mfst.replaced.sort()], [["final.png", "print.jpg"], ["final.png", "print.jpg"]]);
+    // simulasi percobaan kembalikan yang terputus: final.png asli sudah kembali, print.jpg belum
+    fs.renameSync(path.join(ST, "_asli", "final.png"), path.join(ST, "final.png"));
+    const rs2 = await j("/api/session/restore-original", { date: today, id: "S-TAHAN" }, tok);
+    assert.strictEqual(rs2.status, 200, "restore bisa diulang walau sebagian sudah kembali");
+    assert.strictEqual(fs.readFileSync(path.join(ST, "print.jpg"), "utf8"), "JPG1"); assert.strictEqual(fs.readFileSync(path.join(ST, "final.png"), "utf8"), "ASLI1");
+    assert.ok(!fs.existsSync(path.join(ST, "_asli")));
+    const late = await postClip("sessionId=S-TAHAN&n=0", Buffer.concat([len, head, ...fr]));
+    assert.strictEqual(late.status, 200); assert.ok(!fs.existsSync(path.join(ST, "tangkapan")), "klip terlambat tidak menghidupkan folder tangkapan");
+    // hasil kurang lengkap: sudah ada final.png tapi GIF belum ada -> muncul di daftar otomatis (ditandai incomplete)
+    mk("S-KURANG", { "final.png": "PNG", "raw/shot-1.jpg": "a", "raw/shot-2.jpg": "b" });
+    const kur = (await j("/api/session/unfinished?days=14", null, tok)).body.sessions.find((x) => x.id === "S-KURANG");
+    assert.ok(kur && kur.hasFinal && kur.incomplete, "kurang GIF terdeteksi");
+    fs.writeFileSync(path.join(OUT, today, "S-KURANG", "session.gif"), "GIF89a-z");
+    assert.ok(!(await j("/api/session/unfinished?days=14", null, tok)).body.sessions.some((x) => x.id === "S-KURANG"), "lengkap -> hilang dari daftar");
     // antrean cetak
     await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
     await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);

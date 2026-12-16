@@ -4,6 +4,7 @@ import { useOverview } from "./AdminApp";
 import { can } from "../services/authService";
 import PaymentModeCard from "./PaymentModeCard";
 import StorageBanner from "./StorageBanner";
+import SessionHealthBanner from "./SessionHealthBanner";
 import { Icon } from "./editorKit";
 import { Page } from "./ui";
 
@@ -48,6 +49,7 @@ export default function AdminHome({ user }) {
       )}
 
       <StorageBanner />
+      {can(user, "tools.maintenance") && <SessionHealthBanner />}
 
       <PaymentModeCard canEdit={can(user, "payment.mode")} />
 

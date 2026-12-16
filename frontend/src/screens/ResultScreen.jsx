@@ -59,7 +59,8 @@ export default function ResultScreen({ session, dispatch }) {
   const [shareUrl, setShareUrl] = useState(null); // halaman unduh /s/<token> (template animasi)
   const [animating, setAnimating] = useState(false);
   // Cetak: tombol PRINT (pilih jumlah salinan) + cetak otomatis sekali per sesi
-  const pcfg = printingCfg();
+  // Pembayaran "Tanpa pembayaran" (Admin > Pembayaran): booth tidak menarik uang, jadi Add Print juga gratis (tanpa harga / bayar)
+  const pcfg = appConfig.settings?.payment?.free ? { ...printingCfg(), price: 0 } : printingCfg();
   const canPrint = isPhoto && !!pcfg?.enabled; // printer belum dipilih = printer bawaan Windows
   const [step, setStep] = useState("main"); // main = layar hasil | copies = pilih jumlah Add Print | pay = bayar QRIS Add Print
   const [copiesN, setCopiesN] = useState(1);

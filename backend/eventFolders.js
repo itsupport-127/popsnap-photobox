@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path");
 
 const ROOT_NAME = "_EVENT";
-const SKIP = new Set(["tangkapan", "sesi.json"]); // salinan pengaman & catatan internal tidak perlu di folder event
+const SKIP = new Set(["tangkapan", "sesi.json", "_asli"]); // salinan pengaman & catatan internal tidak perlu di folder event
 
 /** Nama event -> nama folder aman untuk Windows. */
 function safeName(name) {
@@ -39,4 +39,20 @@ function mirrorSession({ outRoot, eventName, srcDir }) {
   return n;
 }
 
-module.exports = { mirrorSession, safeName, ROOT_NAME };
+/** Ganti template: timpa salinan file yang berubah (hapus tautan lama lalu tautkan/salin versi baru). */
+function refreshFiles({ outRoot, eventName, srcDir, names }) {
+  const en = safeName(eventName);
+  if (!en || !fs.existsSync(srcDir)) return 0;
+  const id = path.basename(srcDir), date = path.basename(path.dirname(srcDir));
+  const dst = path.join(outRoot, ROOT_NAME, en, `${date}_${id}`);
+  let n = 0;
+  for (const name of names) {
+    const sp = path.join(srcDir, name), dp = path.join(dst, name);
+    if (SKIP.has(name) || !fs.existsSync(sp) || !fs.existsSync(dp)) continue; // hanya file yang memang sudah ada di folder event
+    try { fs.rmSync(dp, { force: true }); } catch { continue; }
+    if (linkOrCopy(sp, dp)) n++;
+  }
+  return n;
+}
+
+module.exports = { mirrorSession, refreshFiles, safeName, ROOT_NAME };

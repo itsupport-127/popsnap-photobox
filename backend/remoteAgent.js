@@ -64,12 +64,14 @@ function today() {
 function diskBrief() {
   try { const f = require("fs").statfsSync(require("./config").dataDir); const t = f.blocks * f.bsize; return { freeGB: Math.round((f.bavail * f.bsize) / 1e8) / 10, totalGB: Math.round(t / 1e8) / 10 }; } catch { return null; }
 }
+let sessionHealthFn = null;
+function setSessionHealth(fn) { sessionHealthFn = fn; }
 function info() {
   const s = settingsStore.load();
   const cam = { webcam: "Webcam", dslr: "DSLR (digiCamControl)", canon: "Canon (langsung)", nikon: "Nikon (langsung)" }[s.camera?.mode] || s.camera?.mode || "-";
   let pending = null; try { pending = cloud.status().pending; } catch { /* */ }
   let ev = null; try { const c = require("./events").current(); ev = c ? { name: c.name, since: c.started_at } : null; } catch { /* */ }
-  return { printQueue: (() => { try { return require("./printQueue").get(); } catch { return null; } })(), event: ev, camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
+  return { sessionHealth: (() => { try { return sessionHealthFn ? sessionHealthFn() : null; } catch { return null; } })(), printQueue: (() => { try { return require("./printQueue").get(); } catch { return null; } })(), event: ev, camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
 }
 function txPayload() {
   let rows = []; try { rows = cloud.recent(60); } catch { /* */ }
@@ -248,4 +250,4 @@ function mount(app, requirePerm) {
 const sessionActive = () => frontAlive() && !!st.ui.screen && st.ui.screen !== "WELCOME";
 /** Layar kiosk hidup dan sedang di layar Start (tidak ada tamu). */
 const frontIdle = () => frontAlive() && st.ui.screen === "WELCOME";
-module.exports = { sessionActive, frontIdle, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };
+module.exports = { setSessionHealth, sessionActive, frontIdle, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };
