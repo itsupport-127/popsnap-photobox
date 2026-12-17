@@ -16,6 +16,7 @@ import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW }
 import { photoSlotPlan } from "../utils/templatePhotos";
 import TemplatePicker from "./TemplatePicker";
 import TemplateBundleExport from "./TemplateBundleExport";
+import TemplateBulkDelete from "./TemplateBulkDelete";
 import { buildZipExport, exportFileName, parseImportFile, parseBundleFile, parseDslrFolder, dataUrlToFile, printTestCopy } from "./templateIO";
 import { chooseSaveTarget, chooseOpenFile } from "./saveFile";
 import {
@@ -114,6 +115,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   const importDirRef = useRef(null);
   const pileRef = useRef({ picks: 0, files: [] }); // gabungan beberapa pemilihan folder (Windows hanya mengizinkan satu folder per dialog)
   const [bundleExport, setBundleExport] = useState(false); // dialog "Ekspor banyak template"
+  const [bulkDelete, setBulkDelete] = useState(false); // dialog "Hapus banyak template"
   const [bulkAsk, setBulkAsk] = useState(null); // beberapa template dari folder dslrBooth, menunggu kategori / harga
   const [busyMsg, setBusyMsg] = useState(null);
   const [toast, setToast] = useState(null);
@@ -704,6 +706,16 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     }
   }
 
+  function handleBulkDeleted(ids) {
+    const gone = new Set(ids);
+    const remaining = templates.filter((t) => !gone.has(t.id));
+    setTemplates(remaining);
+    if (activeId && gone.has(activeId)) {
+      if (remaining.length) openTemplate(remaining[0]);
+      else { docRef.current = null; setDoc(null); setActiveId(null); setDirty(false); }
+    }
+  }
+
   async function handleCleanupFiles() {
     setUserMenuOpen(false);
     if (!confirm("Bersihkan file yang sudah tidak dipakai template mana pun? Sebaiknya dijalankan saat tidak ada pelanggan yang sedang sesi foto.")) return;
@@ -1024,6 +1036,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
         <ToolbarButton icon="upload" label="Export Banyak" onClick={() => setBundleExport(true)} disabled={!templates.length} />
         <ToolbarButton icon="printer" label="Print Test Copy" onClick={handlePrintTest} disabled={!doc} />
         <ToolbarButton icon="trash" label="Delete Template" onClick={handleDeleteTemplate} disabled={!doc} />
+        <ToolbarButton icon="trash" label="Hapus Banyak" onClick={() => setBulkDelete(true)} disabled={!templates.length} />
 
         <div className="flex-1 flex flex-col items-center gap-1 min-w-0 max-[1100px]:order-last max-[1100px]:basis-full max-[1100px]:flex-none max-[1100px]:flex-row max-[1100px]:justify-center max-[1100px]:gap-3">
           <TemplatePicker
@@ -1283,6 +1296,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
           <div className="flex justify-end mt-4"><button onClick={() => setImportReport(null)} className="px-4 py-2 bg-[#E02843] hover:bg-[#B81E36] text-white">OK</button></div>
         </Modal>
       )}
+      {bulkDelete && <TemplateBulkDelete templates={templates} onDeleted={handleBulkDeleted} onBackup={() => { setBulkDelete(false); setBundleExport(true); }} onClose={() => setBulkDelete(false)} />}
       {bundleExport && <TemplateBundleExport templates={templates} toDoc={docFromTemplate} onClose={() => setBundleExport(false)} onToast={showToast} />}
       {bulkAsk && <BulkImportModal ask={bulkAsk} categories={categories} onManageCategories={() => setCatManager(true)} onClose={() => { setBulkAsk(null); resetPile(); }} onAddMore={addMoreFolders} onConfirm={(v) => finishBulkImport(bulkAsk.items, v)} />}
       {importAsk && <ImportAskModal parsed={importAsk} categories={categories} onManageCategories={() => setCatManager(true)} onClose={() => setImportAsk(null)} onConfirm={(v) => finishImport(importAsk, v)} />}

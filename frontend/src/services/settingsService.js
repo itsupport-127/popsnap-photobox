@@ -69,6 +69,10 @@ export const resetPrintCount = () => request("/api/print/reset", { method: "POST
 export const getOverview = () => request("/api/admin/overview");
 
 export const listVouchers = () => request("/api/voucher/list");
+/** Daftar dengan filter: { status, q, limit } -> { items, total } */
+export const listVouchersFiltered = ({ status = "", q = "", limit = 100 } = {}) => request(`/api/voucher/list?${new URLSearchParams({ meta: "1", status, q, limit: String(limit) })}`);
+export const voidVouchers = (codes) => request("/api/voucher/void-many", { method: "POST", body: { codes } });
+export const updateVoucher = (code, body) => request(`/api/voucher/${encodeURIComponent(code)}`, { method: "PUT", body });
 // expiryDays: 0 = selamanya | maxUses: 0 = tak terbatas (kosongkan/undefined = ikut default server)
 export const generateVouchers = ({ count = 1, note = "", expiryDays, maxUses } = {}) => request("/api/voucher/generate", { method: "POST", body: { count, note, expiryDays, maxUses } });
 /** Unduh semua voucher sebagai berkas CSV. */

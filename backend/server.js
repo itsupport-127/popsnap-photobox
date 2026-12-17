@@ -1775,9 +1775,54 @@ app.post("/api/voucher/generate", requirePerm("voucher.manage"), (req, res) => {
   res.json({ code: codes[0], codes, expiresAt, maxUses: opts.maxUses ?? 1 });
 });
 
+// Daftar voucher. Tanpa parameter = 100 terbaru (bentuk lama: array). Dengan meta=1: { items, total } + filter status / q (kode, catatan, referensi) / limit (maks 1000).
 app.get("/api/voucher/list", requirePerm("voucher.manage"), (req, res) => {
-  const rows = db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC LIMIT 100").all();
-  res.json(rows.map(formatVoucher));
+  const rows = db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC").all();
+  if (req.query.meta !== "1") return res.json(rows.slice(0, 100).map(formatVoucher));
+  const status = ["active", "used", "expired", "voided"].includes(String(req.query.status)) ? String(req.query.status) : "";
+  const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 40);
+  const limit = Math.min(1000, Math.max(1, Math.round(Number(req.query.limit)) || 100));
+  let items = rows.map(formatVoucher);
+  if (status) items = items.filter((v) => v.status === status);
+  if (q) items = items.filter((v) => [v.code, v.note, v.reference].some((x) => String(x ?? "").toLowerCase().includes(q)));
+  res.json({ items: items.slice(0, limit), total: items.length });
+});
+
+// Batalkan banyak voucher sekaligus (hanya yang belum dipakai habis / belum dibatalkan; lainnya dilewati).
+app.post("/api/voucher/void-many", requirePerm("voucher.manage"), (req, res) => {
+  const codes = Array.isArray(req.body?.codes) ? [...new Set(req.body.codes.map((c) => String(c).toUpperCase().trim()).filter((c) => /^[A-Z0-9]{4,24}$/.test(c)))] : [];
+  if (!codes.length) return res.status(400).json({ error: "Pilih minimal satu voucher." });
+  if (codes.length > 1000) return res.status(400).json({ error: "Maksimal 1000 voucher sekali batalkan." });
+  const upd = db.prepare("UPDATE vouchers SET voided = 1 WHERE code = ? AND used = 0 AND voided = 0");
+  let voided = 0;
+  db.exec("BEGIN");
+  try { for (const c of codes) voided += upd.run(c).changes; db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); return res.status(500).json({ error: "Gagal membatalkan: " + e.message }); }
+  logActivity(req.user, "voucher.void", `${voided} voucher`, { dipilih: codes.length, dilewati: codes.length - voided, contoh: codes.slice(0, 5).join(", ") }, req);
+  res.json({ ok: true, voided, skipped: codes.length - voided });
+});
+
+// Ubah catatan / masa berlaku / batas pakai voucher yang masih berlaku (belum dipakai habis, belum dibatalkan).
+app.put("/api/voucher/:code", requirePerm("voucher.manage"), (req, res) => {
+  const code = req.params.code.toUpperCase();
+  const row = db.prepare("SELECT * FROM vouchers WHERE code = ?").get(code);
+  if (!row) return res.status(404).json({ error: "Voucher tidak ditemukan." });
+  if (row.voided || row.used) return res.status(409).json({ error: "Voucher yang sudah dipakai habis / dibatalkan tidak bisa diubah." });
+  const b = req.body ?? {};
+  let note = row.note, expires = row.expires_at, maxUses = row.max_uses;
+  if (b.note !== undefined) note = String(b.note ?? "").trim().slice(0, 100) || null;
+  if (b.expiresAt !== undefined) {
+    if (b.expiresAt === null || b.expiresAt === "") expires = null;
+    else { const d = new Date(String(b.expiresAt)); if (isNaN(d)) return res.status(400).json({ error: "Tanggal kedaluwarsa tidak valid." }); expires = d.toISOString(); }
+  }
+  if (b.maxUses !== undefined) {
+    const n = Math.round(Number(b.maxUses));
+    if (!Number.isFinite(n) || n < 0 || n > 999) return res.status(400).json({ error: "Batas pakai harus 0 (tak terbatas) sampai 999." });
+    if (n > 0 && n <= row.use_count) return res.status(400).json({ error: `Voucher ini sudah dipakai ${row.use_count}x; batas harus lebih besar dari itu (atau 0 = tak terbatas).` });
+    maxUses = n;
+  }
+  db.prepare("UPDATE vouchers SET note = ?, expires_at = ?, max_uses = ? WHERE code = ?").run(note, expires, maxUses, code);
+  logActivity(req.user, "voucher.edit", code, { catatan: note ?? undefined, kedaluwarsa: expires ?? "selamanya", maksPakai: maxUses }, req);
+  res.json({ ok: true, voucher: formatVoucher(db.prepare("SELECT * FROM vouchers WHERE code = ?").get(code)) });
 });
 
 app.post("/api/voucher/:code/void", requirePerm("voucher.manage"), (req, res) => {

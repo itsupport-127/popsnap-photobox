@@ -31,6 +31,18 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-vch-")); process.env.P
     const ctok = (await j("/api/auth/login", { username: "kasir1", password: "Passw0rd!k1" })).body.token; assert.ok(ctok, "login kasir");
     assert.strictEqual((await fetch(B + "/api/voucher/export", { headers: { Authorization: "Bearer " + ctok } })).status, 200, "kasir boleh ekspor");
     assert.strictEqual((await j("/api/voucher/import", { csv: "code\nKASIR111", dryRun: false }, ctok)).status, 403, "kasir tidak boleh impor");
+    // kelola: filter/cari, edit, batalkan banyak
+    const m1 = (await j("/api/voucher/list?meta=1&status=voided", null, tok)).body; assert.strictEqual(m1.total, 1); assert.strictEqual(m1.items[0].code, "VVVV4444");
+    const m2 = (await j("/api/voucher/list?meta=1&q=promo", null, tok)).body; assert.strictEqual(m2.total, 2, "cari di catatan");
+    assert.strictEqual((await j("/api/voucher/list?meta=1&limit=2", null, tok)).body.items.length, 2);
+    assert.ok(Array.isArray((await j("/api/voucher/list", null, tok)).body), "bentuk lama tetap array");
+    const pu = (c, b, tk = tok) => fetch(B + "/api/voucher/" + c, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tk }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    const ed = await pu("ABCD2345", { note: "Promo A2", expiresAt: null, maxUses: 5 }); assert.strictEqual(ed.status, 200); assert.strictEqual(ed.body.voucher.note, "Promo A2"); assert.strictEqual(ed.body.voucher.expiresAt, null); assert.strictEqual(ed.body.voucher.maxUses, 5);
+    assert.strictEqual((await pu("ABCD2345", { expiresAt: "bukan tanggal" })).status, 400);
+    assert.strictEqual((await pu("QQQQ3333", { note: "x" })).status, 409, "terpakai tidak bisa diedit"); assert.strictEqual((await pu("VVVV4444", { note: "x" })).status, 409, "batal tidak bisa diedit"); assert.strictEqual((await pu("TIDAKADA", { note: "x" })).status, 404);
+    const vm = await j("/api/voucher/void-many", { codes: ["abcd2345", "ABCD9999", "QQQQ3333", "VVVV4444", "NOPE0000", "abcd2345"] }, tok); assert.strictEqual(vm.body.voided, 2); assert.strictEqual(vm.body.skipped, 3);
+    assert.strictEqual((await j("/api/voucher/list?meta=1&status=voided", null, tok)).body.total, 3);
+    assert.strictEqual((await j("/api/voucher/void-many", { codes: [] }, tok)).status, 400);
     assert.strictEqual((await j("/api/voucher/import", { csv: "" }, tok)).status, 400); assert.strictEqual((await j("/api/voucher/import", { csv: "a,b\n1,2" }, tok)).status, 400, "tanpa kolom kode");
     console.log("voucher-transfer: OK");
   } catch (e) { console.error("GAGAL:", e.stack.split("\n").slice(4,8).join("\n"), "\n", LOG.slice(-800)); process.exitCode = 1; }
