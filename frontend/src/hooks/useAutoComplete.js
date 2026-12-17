@@ -32,8 +32,9 @@ export default function useAutoComplete({ idle, settings }) {
     };
     const run = async () => {
       if (dead) return;
+      let next = 15 * 60000; // pindai ulang tiap 15 menit; kalau daftar gagal diambil, coba lagi 5 menit kemudian
       try {
-        const lr = await fetch(`${base}/list`); if (!lr.ok) return;
+        const lr = await fetch(`${base}/list`); if (!lr.ok) throw new Error(`HTTP ${lr.status}`);
         const list = (await lr.json()).sessions || [];
         if (list.length) {
           const tpls = await listTemplates();
@@ -52,8 +53,8 @@ export default function useAutoComplete({ idle, settings }) {
             await sleep(8000); // jeda antar sesi: CPU booth tidak dipakai terus-menerus
           }
         }
-      } catch { /* backend tidak terjangkau: coba lagi nanti */ }
-      if (!dead) timer = setTimeout(run, 15 * 60000);
+      } catch { next = 5 * 60000; /* backend tidak terjangkau / menolak: coba lagi nanti */ }
+      if (!dead) timer = setTimeout(run, next);
     };
     timer = setTimeout(run, idleMin * 60000);
     return () => { dead = true; clearTimeout(timer); };

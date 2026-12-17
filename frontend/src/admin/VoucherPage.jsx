@@ -3,6 +3,7 @@ import { downloadVoucherCsv, generateVouchers, getAdminSettings, importVoucherCs
 import { inputCls, Field, NumInput } from "./editorKit";
 import { Btn, Card, Notice, Page } from "./ui";
 import { copyText } from "./clipboard";
+import { can, getCurrentUser } from "../services/authService";
 
 const STATUS = {
   active: { label: "Belum dipakai", cls: "text-emerald-600" },
@@ -65,6 +66,7 @@ export default function VoucherPage() {
     setTimeout(() => setCopied(null), 1600);
   }
 
+  const canImport = can(getCurrentUser(), "tools.maintenance"); // impor bisa membuat ribuan voucher: hanya Admin
   const csvRef = useRef(null);
   const [csvMsg, setCsvMsg] = useState(null);
   async function exportCsv() {
@@ -130,10 +132,10 @@ export default function VoucherPage() {
       <Card title="EKSPOR / IMPOR (CSV)" hint="Cadangan atau pindah voucher antar komputer · bisa dibuka di Excel">
         <div className="flex items-center gap-3 flex-wrap">
           <Btn onClick={exportCsv} disabled={busy}>Ekspor semua voucher</Btn>
-          <Btn onClick={() => csvRef.current?.click()} disabled={busy}>Impor dari CSV…</Btn>
+          {canImport && <Btn onClick={() => csvRef.current?.click()} disabled={busy}>Impor dari CSV…</Btn>}
           <input ref={csvRef} type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" aria-label="Berkas CSV voucher" />
         </div>
-        <div className="text-[12px] text-[#6B7684] mt-2">Kolom: code (wajib), expires_at, max_uses (0 = tak terbatas), note, status. Kode yang sudah ada tidak pernah ditimpa. Sebelum disimpan, isi file dicek dulu dan kamu diminta konfirmasi.</div>
+        <div className="text-[12px] text-[#6B7684] mt-2">Kolom: code (wajib), expires_at, max_uses (0 = tak terbatas), note, status. Kode yang sudah ada tidak pernah ditimpa. Sebelum disimpan, isi file dicek dulu dan kamu diminta konfirmasi.{!canImport && " Impor hanya untuk Admin."}</div>
         {csvMsg && <div className={`text-[13px] mt-2 whitespace-pre-line ${csvMsg.ok ? "text-emerald-600" : "text-red-600"}`}>{csvMsg.text}</div>}
       </Card>
 

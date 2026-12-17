@@ -92,7 +92,7 @@ export default function ArchiveTransfer() {
             <Btn onClick={prepare} disabled={busy || !sel.size || (!inc.result && !inc.raw && !inc.clips)}>Siapkan ekspor ({sel.size} sesi)</Btn>
             {prep && <a href={archiveDownloadUrl(prep.token)} className="px-4 py-2 text-[13px] font-bold italic rounded-full bg-[#181B23] text-white">Unduh ZIP — {prep.sessions} sesi, {prep.files} file, {fmtBytes(prep.bytes)}</a>}
           </div>
-          {prep && <p className="mt-1 text-[12px] text-[#55606E]">Link berlaku 10 menit dan sekali pakai. ZIP besar bisa beberapa menit disiapkan; jangan tutup halaman sampai unduhan mulai.</p>}
+          {prep && <p className="mt-1 text-[12px] text-[#55606E]">Link berlaku 10 menit dan sekali pakai. ZIP besar bisa beberapa menit disiapkan; jangan tutup halaman sampai unduhan mulai. Kalau ada file yang hilang / sedang ditulis, file itu dilewati dan dicatat di _dilewati.txt di dalam ZIP.</p>}
         </div>
       )}
 

@@ -5,7 +5,6 @@ import { composeImage } from "./composeImage";
 import { dataUrlToImageData, encodeGif } from "./gif";
 import { photoSlotPlan } from "./templatePhotos";
 import { buildAnimatedAssets, buildRevealGif } from "./animate";
-import { putClip, clearClips } from "./clipStore";
 
 export function pickShots(s, count) { // foto per slot template
   let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
@@ -33,25 +32,26 @@ export async function renderSession({ s, t, replaceMode = false, unknownTpl = fa
     im.onerror = () => reject(new Error("Gagal membuat print.jpg."));
     im.src = url;
   });
+  const localClips = new Map(); // klip milik render ini saja (bukan clipStore global yang dipakai sesi tamu)
   let gifUrl = null, gifPlainUrl = null, videoUrl = null, liveGifUrl = null, liveNote = "";
   const toDataUrl = (blob) => new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
   // Live / GIF bergerak dari klip yang tersimpan di disk (hanya sesi yang dijepret setelah fitur "Simpan klip Live" aktif, mode webcam)
   if ((s.clips || []).length > 0) {
     try {
-      clearClips();
-      for (const i of slotIdx) { if ((s.clips || []).includes(i)) { const c = await api.clip(i); if (c) putClip(i, c); } }
+      for (const i of slotIdx) { if ((s.clips || []).includes(i)) { const c = await api.clip(i); if (c) localClips.set(i, c); } }
       const st = await api.settings();
       const a = st.animated ?? {};
       const cfg = { fps: a.fps ?? 10, secondsBefore: a.secondsBefore ?? 3, secondsAfter: a.secondsAfter ?? 4, gifWidth: a.gifWidth ?? 480, templateMp4: a.templateMp4, loop: a.loop ?? "pingpong", rawClips: false, rawFormat: a.rawFormat };
       const out = await buildAnimatedAssets({
         session: { selectedTemplate: t, editorState: { filter: "none", mirror: false }, photosForTemplate: slotIdx.map((_, k) => k), shots: photos },
         cfg,
+        getClipFn: (i) => localClips.get(i) ?? null,
       });
       if (out.mp4) videoUrl = await toDataUrl(out.mp4);
       else if (out.gif) liveGifUrl = await toDataUrl(out.gif);
       else liveNote = "Klip tersimpan tapi tidak bisa dijadikan Live.";
     } catch (e) { liveNote = "Live gagal dibuat: " + (e?.message || e); }
-    finally { clearClips(); }
+    finally { localClips.clear(); }
   }
   // GIF: ikut Pengaturan > GIF & Video > Hasil Akhir > "Gaya GIF" (sama dengan layar hasil): template = foto muncul satu per satu DI DALAM template
   // (session.gif), plain = hanya foto bergantian (session.gif), both = keduanya (session.gif di dalam template + gifplain.gif polos).

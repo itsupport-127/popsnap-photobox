@@ -39,15 +39,26 @@ function createZipWriter(out) {
   }
   return {
     async addBuffer(name, buf, mtime = new Date()) { await header(name, crc32Update(0, buf), buf.length, mtime); await write(buf); offset += buf.length; },
+    /** Tambah file. Mengembalikan { ok, reason? }. File hilang / tak terbaca SEBELUM ditulis -> dilempar (belum ada yang masuk ke ZIP, aman dilewati pemanggil).
+     *  File berubah / gagal dibaca SAAT disalin -> sisa diisi nol supaya ZIP tetap utuh; hanya entri itu yang CRC-nya salah, dan dilaporkan ok:false. */
     async addFile(name, p) {
       const st = await fs.promises.stat(p); const { crc, size } = await fileCrc(p);
       await header(name, crc, size, st.mtime);
-      await new Promise((resolve, reject) => {
-        let sent = 0; const rs = fs.createReadStream(p, { highWaterMark: 1 << 20 });
-        rs.on("data", (b) => { sent += b.length; if (sent > size) { rs.destroy(new Error("file berubah saat diekspor")); return; } if (!out.write(b)) { rs.pause(); out.once("drain", () => rs.resume()); } });
-        rs.on("end", resolve); rs.on("error", reject);
-      });
+      let sent = 0, reason = null;
+      if (size > 0) {
+        await new Promise((resolve) => {
+          const rs = fs.createReadStream(p, { start: 0, end: size - 1, highWaterMark: 1 << 20 }); // maksimal sebesar yang tercatat di header
+          const stop = () => { rs.destroy(); resolve(); };
+          out.once("close", stop);
+          rs.on("data", (b) => { sent += b.length; if (!out.write(b)) { rs.pause(); out.once("drain", () => rs.resume()); } });
+          rs.on("end", () => { out.off("close", stop); resolve(); });
+          rs.on("error", (e) => { reason = e.message; out.off("close", stop); resolve(); });
+        });
+        if (out.destroyed) throw new Error("koneksi terputus");
+        if (sent < size) { reason = reason || "file berubah/mengecil saat diekspor"; await write(Buffer.alloc(size - sent)); }
+      }
       offset += size;
+      return reason ? { ok: false, reason } : { ok: true };
     },
     async finish() {
       const start = offset; let n = 0;

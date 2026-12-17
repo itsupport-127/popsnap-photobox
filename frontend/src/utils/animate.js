@@ -125,7 +125,8 @@ const stillBitmap = async (src) => {
  * Bangun semua file animasi sesi.
  * @returns {{ gif: Blob|null, mp4: Blob|null, clips: Array<{ n:number, blob:Blob, ext:string }> }}
  */
-export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, onClip }) {
+export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, onClip, getClipFn }) {
+  const clipOf = getClipFn ?? getClip; // render ulang (Admin / otomatis) memakai penampung klip sendiri, TIDAK menyentuh klip sesi tamu yang sedang berjalan
   const template = session.selectedTemplate;
   const editorState = session.editorState ?? { filter: "none", mirror: false };
   const plan = photoSlotPlan(template?.layers ?? []);
@@ -135,7 +136,7 @@ export async function buildAnimatedAssets({ session, cfg, onProgress, onLive, on
   const perSlot = [];
   for (let n = 0; n < plan.count; n++) {
     const shotIdx = session.photosForTemplate[n];
-    const bmps = shotIdx == null ? [] : await clipBitmaps(getClip(shotIdx), cfg);
+    const bmps = shotIdx == null ? [] : await clipBitmaps(clipOf(shotIdx), cfg);
     perSlot.push({ shotIdx, bmps });
   }
   // Klip yang jauh lebih pendek dari yang lain (kamera sempat macet / live view terhenti saat jepret) dianggap tidak ada:

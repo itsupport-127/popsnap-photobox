@@ -12,7 +12,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-vch-")); process.env.P
     const g = await j("/api/voucher/generate", { count: 3, note: "=HACK(1)", maxUses: 2 }, tok); assert.strictEqual(g.body.codes.length, 3);
     const ex = await fetch(B + "/api/voucher/export", { headers: { Authorization: "Bearer " + tok } }); assert.strictEqual(ex.status, 200);
     assert.ok((ex.headers.get("content-type") || "").includes("text/csv"));
-    const buf = Buffer.from(await ex.arrayBuffer()); assert.deepStrictEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], "BOM"); const csv = buf.toString("utf8"); assert.ok(csv.includes("code,status"), "judul"); assert.ok(csv.includes("'=HACK(1)"), "rumus Excel dinetralkan");
+    const buf = Buffer.from(await ex.arrayBuffer()); assert.deepStrictEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], "BOM"); const csv = buf.toString("utf8"); assert.ok(csv.includes("code;status;created_at"), "judul pakai titik koma"); assert.ok(csv.includes("'=HACK(1)"), "rumus Excel dinetralkan");
     for (const c of g.body.codes) assert.ok(csv.includes(c));
     // impor kembali: semua sudah ada -> dilewati
     const same = await j("/api/voucher/import", { csv, dryRun: false }, tok); console.error("DBG", JSON.stringify(same.body), JSON.stringify(g.body), csv); assert.strictEqual(same.body.added, 0); assert.strictEqual(same.body.duplicates, 3);
@@ -26,6 +26,11 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-vch-")); process.env.P
     assert.strictEqual(by("ABCD9999").maxUses, 0); assert.strictEqual(by("QQQQ3333").status, "used"); assert.strictEqual(by("VVVV4444").status, "voided"); assert.strictEqual(by("ABCD2345").source, "import");
     const v = await j("/api/voucher/validate", { code: "ABCD9999" }); assert.ok(v.status === 200 || v.status === 403 || v.status === 400, "validate jalan (loopback)");
     const used = await j("/api/voucher/validate", { code: "QQQQ3333" }); assert.ok(used.status !== 200 || used.body.valid === false, "voucher terpakai ditolak: " + JSON.stringify(used.body));
+    // kasir: boleh ekspor, TIDAK boleh impor
+    const cu = await j("/api/auth/users", { username: "kasir1", password: "Passw0rd!k1", role: "cashier" }, tok); assert.ok(cu.status === 200 || cu.status === 201, "buat kasir: " + JSON.stringify(cu.body));
+    const ctok = (await j("/api/auth/login", { username: "kasir1", password: "Passw0rd!k1" })).body.token; assert.ok(ctok, "login kasir");
+    assert.strictEqual((await fetch(B + "/api/voucher/export", { headers: { Authorization: "Bearer " + ctok } })).status, 200, "kasir boleh ekspor");
+    assert.strictEqual((await j("/api/voucher/import", { csv: "code\nKASIR111", dryRun: false }, ctok)).status, 403, "kasir tidak boleh impor");
     assert.strictEqual((await j("/api/voucher/import", { csv: "" }, tok)).status, 400); assert.strictEqual((await j("/api/voucher/import", { csv: "a,b\n1,2" }, tok)).status, 400, "tanpa kolom kode");
     console.log("voucher-transfer: OK");
   } catch (e) { console.error("GAGAL:", e.stack.split("\n").slice(4,8).join("\n"), "\n", LOG.slice(-800)); process.exitCode = 1; }

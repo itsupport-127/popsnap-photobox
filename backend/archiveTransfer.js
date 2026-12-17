@@ -100,8 +100,19 @@ function mount(app, { requirePerm, outputDir, db, logActivity, upload }) {
       const csv = ["tanggal;id_sesi;event;file"];
       for (const it of t.items) for (const f of it.files) csv.push(`${it.date};${it.id};${String(it.event).replace(/[;\r\n]/g, " ")};${f.rel}`);
       await w.addBuffer("_daftar.csv", Buffer.from("﻿" + csv.join("\r\n") + "\r\n", "utf8"));
-      for (const it of t.items) for (const f of it.files) { if (res.destroyed) return; await w.addFile(`${it.date}/${it.id}/${f.rel}`, f.abs); }
+      const skipped = []; // file yang hilang / berubah / rusak: dilewati, ZIP tetap jadi, daftarnya di _dilewati.txt
+      for (const it of t.items) for (const f of it.files) {
+        if (res.destroyed) return;
+        const nm = `${it.date}/${it.id}/${f.rel}`;
+        try {
+          if (Date.now() - fs.statSync(f.abs).mtimeMs < 8000) { skipped.push(`${nm}: baru saja ditulis (sesi masih berjalan?), ekspor ulang nanti`); continue; }
+          const r = await w.addFile(nm, f.abs);
+          if (!r.ok) skipped.push(`${nm}: ${r.reason} (file di ZIP ini RUSAK, abaikan)`);
+        } catch (e) { if (res.destroyed) return; skipped.push(`${nm}: ${e.code === "ENOENT" ? "file sudah tidak ada" : e.message}`); }
+      }
+      if (skipped.length) await w.addBuffer("_dilewati.txt", Buffer.from("﻿File berikut TIDAK ikut (atau rusak) di ZIP ini:\r\n\r\n" + skipped.join("\r\n") + "\r\n", "utf8"));
       await w.finish(); res.end();
+      if (skipped.length) console.warn(`[arsip] ekspor selesai, ${skipped.length} file dilewati`);
     } catch (e) { console.error("[arsip] ekspor gagal:", e.message); res.destroy(e); }
   });
 

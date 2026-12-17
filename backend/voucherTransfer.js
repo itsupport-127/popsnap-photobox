@@ -1,4 +1,4 @@
-// Ekspor / impor voucher sebagai CSV (dibuka di Excel). Izin: voucher.manage.
+// Ekspor / impor voucher sebagai CSV (dibuka di Excel). Ekspor: voucher.manage. Impor: tools.maintenance (Admin) - impor bisa membuat ribuan voucher sekaligus.
 //  - Ekspor: semua voucher (kode, status, masa berlaku, batas & jumlah pemakaian, catatan, ...).
 //  - Impor : membuat voucher dari CSV. Kode yang SUDAH ada dilewati (tidak pernah ditimpa). Ada mode "cek dulu" (dryRun) sebelum benar-benar disimpan.
 const CODE_RE = /^[A-Z0-9]{4,24}$/;
@@ -36,19 +36,19 @@ function parseCsv(text) {
 }
 
 function mount(app, { requirePerm, db, logActivity }) {
-  const guard = requirePerm("voucher.manage");
+  const guard = requirePerm("voucher.manage"), adminGuard = requirePerm("tools.maintenance");
 
   app.get("/api/voucher/export", guard, (req, res) => {
     const rows = db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC").all();
     const status = (r) => (r.voided ? "voided" : (r.used || (r.max_uses > 0 && r.use_count >= r.max_uses)) ? "used" : r.expires_at && r.expires_at < new Date().toISOString() ? "expired" : "active");
-    const lines = [COLS.join(",")];
-    for (const r of rows) lines.push(COLS.map((c) => cell(c === "status" ? status(r) : r[c])).join(","));
+    const lines = [COLS.join(";")]; // titik koma: dibuka rapi di Excel berbahasa Indonesia (pemisah daftar ";"); impor mengenali koma & titik koma
+    for (const r of rows) lines.push(COLS.map((c) => cell(c === "status" ? status(r) : r[c])).join(";"));
     logActivity(req.user, "voucher.export", `${rows.length} voucher`, null, req);
     res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="popsnap-voucher-${new Date().toISOString().slice(0, 10)}.csv"` });
     res.send("\uFEFF" + lines.join("\r\n") + "\r\n");
   });
 
-  app.post("/api/voucher/import", guard, (req, res) => {
+  app.post("/api/voucher/import", adminGuard, (req, res) => {
     const text = req.body?.csv;
     if (typeof text !== "string" || !text.trim()) return res.status(400).json({ error: "Isi CSV kosong." });
     const dryRun = req.body?.dryRun !== false; // aman: tanpa tanda eksplisit dryRun:false, tidak ada yang disimpan

@@ -94,6 +94,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [modal, setModal] = useState(null); // "new" | "accounts" | null
   const [choiceAsk, setChoiceAsk] = useState(null); // dialog pilihan {title, intro, options[{id,label,hint}], res}
+  const findByName = (name) => templates.find((x) => String(x.name).trim().toLowerCase() === String(name).trim().toLowerCase());
+  // "Nama (Copy 1)", lalu "(Copy 2)", dst. sampai belum dipakai
+  const copyName = (base, taken) => { let n = 1, nm; do { nm = `${base} (Copy ${n++})`; } while (taken.has(nm.toLowerCase())); return nm; };
   const askChoice = (cfg) => new Promise((res) => setChoiceAsk({ ...cfg, res })); // resolve id pilihan, atau null bila ditutup
   const { categories, reload: reloadCategories } = useCategories();
   const [catManager, setCatManager] = useState(false);
@@ -811,19 +814,42 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   function addMoreFolders() { setTimeout(() => pickTemplateFolders(), 0); }
 
   async function finishBulkImport(items, { category, price, keepOwn }) {
+    const taken = new Set(templates.map((x) => String(x.name).toLowerCase()));
+    const existing = items.filter((p) => taken.has(String(p.meta.name || "Template").toLowerCase()));
+    let mode = "copy"; // copy | replace | skip
+    if (existing.length) {
+      const list = existing.slice(0, 6).map((p) => `"${p.meta.name}"`).join(", ") + (existing.length > 6 ? `, +${existing.length - 6} lainnya` : "");
+      const pick = await askChoice({
+        title: "Ada template dengan nama yang sama",
+        intro: `${existing.length} dari ${items.length} template yang diimpor sudah ada di booth ini: ${list}. Mau diapakan yang sudah ada?`,
+        options: [
+          { id: "copy", label: "Buat salinan (Copy 1, Copy 2, …)", hint: "Yang lama tetap ada. Yang baru diberi nama \"Nama (Copy 1)\", lalu (Copy 2) kalau itu pun sudah ada." },
+          { id: "replace", label: "Ganti yang lama", hint: "Isi template lama ditimpa dengan yang baru (nama, kategori, tanda bintang, dan penggunaannya di booth tetap). Tidak bisa dibatalkan." },
+          { id: "skip", label: "Lewati yang sudah ada", hint: "Hanya template baru yang diimpor." },
+        ],
+      });
+      if (!pick) return; // dibatalkan: dialog impor tetap terbuka
+      mode = pick;
+    }
     setBulkAsk(null); resetPile();
-    const taken = new Set(templates.map((t) => String(t.name).toLowerCase())); // nama sama tidak menimpa: jadi "Nama (2)"
+    let done = 0, replaced = 0, skipped = 0;
     for (const [i, parsed] of items.entries()) {
-      setBusyMsg(`Mengimpor ${i + 1} dari ${items.length}: ${parsed.meta.name}`);
-      let name = parsed.meta.name || "Template";
-      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${parsed.meta.name || "Template"} (${n})`;
+      const base = parsed.meta.name || "Template";
+      const old = findByName(base);
+      setBusyMsg(`Mengimpor ${i + 1} dari ${items.length}: ${base}`);
+      let name = base, replaceId = null;
+      if (old && mode === "skip") { skipped++; continue; }
+      if (old && mode === "replace" && !taken.has(`@done:${base.toLowerCase()}`)) replaceId = old.id; // nama kembar di dalam paket yang sama: yang kedua jadi salinan
+      else if (taken.has(base.toLowerCase())) name = copyName(base, taken);
       taken.add(name.toLowerCase());
+      if (replaceId) taken.add(`@done:${base.toLowerCase()}`);
       // Paket POPSNAP: kategori & harga tiap template dipertahankan (kategori yang tidak ada di booth ini -> pakai pilihan di dialog)
       const cat = keepOwn && categories.some((c) => c.id === parsed.meta.category) ? parsed.meta.category : category;
       const pr = keepOwn && parsed.meta.price != null && Number.isFinite(Number(parsed.meta.price)) ? Math.max(0, Math.round(Number(parsed.meta.price))) : price;
-      await finishImport(parsed, { name, category: cat, price: pr });
+      await finishImport(parsed, { name, category: cat, price: pr, dupHandled: true, replaceId });
+      done++; if (replaceId) replaced++;
     }
-    alert(`${items.length} template diimpor. Atur harga tiap template di editor bila perlu.`);
+    alert(`${done} template diimpor${replaced ? ` (${replaced} mengganti yang lama)` : ""}${skipped ? `, ${skipped} dilewati karena sudah ada` : ""}. Atur harga tiap template di editor bila perlu.`);
   }
 
   function handleImportFile(e) {
@@ -867,13 +893,31 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     } finally { setBusyMsg(null); }
   }
 
-  async function finishImport(parsed, { name, category, price }) {
+  async function finishImport(parsed, { name, category, price, dupHandled = false, replaceId = null }) {
+    if (!dupHandled) { // impor satu template: nama sudah ada -> tanya ganti atau salinan
+      const old = findByName(name || parsed.meta.name || "");
+      if (old) {
+        const taken = new Set(templates.map((x) => String(x.name).toLowerCase()));
+        const nm = copyName(name || parsed.meta.name, taken);
+        const pick = await askChoice({
+          title: "Template dengan nama ini sudah ada",
+          intro: `"${old.name}" sudah ada di booth ini. Mau diapakan?`,
+          options: [
+            { id: "copy", label: `Buat salinan: "${nm}"`, hint: "Yang lama tetap ada." },
+            { id: "replace", label: "Ganti yang lama", hint: "Isi template lama ditimpa dengan yang baru (tanda bintang dan penggunaannya di booth tetap). Tidak bisa dibatalkan." },
+          ],
+        });
+        if (!pick) return; // batal: dialog impor tetap terbuka supaya bisa mengganti nama
+        if (pick === "replace") replaceId = old.id; else name = nm;
+      }
+    }
     setImportAsk(null);
-    setBusyMsg("Membuat template baru...");
+    setBusyMsg(replaceId ? "Mengganti template..." : "Membuat template baru...");
     try {
       const { meta: m0, layers: imported, favorite: fav, report } = parsed;
       const m = { ...m0, name: name || m0.name, category: category || m0.category, price };
-      const tpl = await createTemplate({ ...m, imported: true });
+      const existing = replaceId ? templates.find((x) => x.id === replaceId) : null;
+      const tpl = existing ? { id: existing.id } : await createTemplate({ ...m, imported: true });
       const finalLayers = [];
       let n = 0;
       for (const l of imported) {
@@ -884,8 +928,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
           finalLayers.push({ ...rest, imageUrl: stripOrigin(up.fullUrl) });
         } else finalLayers.push(l);
       }
-      await saveTemplate(tpl.id, { layers: finalLayers, price: m.price });
-      if (fav) await setTemplateFavorite(tpl.id, true).catch(() => {});
+      if (existing) await saveTemplate(tpl.id, { layers: finalLayers, price: m.price, name: existing.name, category: m.category, backgroundColor: m.backgroundColor, paperSize: m.paperSize, orientation: m.orientation, dpi: m.dpi, canvasWidth: m.canvasWidth, canvasHeight: m.canvasHeight });
+      else await saveTemplate(tpl.id, { layers: finalLayers, price: m.price });
+      if (fav && !existing) await setTemplateFavorite(tpl.id, true).catch(() => {});
       const fresh = (await listTemplates()).find((t) => t.id === tpl.id) || tpl;
       setTemplates((prev) => [fresh, ...prev.filter((t) => t.id !== fresh.id)]);
       openTemplate(fresh);

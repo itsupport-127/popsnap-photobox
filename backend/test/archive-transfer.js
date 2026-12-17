@@ -2,7 +2,7 @@
 const os = require("os"), fs = require("fs"), path = require("path"), assert = require("assert"), { spawn, execSync } = require("child_process");
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-arc-")); process.env.POPSNAP_DATA = DATA;
 const OUT = path.join(DATA, "output"); process.env.OUTPUT_DIR = OUT;
-const mk = (d, id, files) => { for (const [f, c] of Object.entries(files)) { const p = path.join(OUT, d, id, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c); } };
+const mk = (d, id, files) => { for (const [f, c] of Object.entries(files)) { const p = path.join(OUT, d, id, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c); const old = new Date(Date.now() - 3600e3); fs.utimesSync(p, old, old); } };
 mk("2026-03-01", "S-A", { "final.png": "PNG-A", "session.gif": "GIF89a-a", "video.mp4": "MP4-A", "raw/shot-1.jpg": "R1", "raw/shot-2.jpg": "R2", "popsnap-share.json": "{}", "tangkapan/foto-1.jpg": "T" });
 mk("2026-03-02", "S-B", { "final.png": "PNG-B", "print.jpg": "JPG-B" });
 mk("2026-03-05", "S-C", { "final.png": "PNG-C" });
@@ -28,6 +28,18 @@ mk("2026-03-05", "TEST-1", { "final.png": "X" });
     const names = execSync(`unzip -Z1 "${zp}"`).toString().split("\n").filter(Boolean).sort();
     assert.ok(names.includes("2026-03-01/S-A/final.png") && names.includes("2026-03-01/S-A/raw/shot-2.jpg") && names.includes("_daftar.csv") && !names.some((n) => n.includes("tangkapan")), names.join(","));
     execSync(`unzip -tq "${zp}"`);
+    // ekspor tetap jadi walau ada file hilang / baru ditulis: dilewati + dicatat di _dilewati.txt
+    mk("2026-03-05", "S-SKIP", { "final.png": "F", "print.jpg": "P", "session.gif": "G" });
+    const ps = await j("/api/archive/export/prepare", { sessions: [{ date: "2026-03-05", id: "S-SKIP" }] }, tok); assert.strictEqual(ps.body.files, 3);
+    fs.rmSync(path.join(OUT, "2026-03-05", "S-SKIP", "print.jpg")); // hilang setelah prepare
+    fs.writeFileSync(path.join(OUT, "2026-03-05", "S-SKIP", "session.gif"), "G2"); // baru ditulis (mtime sekarang)
+    const dls = await fetch(B + "/api/archive/export/download?token=" + ps.body.token); assert.strictEqual(dls.status, 200);
+    const zs = path.join(DATA, "skip.zip"); fs.writeFileSync(zs, Buffer.from(await dls.arrayBuffer()));
+    execSync(`unzip -tq "${zs}"`);
+    const ns = execSync(`unzip -Z1 "${zs}"`).toString().split("\n").filter(Boolean);
+    assert.ok(ns.includes("2026-03-05/S-SKIP/final.png") && !ns.includes("2026-03-05/S-SKIP/print.jpg") && !ns.includes("2026-03-05/S-SKIP/session.gif") && ns.includes("_dilewati.txt"), ns.join(","));
+    const rep = execSync(`unzip -p "${zs}" _dilewati.txt`).toString(); assert.ok(rep.includes("print.jpg") && rep.includes("session.gif"), rep);
+    fs.rmSync(path.join(OUT, "2026-03-05"), { recursive: true });
     // impor ke arsip KOSONG (hapus dulu) lalu impor lagi (tidak menimpa)
     fs.rmSync(path.join(OUT, "2026-03-01"), { recursive: true }); fs.rmSync(path.join(OUT, "2026-03-02"), { recursive: true });
     const imp = async (file) => { const fd = new FormData(); fd.append("file", new Blob([fs.readFileSync(file)]), "x.zip"); const r = await fetch(B + "/api/archive/import", { method: "POST", headers: { Authorization: "Bearer " + tok }, body: fd }); return { status: r.status, body: await r.json() }; };
