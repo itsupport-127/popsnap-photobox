@@ -4,12 +4,11 @@ import { cleanupOrphanedFiles } from "../services/templateService";
 import { cleanArchive, fmtBytes, getStorage, listUnfinished, listArchiveDates, fetchUnfinishedPhoto, fetchUnfinishedBlobUrl, fetchUnfinishedClip, saveRebuilt, restoreOriginal } from "../services/storageService";
 import { listTemplates } from "../services/templateService";
 import { composeImage } from "../utils/composeImage";
-import { dataUrlToImageData, encodeGif } from "../utils/gif";
 import { photoSlotPlan } from "../utils/templatePhotos";
-import { buildAnimatedAssets, buildRevealGif } from "../utils/animate";
-import { putClip, clearClips } from "../utils/clipStore";
+import { renderSession, pickShots } from "../utils/sessionRender";
 import { getAdminSettings } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
+import ArchiveTransfer from "./ArchiveTransfer";
 import { Btn, Card, Page, StatusDot } from "./ui";
 // ---- Pratinjau sesi belum selesai: foto-foto + hasil dengan template terpilih (gambar kecil, dimuat satu per satu saat kartu terlihat) ----
 let thumbQ = Promise.resolve();
@@ -24,15 +23,6 @@ const thumbOf = (date, id, file, w = 600) => new Promise((resolve) => {
     } catch { resolve(null); }
   })(), 20000).catch(() => resolve(null))); // satu gambar yang macet tidak boleh menahan semua pratinjau
 });
-function pickShots(s, count) { // foto per slot template (sama dengan yang dipakai saat membuat ulang)
-  let use = s.shots.slice(0, count), slotIdx = use.map((_, i) => i);
-  if (s.idx) {
-    const bySlot = {};
-    for (const x of [...s.shots].sort((a, b) => a.n - b.n)) { const i = s.idx[x.n]; if (i != null && i < count) bySlot[i] = x; }
-    if (Object.keys(bySlot).length === count) { slotIdx = [...Array(count).keys()]; use = slotIdx.map((i) => bySlot[i]); }
-  }
-  return { use, slotIdx };
-}
 function SessionPreview({ s, tpl, showPrev }) {
   const ref = React.useRef(null);
   const [vis, setVis] = useState(false);
@@ -196,61 +186,8 @@ export default function ToolsPage() {
     if (replaceMode && !confirm(`Ganti template sesi ini ke "${t.name}"?${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
-      const layers = t.layers ?? [];
-      const count = Math.max(1, photoSlotPlan(layers).count);
-      // Posisi foto asli (retake menimpa posisi yang sama): pakai catatan sesi.json kalau ada, kalau tidak: foto pertama sesuai jumlah slot
-      const { use, slotIdx } = pickShots(s, count);
-      const photos = await Promise.all(use.map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file)));
-      // Folder yang sudah punya final.png: pakai gambar ASLI itu (bukan susunan ulang) untuk print.jpg
-      const url = (s.hasFinal && !replaceMode) ? await fetchUnfinishedPhoto(s.date, s.id, "final.png") : await composeImage({ canvasWidth: t.canvasWidth, canvasHeight: t.canvasHeight, layers, photos, backgroundColor: t.backgroundColor, scale: 1, editorState: { filter: "none", mirror: false, adjust: {}, stickers: [] } });
-      // print.jpg: versi JPEG dari hasil (untuk cetak); GIF dari foto-foto sesi (bukan klip live: klip live tidak tersimpan di disk)
-      const printJpeg = await new Promise((resolve, reject) => {
-        const im = new Image();
-        im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0); resolve(c.toDataURL("image/jpeg", 0.95)); };
-        im.onerror = () => reject(new Error("Gagal membuat print.jpg."));
-        im.src = url;
-      });
-      let gifUrl = null, gifPlainUrl = null, videoUrl = null, liveGifUrl = null, liveNote = "";
-      const toDataUrl = (blob) => new Promise((resolve, reject) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.onerror = reject; fr.readAsDataURL(blob); });
-      // Live / GIF bergerak dari klip yang tersimpan di disk (hanya sesi yang dijepret setelah fitur "Simpan klip Live" aktif, mode webcam)
-      if ((s.clips || []).length > 0) {
-        try {
-          clearClips();
-          for (const i of slotIdx) { if ((s.clips || []).includes(i)) { const c = await fetchUnfinishedClip(s.date, s.id, i); if (c) putClip(i, c); } }
-          const st = await getAdminSettings();
-          const a = st.animated ?? {};
-          const cfg = { fps: a.fps ?? 10, secondsBefore: a.secondsBefore ?? 3, secondsAfter: a.secondsAfter ?? 4, gifWidth: a.gifWidth ?? 480, templateMp4: a.templateMp4, loop: a.loop ?? "pingpong", rawClips: false, rawFormat: a.rawFormat };
-          const out = await buildAnimatedAssets({
-            session: { selectedTemplate: t, editorState: { filter: "none", mirror: false }, photosForTemplate: slotIdx.map((_, k) => k), shots: photos },
-            cfg,
-          });
-          if (out.mp4) videoUrl = await toDataUrl(out.mp4);
-          else if (out.gif) liveGifUrl = await toDataUrl(out.gif);
-          else liveNote = "Klip tersimpan tapi tidak bisa dijadikan Live.";
-        } catch (e) { liveNote = "Live gagal dibuat: " + (e?.message || e); }
-        finally { clearClips(); }
-      }
-      // GIF: ikut Pengaturan > GIF & Video > Hasil Akhir > "Gaya GIF" (sama dengan layar hasil): template = foto muncul satu per satu DI DALAM template
-      // (session.gif), plain = hanya foto bergantian (session.gif), both = keduanya (session.gif di dalam template + gifplain.gif polos).
-      // Template 1 slot: GIF polos dari semua jepretan (kalau ada >= 2 dan "GIF dari semua jepretan" tidak dimatikan).
-      let R = { gif: true, gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true }, G = {};
-      try { const st = await getAdminSettings(); R = { ...R, ...(st.result || {}) }; G = st.gif || {}; } catch { /* pakai bawaan */ }
-      const gifW = G.width ?? 480, delay = G.frameDelayMs ?? 600;
-      const fromAll = unknownTpl ? s.shots.length >= 2 : use.length < 2 && R.gifAllTakes !== false && s.shots.length >= 2;
-      if (R.gif !== false && (use.length >= 2 || fromAll)) {
-        try {
-          const style = fromAll ? "plain" : R.gifStyle;
-          const plainSrc = fromAll ? await Promise.all(s.shots.slice(0, 12).map((x) => fetchUnfinishedPhoto(s.date, s.id, x.file))) : photos;
-          const plain = async () => toDataUrl(await encodeGif(await Promise.all(plainSrc.map((u) => dataUrlToImageData(u, gifW))), delay));
-          if (style === "plain") gifUrl = await plain();
-          else {
-            const main = await buildRevealGif({ template: t, chosen: photos, editorState: { filter: "none", mirror: false }, width: Math.min(gifW, 600), delayMs: delay, holdMs: R.gifHoldMs ?? 1800 });
-            if (main) gifUrl = await toDataUrl(main);
-            if (style === "both") gifPlainUrl = await plain();
-          }
-        } catch { /* GIF opsional: hasil foto tetap disimpan */ }
-      }
-      const r = await saveRebuilt(s.date, s.id, t.id, url, { replace: replaceMode, printJpeg, ...(gifUrl ? { gif: gifUrl } : {}), ...(gifPlainUrl ? { gifPlain: gifPlainUrl } : {}), ...(videoUrl ? { video: videoUrl } : {}), ...(liveGifUrl ? { liveGif: liveGifUrl } : {}) });
+      const { url, extras, liveNote, count, videoUrl } = await renderSession({ s, t, replaceMode, unknownTpl, api: { photo: (f) => fetchUnfinishedPhoto(s.date, s.id, f), clip: (i) => fetchUnfinishedClip(s.date, s.id, i), settings: getAdminSettings } });
+      const r = await saveRebuilt(s.date, s.id, t.id, url, { replace: replaceMode, ...extras });
       const noteTxt = (liveNote ? liveNote + " " : "") + (replaceMode && !videoUrl && s.has?.video ? "Video Live lama tetap dipakai (klip tidak ada untuk dibuat ulang dengan template baru). " : "") + (unknownTpl ? "Template sesi tidak tercatat: GIF dibuat polos dari semua foto. " : "") + (!replaceMode && s.shots.length > count && !s.idx && !s.hasFinal ? `Ada ${s.shots.length} foto, template ini ${count} slot: dipakai ${count} foto pertama. Periksa hasilnya.` : "");
       const madeSet = new Set(r?.made || []);
       setPick((o) => { const n = { ...o }; delete n[key]; return n; });
@@ -327,6 +264,8 @@ export default function ToolsPage() {
         )}
         {!st && !stErr && <p className="text-[13px] text-[#55606E]">Menghitung…</p>}
       </Card>
+
+      <ArchiveTransfer />
 
       <Card title="SESI BELUM SELESAI" hint="Foto sudah dijepret tapi hasil akhirnya (final.png) tidak jadi, misalnya aplikasi mati saat render. Foto aman di folder arsip; di sini hasilnya bisa dibuat ulang dengan template (tanpa filter / stiker pilihan tamu). Hasil disimpan sebagai final.png di folder sesi untuk dikirim ke pelanggan.">
         <div className="flex flex-wrap items-center gap-2">

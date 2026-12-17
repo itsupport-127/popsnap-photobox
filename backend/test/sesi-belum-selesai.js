@@ -120,6 +120,22 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     assert.ok(kur && kur.hasFinal && kur.incomplete, "kurang GIF terdeteksi");
     fs.writeFileSync(path.join(OUT, today, "S-KURANG", "session.gif"), "GIF89a-z");
     assert.ok(!(await j("/api/session/unfinished?days=14", null, tok)).body.sessions.some((x) => x.id === "S-KURANG"), "lengkap -> hilang dari daftar");
+    // penyelesaian otomatis (kiosk): mati secara bawaan; kalau aktif hanya melengkapi, tidak pernah mengganti template
+    const kl = await fetch(B + "/api/kiosk/auto-complete/list"); assert.deepStrictEqual(await kl.json(), { enabled: false, sessions: [] }, "bawaan mati");
+    assert.strictEqual((await fetch(B + "/api/kiosk/auto-complete/photo?date=" + today + "&id=S-HILANG&file=final.png")).status, 403, "foto ditolak saat mati");
+    assert.strictEqual((await fetch(B + "/api/kiosk/auto-complete/rebuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today, id: "S-GANTI", replace: true, image: png }) })).status, 403, "rebuild ditolak saat mati");
+    await j("/api/settings", { general: { autoComplete: true, autoCompleteIdleMin: 2 } }, tok, "PUT");
+    assert.strictEqual((await j("/api/settings", null, tok)).body.general.autoCompleteIdleMin, 2);
+    // sesi baru-berakhir (< 20 menit) belum diurus otomatis, yang lama dan template-nya diketahui diurus
+    mk("S-OTO", { "raw/shot-1.jpg": "a", "raw/shot-2.jpg": "b" }, { "sesi.json": JSON.stringify({ templateId: "tplOto", updatedAt: "2020-01-01T00:00:00Z" }) });
+    const old = new Date(Date.now() - 3600e3); fs.utimesSync(path.join(OUT, today, "S-OTO", "raw", "shot-1.jpg"), old, old); fs.utimesSync(path.join(OUT, today, "S-OTO", "raw", "shot-2.jpg"), old, old); fs.utimesSync(path.join(OUT, today, "S-OTO", "sesi.json"), old, old); fs.utimesSync(path.join(OUT, today, "S-OTO", "raw"), old, old); fs.utimesSync(path.join(OUT, today, "S-OTO"), old, old);
+    const kl2 = await (await fetch(B + "/api/kiosk/auto-complete/list")).json();
+    assert.strictEqual(kl2.enabled, true); assert.ok(kl2.sessions.some((x) => x.id === "S-OTO"), "sesi lama dengan template diketahui masuk antrean otomatis");
+    assert.ok(!kl2.sessions.some((x) => x.id === "S-GANTI" || x.id === "S-SUDAH"), "yang sudah lengkap / tidak aman tidak ikut");
+    const rbo = await fetch(B + "/api/kiosk/auto-complete/rebuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today, id: "S-HILANG", replace: true, templateId: "x", image: "data:image/png;base64," + Buffer.from("PNG-OTO").toString("base64") }) });
+    assert.strictEqual((await rbo.json()).replaced, false, "replace dipaksa mati");
+    assert.strictEqual(fs.readFileSync(path.join(OUT, today, "S-HILANG", "final.png"), "utf8"), "PNGX", "final.png yang ada tidak ditimpa otomatis");
+    await j("/api/settings", { general: { autoComplete: false } }, tok, "PUT");
     // antrean cetak
     await j("/api/print/queue", { pending: 3 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 3);
     await j("/api/print/queue", { pending: -5 }); assert.strictEqual((await j("/api/print/queue")).body.pending, 0);

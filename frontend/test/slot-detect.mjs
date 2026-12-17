@@ -127,3 +127,18 @@ console.log("ok  deteksi lubang foto: strip 4, grid 2x2 berurutan, tepi & noda d
   assert.strictEqual(twinChoices(hs, 2, false).prefer, null);
 }
 console.log("ok  kembar atas-bawah (landscape bertumpuk), kiri-kanan tetap, 2x2 ambigu, 1 strip bukan kembar");
+
+// 7) dua baris oval, baris bawah GESER ke kiri (kolom tidak lurus) -> tetap ditawarkan "atas & bawah sama" urut kiri-kanan
+{
+  const W7 = 1157, H7 = 775, ov = (cx, cy, rx, ry) => (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+  const top = [322, 543, 764, 985].map((cx) => ov(cx, 210, 100, 136)), bot = [212, 433, 654, 875].map((cx) => ov(cx, 575, 100, 136));
+  const hs = detectHoles(img(W7, H7, (x, y) => [...top, ...bot].some((f) => f(x, y))), W7, H7);
+  assert.strictEqual(hs.length, 8, "8 oval terdeteksi");
+  const ch = twinChoices(hs, 2, true);
+  assert.deepStrictEqual(ch.tb, [1, 2, 3, 4, 1, 2, 3, 4], "atas-bawah sama walau bergeser");
+  assert.strictEqual(ch.lr, null); assert.strictEqual(ch.prefer, "tb");
+  // ukuran beda -> bukan kembar
+  const odd = hs.map((h, i) => (i === 5 ? { ...h, widthPct: h.widthPct * 0.5 } : h));
+  assert.strictEqual(twinNumbersTB(odd, 15), null, "ukuran beda bukan kembar");
+}
+console.log("ok  slot-detect: baris bergeser (test 7)");

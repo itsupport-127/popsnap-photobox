@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-12-15T11:33:20.293Z",
+  "savedAt": "2026-12-17T04:39:04.116Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -43,6 +43,8 @@
       "mirrorDefault": "camera",
       "mirrorChoice": true,
       "clipBackup": true,
+      "autoComplete": false,
+      "autoCompleteIdleMin": 5,
       "eventFolder": true,
       "uploadsDays": 7,
       "rawFilter": false,
@@ -377,7 +379,7 @@
         "editor": 180,
         "downloadQr": 30
       },
-      "totalShots": 4,
+      "totalShots": 8,
       "maxRetakes": 5
     }
   }

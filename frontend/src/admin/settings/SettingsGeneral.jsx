@@ -172,6 +172,12 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Folder hasil per event" hint="Saat ada event berjalan, hasil setiap sesi juga muncul di <folder hasil>\_EVENT\<Nama event>\<tanggal>_<sesi>\ supaya mudah diserahkan ke klien. Berupa tautan ke file yang sama (tidak memakan ruang dobel); arsip biasa per tanggal tidak berubah.">
           <Check checked={g.eventFolder !== false} onChange={(v) => set(["general", "eventFolder"], v)} label="Buat folder per event" />
         </Row>
+        <Row label="Lengkapi hasil otomatis saat booth menganggur" hint="Kalau ada sesi yang hasil akhirnya belum jadi (aplikasi mati / render gagal) atau GIF-nya belum ada, booth melengkapinya sendiri dari foto yang tersimpan — hanya saat layar awal tanpa tamu, dan berhenti begitu tamu mulai. Hanya melengkapi, tidak pernah mengganti template atau menimpa file. Memakai CPU booth: coba dulu di PC yang kuat.">
+          <div className="flex flex-wrap items-center gap-3">
+            <Check checked={g.autoComplete === true} onChange={(v) => set(["general", "autoComplete"], v)} label="Aktifkan" />
+            {g.autoComplete === true && <div className="flex items-center gap-2 text-[13px]">mulai setelah menganggur <div className="w-20"><NumInput value={g.autoCompleteIdleMin ?? 5} min={1} onCommit={(v) => set(["general", "autoCompleteIdleMin"], Math.min(60, Math.max(1, v)))} /></div> menit</div>}
+          </div>
+        </Row>
         <Row label="Simpan klip Live saat jepret" hint="Tiap foto, rekaman singkat Live-nya ikut disimpan sementara di folder sesi (sekitar 15–50 MB per sesi). Kalau aplikasi mati sebelum hasil jadi, Video Live/GIF bisa dibuat ulang di Admin > Alat > Sesi belum selesai. Dihapus otomatis kalau sesi selesai normal. Hanya untuk mode webcam (live view langsung), bukan DSLR.">
           <Check checked={g.clipBackup !== false} onChange={(v) => set(["general", "clipBackup"], v)} label="Simpan klip Live ke disk" />
         </Row>

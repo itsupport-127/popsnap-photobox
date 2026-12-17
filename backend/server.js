@@ -189,7 +189,7 @@ app.use(cors());
 // khusus rute ini batasnya longgar (server ini hanya menerima dari booth sendiri di komputer yang sama).
 app.use("/api/session/finish", express.json({ limit: "400mb" }));
 // Batas yang tertulis di rute-rute ini harus berlaku: parser global 50 MB di bawah akan menolak lebih dulu kalau tidak didahulukan
-app.use(["/api/session/shots", "/api/session/rebuild"], express.json({ limit: "100mb" }));
+app.use(["/api/session/shots", "/api/session/rebuild", "/api/kiosk/auto-complete/rebuild"], express.json({ limit: "100mb" }));
 app.use("/api/session/capture-backup", express.json({ limit: "60mb" }));
 app.use(express.json({ limit: "50mb" })); // rute lain
 app.use("/uploads", express.static(path.join(config.dataDir, "uploads")));
@@ -2172,7 +2172,8 @@ function scanSessions(daysIn, manualIn) {
       const lacksGif = hasFinal && gifOn && shots.length >= 2 && d >= cut3 && !fs.existsSync(path.join(dir, "session.gif")) && !fs.existsSync(path.join(dir, "_asli"));
       if (hasFinal && !manualDate && !lacksGif) continue;
       let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
-      let at = null; try { at = fs.statSync(dir).mtime.toISOString(); } catch { /* */ }
+      let at = null; // aktivitas terakhir: folder sesi, catatan sesi.json, dan folder foto (berubah tiap foto baru masuk) -> sesi yang masih berjalan tidak dianggap macet
+      try { at = new Date(Math.max(...[dir, path.join(dir, "sesi.json"), path.join(dir, "tangkapan"), path.join(dir, "raw")].map((q) => { try { return fs.statSync(q).mtimeMs; } catch { return 0; } }))).toISOString(); } catch { /* */ }
       const clips = [];
       try { for (const e of fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true })) { const m = /^klip-(\d{1,2})$/.exec(e.name); if (m && e.isDirectory() && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))) clips.push(Number(m[1])); } } catch { /* tanpa klip */ }
       let man = null; try { man = JSON.parse(fs.readFileSync(path.join(dir, "_asli", "manifest.json"), "utf8")); } catch { /* belum pernah diganti */ }
@@ -2203,7 +2204,7 @@ app.get("/api/session/archive-dates", requirePerm("tools.maintenance"), (req, re
   let dates = []; try { dates = fs.readdirSync(outputDir()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse().slice(0, 400); } catch { /* belum ada */ }
   res.json({ dates });
 });
-app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req, res) => {
+const unfinishedPhoto = (req, res) => {
   const dir = unfinishedDir(req.query.date, req.query.id), f = String(req.query.file ?? "");
   const parts = f.split("/");
   const okTop = parts.length === 1 && ["final.png", "print.jpg", "session.gif", "gifplain.gif", "video.mp4", "live.gif"].includes(f); // hasil jadi (untuk pratinjau di daftar)
@@ -2212,7 +2213,8 @@ app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), (req,
   const file = path.join(dir, f);
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file)) return res.status(404).end();
   res.sendFile(file);
-});
+};
+app.get("/api/session/unfinished/photo", requirePerm("tools.maintenance"), unfinishedPhoto);
 // Kembalikan hasil ke template awal: file lama dari _asli dipindah balik; file yang baru dibuat saat penggantian (tidak ada di awal) dihapus.
 app.post("/api/session/restore-original", requirePerm("tools.maintenance"), (req, res) => {
   const dir = unfinishedDir(req.body?.date, req.body?.id);
@@ -2240,7 +2242,7 @@ app.post("/api/session/restore-original", requirePerm("tools.maintenance"), (req
     res.json({ ok: true, restored: back, removed, templateId: man.originalTemplateId || null });
   } catch (e) { res.status(500).json({ error: "Gagal mengembalikan: " + e.message }); }
 });
-app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "60mb" }), (req, res) => {
+const rebuildHandler = (req, res) => {
   const dir = unfinishedDir(req.body?.date, req.body?.id);
   const m = DATA_IMG.exec(String(req.body?.image ?? ""));
   if (!dir) return res.status(400).json({ error: "Data tidak valid (butuh tanggal dan id sesi)." });
@@ -2298,6 +2300,26 @@ app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json(
     logActivity(req.user, replace ? "session.replace_template" : "session.rebuild", String(req.body.id), { date: req.body.date, template: replace ? req.body.templateId : undefined }, req);
     res.json({ ok: true, folder: dir, made, replaced: replace });
   } catch (e) { res.status(500).json({ error: "Gagal menyimpan hasil: " + e.message }); }
+};
+app.post("/api/session/rebuild", requirePerm("tools.maintenance"), express.json({ limit: "100mb" }), rebuildHandler);
+
+// ---- Penyelesaian OTOMATIS saat booth menganggur (layar kiosk). Hanya PC booth sendiri (/api/kiosk/ dikunci loopback), hanya kalau diaktifkan di pengaturan,
+// dan HANYA melengkapi: tidak pernah mengganti template / menimpa file yang sudah ada.
+const autoCompleteOn = () => settingsStore.load().general?.autoComplete === true;
+app.get("/api/kiosk/auto-complete/list", (req, res) => {
+  if (!autoCompleteOn()) return res.json({ enabled: false, sessions: [] });
+  let list = [];
+  try {
+    list = scanSessions(7, null).sessions.filter((x) => (!x.at || Date.now() - Date.parse(x.at) > 20 * 60000) && !x.replaced && (x.hasFinal ? x.incomplete : !!x.templateId));
+  } catch { /* kosong */ }
+  res.json({ enabled: true, sessions: list.slice(0, 20) });
+});
+app.get("/api/kiosk/auto-complete/photo", (req, res) => autoCompleteOn() ? unfinishedPhoto(req, res) : res.status(403).end());
+app.post("/api/kiosk/auto-complete/rebuild", express.json({ limit: "100mb" }), (req, res) => {
+  if (!autoCompleteOn()) return res.status(403).json({ error: "Penyelesaian otomatis tidak aktif." });
+  req.body = { ...(req.body || {}), replace: false }; // otomatis TIDAK PERNAH mengganti template
+  req.user = { id: null, username: "otomatis (booth)" };
+  rebuildHandler(req, res);
 });
 
 // Foto mentah dikirim BERTAHAP (beberapa foto per permintaan) setelah hasil akhir tersimpan, supaya sesi dengan kamera beresolusi tinggi
@@ -2930,6 +2952,8 @@ cloud.start();
 // Remote Booth (opsional, mati kalau belum diatur): sambung KELUAR ke server popsnap-remote. Lihat remoteAgent.js.
 const remoteAgent = require("./remoteAgent");
 remoteAgent.mount(app, requirePerm);
+require("./archiveTransfer").mount(app, { requirePerm, outputDir, db, logActivity, upload });
+require("./voucherTransfer").mount(app, { requirePerm, db, logActivity });
 remoteAgent.setSessionHealth(sessionHealth);
 // Alat yang boleh dipanggil dari Remote Booth (daftar tetap, dicek lagi oleh remoteSpec.validateTool)
 remoteAgent.registerTool("templates.list", () => ({ ok: true, message: "Daftar template dibaca", data: { templates: db.prepare("SELECT id, name, category, price, favorite FROM templates ORDER BY favorite DESC, category, name").all().map((t) => ({ id: t.id, name: t.name, category: t.category, price: t.price, live: !!t.favorite })) } }));

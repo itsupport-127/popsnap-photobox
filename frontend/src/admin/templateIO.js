@@ -283,3 +283,21 @@ export async function parseDslrFolder(fileList) {
   }
   return out;
 }
+
+/**
+ * Paket banyak template (hasil "Export banyak"): ZIP berisi _paket.json + satu ZIP biasa per template.
+ * @returns {{ items: Array, errors: string[] } | null}  null = bukan paket (pakai impor satu template biasa)
+ */
+export async function parseBundleFile(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (!(buf[0] === 0x50 && buf[1] === 0x4b)) return null;
+  const files = await readZip(buf);
+  if (!files.has("_paket.json")) return null;
+  const items = [], errors = [];
+  for (const name of [...files.keys()].filter((n) => /\.zip$/i.test(n) && !n.includes("/")).sort()) {
+    try { items.push(await parseImportFile(new File([files.get(name)], name))); }
+    catch (e) { errors.push(`${name}: ${e.message || e}`); }
+  }
+  if (!items.length && !errors.length) throw new Error("Paket ini kosong.");
+  return { items, errors };
+}

@@ -74,11 +74,12 @@ export async function chooseSaveTarget(filename, { description = "File", mime = 
  * Tampilkan dialog "Buka file". Mengembalikan File, null (dibatalkan), atau undefined bila browser tidak mendukung
  * (pemanggil lalu memakai <input type="file"> biasa — yang juga membuka dialog pilih file).
  */
-export async function chooseOpenFile({ description = "File", accept = {}, idKey = "popsnap-files" } = {}) {
+export async function chooseOpenFile({ description = "File", accept = {}, idKey = "popsnap-files", multiple = false } = {}) {
   if (typeof window === "undefined" || typeof window.showOpenFilePicker !== "function" || window.electronAPI?.isElectron) return undefined;
   try {
-    const [handle] = await window.showOpenFilePicker({ id: idKey, multiple: false, types: [{ description, accept }] });
-    return await handle.getFile();
+    const handles = await window.showOpenFilePicker({ id: idKey, multiple: !!multiple, types: [{ description, accept }] });
+    if (multiple) return await Promise.all(handles.map((h) => h.getFile())); // daftar File
+    return await handles[0].getFile();
   } catch (err) {
     if (isAbort(err)) return null;
     return undefined;

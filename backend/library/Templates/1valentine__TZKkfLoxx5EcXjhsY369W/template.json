@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-12-17T04:39:04.122Z",
+  "row": {
+    "id": "TZKkfLoxx5EcXjhsY369W",
+    "name": "1valentine",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1200,
+    "canvas_height": 1800,
+    "slots": "[]",
+    "created_at": "2026-12-17 04:39:00",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"id\":\"42a321c3-ae41-40f3-9814-36eec2cb028f\",\"xPct\":3.166666666666667,\"yPct\":6.388888888888888,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 1\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":1,\"shapeKind\":\"rectangle\"},{\"id\":\"44286811-76f6-4994-aa22-b9203013ba4a\",\"xPct\":3.5000000000000004,\"yPct\":30.388888888888886,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 2\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":2,\"shapeKind\":\"rectangle\"},{\"id\":\"7a364c1c-16aa-467a-b9cc-cf79e361e886\",\"xPct\":3.0833333333333335,\"yPct\":54,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 3\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":3,\"shapeKind\":\"rectangle\"},{\"id\":\"b22dcf98-334c-44a0-a9f2-ec5829710c2f\",\"xPct\":52.5,\"yPct\":6.5,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 1 Copy\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":1,\"shapeKind\":\"rectangle\"},{\"id\":\"72cbe46b-ada1-498a-bffe-cf620c2e3d5d\",\"xPct\":52.83333333333333,\"yPct\":29.22222222222222,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 2 Copy\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":2,\"shapeKind\":\"rectangle\"},{\"id\":\"f3a113de-ea8a-4a16-87f3-b7645a15d42b\",\"xPct\":52.416666666666664,\"yPct\":54.11111111111111,\"widthPct\":43.166666666666664,\"heightPct\":23.333333333333332,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"Photo 3 Copy\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"photo-slot\",\"photoOrder\":3,\"shapeKind\":\"rectangle\"},{\"id\":\"1c689b99-6738-481e-9cb0-251b5c12999a\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0,\"opacity\":1,\"visible\":true,\"locked\":false,\"name\":\"1Valentine\",\"strokeColor\":\"#000000\",\"strokeWidth\":0,\"shadow\":{\"enabled\":false,\"color\":\"#000000\",\"angle\":-45,\"distance\":10,\"spread\":20},\"type\":\"image\",\"fileName\":\"1Valentine.png\",\"lockAspect\":true,\"imageUrl\":\"/uploads/fafe0fd5ea7945028b18a6d721fe4dfc.png\"}]",
+    "background_color": "#FFFFFF",
+    "paper_size": "4x6",
+    "orientation": "portrait",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

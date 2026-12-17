@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { generateVouchers, getAdminSettings, listVouchers, voidVoucher } from "../services/settingsService";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { downloadVoucherCsv, generateVouchers, getAdminSettings, importVoucherCsv, listVouchers, voidVoucher } from "../services/settingsService";
 import { inputCls, Field, NumInput } from "./editorKit";
 import { Btn, Card, Notice, Page } from "./ui";
 import { copyText } from "./clipboard";
@@ -65,6 +65,29 @@ export default function VoucherPage() {
     setTimeout(() => setCopied(null), 1600);
   }
 
+  const csvRef = useRef(null);
+  const [csvMsg, setCsvMsg] = useState(null);
+  async function exportCsv() {
+    try { setBusy(true); setCsvMsg(null); await downloadVoucherCsv(); setCsvMsg({ ok: true, text: "File CSV diunduh (folder Downloads)." }); }
+    catch (err) { setCsvMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
+  }
+  async function importCsv(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    try {
+      setBusy(true); setCsvMsg(null);
+      const csv = await f.text();
+      const chk = await importVoucherCsv(csv, true); // cek dulu, belum menyimpan
+      if (!chk) return;
+      const bad = chk.invalidCount ? `\n${chk.invalidCount} baris tidak valid (dilewati)${chk.invalid.length ? ":\n- " + chk.invalid.slice(0, 5).map((x) => `baris ${x.line}: ${x.reason}`).join("\n- ") : ""}` : "";
+      const ign = chk.ignoredColumns?.length ? `\nKolom tidak dikenali (diabaikan): ${chk.ignoredColumns.join(", ")}` : "";
+      if (!chk.added) { setCsvMsg({ ok: false, text: `Tidak ada voucher baru. ${chk.duplicates} kode sudah ada.${bad}${ign}` }); return; }
+      if (!confirm(`Impor ${chk.added} voucher baru?\n${chk.duplicates} kode yang sudah ada dilewati (tidak ditimpa).${bad}${ign}`)) return;
+      const r = await importVoucherCsv(csv, false);
+      setCsvMsg({ ok: true, text: `${r.added} voucher diimpor.` }); load();
+    } catch (err) { setCsvMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
+  }
+
   async function cancel(code) {
     if (!confirm(`Batalkan voucher ${code}? Kode ini tidak bisa dipakai lagi.`)) return;
     try { await voidVoucher(code); load(); } catch (err) { alert(err.message); }
@@ -102,6 +125,16 @@ export default function VoucherPage() {
             ))}
           </div>
         )}
+      </Card>
+
+      <Card title="EKSPOR / IMPOR (CSV)" hint="Cadangan atau pindah voucher antar komputer · bisa dibuka di Excel">
+        <div className="flex items-center gap-3 flex-wrap">
+          <Btn onClick={exportCsv} disabled={busy}>Ekspor semua voucher</Btn>
+          <Btn onClick={() => csvRef.current?.click()} disabled={busy}>Impor dari CSV…</Btn>
+          <input ref={csvRef} type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" aria-label="Berkas CSV voucher" />
+        </div>
+        <div className="text-[12px] text-[#6B7684] mt-2">Kolom: code (wajib), expires_at, max_uses (0 = tak terbatas), note, status. Kode yang sudah ada tidak pernah ditimpa. Sebelum disimpan, isi file dicek dulu dan kamu diminta konfirmasi.</div>
+        {csvMsg && <div className={`text-[13px] mt-2 whitespace-pre-line ${csvMsg.ok ? "text-emerald-600" : "text-red-600"}`}>{csvMsg.text}</div>}
       </Card>
 
       <Card title="VOUCHER TERBARU" hint="100 terakhir · diperbarui otomatis">

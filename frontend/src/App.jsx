@@ -1,3 +1,4 @@
+import useAutoComplete from "./hooks/useAutoComplete";
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BrowserRouter, HashRouter, Routes, Route } from "react-router-dom";
 import { STATES, createInitialSession, sessionReducer } from "./state/sessionMachine";
@@ -122,6 +123,9 @@ function KioskApp() {
       listTemplatesByCategory().then(setTemplatesByCategory);
     }
   }, [session.state]);
+
+  // Penyelesaian otomatis: hanya di layar awal tanpa tamu & tidak terkunci (tidak pernah saat sesi / layar loading hasil)
+  useAutoComplete({ idle: session.state === STATES.WELCOME && remote.locked !== "on", settings });
 
   const testRun = useTestRun({ session, dispatch, visibleTemplates, singleTemplate });
 

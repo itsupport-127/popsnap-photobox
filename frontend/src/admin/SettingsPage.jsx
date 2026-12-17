@@ -1,4 +1,6 @@
 import { buildExport, applyImport, downloadJson } from "./settingsTransfer";
+import { prepareExport, buildBundle, readImportFile } from "./settingsBundle";
+import { chooseSaveTarget } from "./saveFile";
 import useUnsavedGuard from "./useUnsavedGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { getAdminSettings, getStoreSettings, saveAdminSettings, saveStoreSettings, listPresets, getPreset, savePreset, deletePreset } from "../services/settingsService";
@@ -134,7 +136,7 @@ export default function SettingsPage() {
       const security = pin.clear ? { clearPin: true } : pin.value ? { pin: pin.value } : undefined;
       const body = {
         event: s.event, camera: s.camera, printing: s.printing, display: s.display, session: s.session, gif: s.gif, result: s.result, boomerang: s.boomerang, video: s.video, animated: s.animated,
-        general: { modes: s.general.modes, dataDir: s.general.dataDir ?? "", virtualKeyboard: s.general.virtualKeyboard, rawFilter: s.general.rawFilter, uploadsDays: s.general.uploadsDays, eventFolder: s.general.eventFolder, clipBackup: s.general.clipBackup, editorStickers: s.general.editorStickers, checkPhotos: s.general.checkPhotos, mirrorDefault: s.general.mirrorDefault, mirrorChoice: s.general.mirrorChoice, disclaimer: s.general.disclaimer, consent: s.general.consent, export: s.general.export, ...(security ? { security } : {}) },
+        general: { modes: s.general.modes, dataDir: s.general.dataDir ?? "", virtualKeyboard: s.general.virtualKeyboard, rawFilter: s.general.rawFilter, uploadsDays: s.general.uploadsDays, eventFolder: s.general.eventFolder, autoComplete: s.general.autoComplete, autoCompleteIdleMin: s.general.autoCompleteIdleMin, clipBackup: s.general.clipBackup, editorStickers: s.general.editorStickers, checkPhotos: s.general.checkPhotos, mirrorDefault: s.general.mirrorDefault, mirrorChoice: s.general.mirrorChoice, disclaimer: s.general.disclaimer, consent: s.general.consent, export: s.general.export, ...(security ? { security } : {}) },
       };
       const res = await saveAdminSettings(body);
       if (res) { setS(res); original.current = JSON.stringify(res); }
@@ -147,19 +149,35 @@ export default function SettingsPage() {
     finally { setBusy(false); }
   }
 
-  function exportSettings() {
+  async function exportSettings() {
     const n = (storeName || "booth").replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 30) || "booth";
-    downloadJson(buildExport(s), `popsnap-pengaturan-${n}-${new Date().toISOString().slice(0, 10)}.json`);
+    const day = new Date().toISOString().slice(0, 10);
+    const { exported, assets } = prepareExport(s);
+    if (!assets.length) { downloadJson(exported, `popsnap-pengaturan-${n}-${day}.json`); return; } // tanpa gambar: JSON biasa seperti sebelumnya
+    let target; // dialog simpan harus dibuka tepat saat klik
+    try { target = await chooseSaveTarget(`popsnap-pengaturan-${n}-${day}.zip`, { description: "Pengaturan POPSNAP + gambar (ZIP)", mime: "application/zip", ext: ".zip", idKey: "popsnap-settings" }); }
+    catch (err) { setError(err.message || "Tidak bisa membuka dialog simpan."); return; }
+    if (!target) return;
+    try {
+      setBusy(true); setError(null);
+      const { blob, missing } = await buildBundle(exported, assets);
+      const saved = await target.write(blob);
+      window.alert(`Pengaturan + ${assets.length - missing.length} gambar tersimpan: ${saved.where}` + (missing.length ? `\n\nPERHATIAN: ${missing.length} gambar tidak bisa diambil dari server, jadi dikosongkan di berkas ini.` : ""));
+    } catch (err) { setError(err.message || "Gagal membuat berkas ekspor."); }
+    finally { setBusy(false); }
   }
   async function importSettings(e) {
     const f = e.target.files?.[0]; e.target.value = "";
     if (!f) return;
     try {
-      const { next, changed } = applyImport(s, JSON.parse(await f.text()));
+      setBusy(true);
+      const { parsed, uploaded, failed } = await readImportFile(f);
+      const { next, changed } = applyImport(s, parsed);
       if (!changed) { setError("Pengaturan di berkas ini sama dengan yang sekarang. Tidak ada yang berubah."); return; }
       setS(next); setError(null);
-      window.alert(`${changed} pengaturan dimuat dari berkas. Periksa lalu tekan Save untuk menerapkan (Cancel untuk membatalkan).`);
+      window.alert(`${changed} pengaturan dimuat dari berkas` + (uploaded ? `, ${uploaded} gambar ikut diunggah` : "") + `. Periksa lalu tekan Save untuk menerapkan (Cancel untuk membatalkan).` + (failed ? `\n\nPERHATIAN: ${failed} gambar tidak ada / gagal diunggah, bagian itu dikosongkan.` : ""));
     } catch (err) { setError(err.message || "Berkas tidak bisa dibaca."); }
+    finally { setBusy(false); }
   }
 
   function discard() { setStoreName(origStore.current); setS(JSON.parse(original.current)); setPin({ value: "", clear: false }); setError(null); }
@@ -172,7 +190,7 @@ export default function SettingsPage() {
             <h1 className="text-xl text-[#181B23]">Pengaturan</h1>
             <button type="button" onClick={exportSettings} className="text-[12px] text-[#4082AE] hover:underline" title="Unduh pengaturan booth ini sebagai berkas (tanpa data pembayaran, PIN, kamera & printer PC ini)">Ekspor</button>
             <button type="button" onClick={() => importRef.current?.click()} className="text-[12px] text-[#4082AE] hover:underline" title="Muat pengaturan dari berkas ekspor PC lain (diterapkan setelah Save)">Impor</button>
-            <input ref={importRef} type="file" accept="application/json,.json" onChange={importSettings} className="hidden" aria-label="Berkas pengaturan" />
+            <input ref={importRef} type="file" accept="application/json,.json,application/zip,.zip" onChange={importSettings} className="hidden" aria-label="Berkas pengaturan" />
             <button type="button" onClick={() => { setPresetOpen((v) => !v); setPresetMsg(null); if (!presetOpen) loadPresetList(); }} className="text-[12px] text-[#4082AE] hover:underline" title="Simpan / terapkan paket pengaturan, mis. untuk event 1 slot atau 4 slot">Preset</button>
           </div>
           <div className="relative w-full max-w-sm">

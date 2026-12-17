@@ -33,6 +33,8 @@ const DEFAULTS = {
     mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
     mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
     clipBackup: true,     // simpan klip live tiap foto ke disk saat jepret (supaya Video Live bisa dibuat ulang kalau aplikasi mati); dihapus saat sesi selesai normal
+    autoComplete: false,  // booth menganggur (layar awal, tanpa tamu) otomatis melengkapi hasil sesi yang belum jadi / GIF-nya kurang
+    autoCompleteIdleMin: 5, // menit menganggur sebelum mulai (1–60)
     eventFolder: true,    // salinan per event: <folder hasil>/_EVENT/<Nama event>/... (hard link, tanpa memakan ruang dobel)
     uploadsDays: 7,       // lama file di folder uploads (link QR / unduh) disimpan: hari; 0 = tak terbatas (tidak dihapus otomatis)
     rawFilter: false, // true = filter pilihan tamu ikut dipasang ke file foto mentah (bawaan: mentah polos)
@@ -322,6 +324,8 @@ function update(patch) {
       ng.flow = { steps: [...given, ...cg.flow.steps.filter((x) => !seen.has(x))] }; // langkah yang hilang ditambahkan di belakang: tidak pernah ada langkah terlewat
     }
     ng.eventFolder = bool(g.eventFolder, cg.eventFolder);
+    ng.autoComplete = bool(g.autoComplete, cg.autoComplete);
+    ng.autoCompleteIdleMin = num(g.autoCompleteIdleMin, 1, 60, cg.autoCompleteIdleMin ?? 5);
     ng.clipBackup = bool(g.clipBackup, cg.clipBackup);
     ng.uploadsDays = num(g.uploadsDays, 0, 3650, cg.uploadsDays ?? 7);
     ng.rawFilter = bool(g.rawFilter, cg.rawFilter);

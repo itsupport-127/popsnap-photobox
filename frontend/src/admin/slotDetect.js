@@ -122,6 +122,24 @@ export function twinNumbers(holes, tol = 2) {
   return out;
 }
 
+/** Kembar atas-bawah untuk strip yang posisinya BERGESER (mis. baris bawah geser ke kiri/kanan sehingga kolomnya tidak lurus):
+ *  tiap baris berisi jumlah lubang sama dengan ukuran sama; lubang ke-n (dari kiri) di tiap baris memakai foto yang sama. -> [1,2,3,4,1,2,3,4]. */
+function twinByRowOrder(holes) {
+  const rows = [];
+  for (const h of holes) {
+    const r = rows.find((x) => Math.abs(x[0].yPct + x[0].heightPct / 2 - (h.yPct + h.heightPct / 2)) < x[0].heightPct * 0.4);
+    if (r) r.push(h); else rows.push([h]);
+  }
+  const k = rows[0].length;
+  if (k < 2 || rows.length < 2 || rows.some((r) => r.length !== k)) return null;
+  const ref = rows[0][0];
+  const same = (a, b) => Math.abs(a - b) <= b * 0.1; // ukuran harus sama (selisih maks 10%), terlepas dari toleransi posisi
+  if (holes.some((h) => !same(h.widthPct, ref.widthPct) || !same(h.heightPct, ref.heightPct))) return null;
+  rows.forEach((r) => r.sort((a, b) => a.xPct - b.xPct));
+  const idx = new Map(); rows.forEach((r) => r.forEach((h, i) => idx.set(h, i + 1)));
+  return holes.map((h) => idx.get(h));
+}
+
 /** Kembar ATAS-BAWAH: dua strip (atau lebih) bertumpuk, tiap kolom berisi foto yang sama. Mis. 2 strip landscape (3 lubang
  *  berjajar) di atas & di bawah -> [1,2,3,1,2,3]. Kebalikan twinNumbers (kembar kiri-kanan, bernomor per BARIS). */
 export function twinNumbersTB(holes, tol = 2) {
@@ -132,13 +150,13 @@ export function twinNumbersTB(holes, tol = 2) {
     if (c) c.push(h); else cols.push([h]);
   }
   const m = cols[0].length;
-  if (m < 2 || cols.length < 2 || cols.some((c) => c.length !== m)) return null;
+  if (m < 2 || cols.length < 2 || cols.some((c) => c.length !== m)) return twinByRowOrder(holes);
   cols.sort((a, b) => a[0].xPct - b[0].xPct);
   cols.forEach((c) => c.sort((a, b) => a.yPct - b.yPct));
   const near = (a, b) => Math.abs(a - b) <= tol;
   const first = cols[0];
   for (const c of cols) for (let i = 0; i < m; i++) {
-    if (!near(c[i].yPct, first[i].yPct) || !near(c[i].heightPct, first[i].heightPct) || !near(c[i].widthPct, first[0].widthPct)) return null;
+    if (!near(c[i].yPct, first[i].yPct) || !near(c[i].heightPct, first[i].heightPct) || !near(c[i].widthPct, first[0].widthPct)) return twinByRowOrder(holes);
   }
   const idx = new Map(); cols.forEach((c, ci) => c.forEach((h) => idx.set(h, ci + 1)));
   return holes.map((h) => idx.get(h));

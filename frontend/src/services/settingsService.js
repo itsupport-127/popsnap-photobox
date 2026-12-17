@@ -71,6 +71,17 @@ export const getOverview = () => request("/api/admin/overview");
 export const listVouchers = () => request("/api/voucher/list");
 // expiryDays: 0 = selamanya | maxUses: 0 = tak terbatas (kosongkan/undefined = ikut default server)
 export const generateVouchers = ({ count = 1, note = "", expiryDays, maxUses } = {}) => request("/api/voucher/generate", { method: "POST", body: { count, note, expiryDays, maxUses } });
+/** Unduh semua voucher sebagai berkas CSV. */
+export async function downloadVoucherCsv() {
+  const res = await fetch(`${API_BASE}/api/voucher/export`, { headers: authHeader() });
+  if (handleAuthError(res.status)) return;
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Gagal mengekspor (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a"); a.href = url; a.download = `popsnap-voucher-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/** dryRun true = hanya cek isi CSV (tidak menyimpan); false = simpan. */
+export const importVoucherCsv = (csv, dryRun) => request("/api/voucher/import", { method: "POST", body: { csv, dryRun } });
 export const voidVoucher = (code) => request(`/api/voucher/${encodeURIComponent(code)}/void`, { method: "POST" });
 
 export const getActivityMeta = () => request("/api/admin/activity/meta");

@@ -68,3 +68,24 @@ export async function saveRebuilt(date, id, templateId, image, extra = {}) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Gagal menyimpan hasil.");
   return res.json(); // { ok, folder, made:[nama file yang dibuat] }
 }
+
+// ---- Ekspor / impor banyak sesi (ZIP) ----
+async function jsonOrThrow(res, fallback) {
+  if (handleAuthError(res.status)) return null;
+  const b = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(b.error || fallback);
+  return b;
+}
+export async function listArchive(filters = {}) {
+  const q = new URLSearchParams();
+  for (const k of ["from", "to", "date", "event"]) if (filters[k]) q.set(k, filters[k]);
+  return jsonOrThrow(await fetch(`${API_BASE}/api/archive/list?${q}`, { headers: authHeader() }), "Gagal membaca daftar arsip.");
+}
+export async function prepareArchiveExport(sessions, include) {
+  return jsonOrThrow(await fetch(`${API_BASE}/api/archive/export/prepare`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ sessions, include }) }), "Gagal menyiapkan ekspor.");
+}
+export const archiveDownloadUrl = (token) => `${API_BASE}/api/archive/export/download?token=${encodeURIComponent(token)}`;
+export async function importArchiveZip(file) {
+  const fd = new FormData(); fd.append("file", file);
+  return jsonOrThrow(await fetch(`${API_BASE}/api/archive/import`, { method: "POST", headers: authHeader(), body: fd }), "Gagal mengimpor ZIP.");
+}

@@ -15,7 +15,8 @@ import { detectHoles, mapToCanvas, growBox, twinChoices, placeNewLayers } from "
 import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW } from "../components/TemplatePreview";
 import { photoSlotPlan } from "../utils/templatePhotos";
 import TemplatePicker from "./TemplatePicker";
-import { buildZipExport, exportFileName, parseImportFile, parseDslrFolder, dataUrlToFile, printTestCopy } from "./templateIO";
+import TemplateBundleExport from "./TemplateBundleExport";
+import { buildZipExport, exportFileName, parseImportFile, parseBundleFile, parseDslrFolder, dataUrlToFile, printTestCopy } from "./templateIO";
 import { chooseSaveTarget, chooseOpenFile } from "./saveFile";
 import {
   PAPERS, DPIS, FONTS, SHAPES, UNITS, paperPx, fromPx, toPx, layerName,
@@ -109,6 +110,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   const importInputRef = useRef(null);
   const importDirRef = useRef(null);
   const pileRef = useRef({ picks: 0, files: [] }); // gabungan beberapa pemilihan folder (Windows hanya mengizinkan satu folder per dialog)
+  const [bundleExport, setBundleExport] = useState(false); // dialog "Ekspor banyak template"
   const [bulkAsk, setBulkAsk] = useState(null); // beberapa template dari folder dslrBooth, menunggu kategori / harga
   const [busyMsg, setBusyMsg] = useState(null);
   const [toast, setToast] = useState(null);
@@ -762,9 +764,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   // Tombol Import: dialog pilih file bawaan sistem (Chrome/Edge mengingat folder terakhir). Browser tanpa API itu
   // memakai <input type="file"> tersembunyi, yang juga membuka dialog pilih file.
   async function handleImportClick() {
-    const picked = await chooseOpenFile({ description: "Template (ZIP dslrBooth / POPSNAP, atau JSON)", accept: { "application/zip": [".zip"], "application/json": [".json"] }, idKey: "popsnap-templates" });
+    const picked = await chooseOpenFile({ description: "Template (ZIP dslrBooth / POPSNAP, atau JSON) — boleh pilih beberapa", accept: { "application/zip": [".zip"], "application/json": [".json"] }, idKey: "popsnap-templates", multiple: true });
     if (picked === undefined) return importInputRef.current.click();
-    if (picked) await importFromFile(picked);
+    if (picked?.length) await importFromFiles(picked);
   }
 
   // Impor dari FOLDER dslrBooth (tanpa perlu di-ZIP): satu template -> dialog biasa; beberapa -> satu dialog untuk semuanya.
@@ -808,19 +810,46 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   const resetPile = () => { pileRef.current = { picks: 0, files: [] }; };
   function addMoreFolders() { setTimeout(() => pickTemplateFolders(), 0); }
 
-  async function finishBulkImport(items, { category, price }) {
+  async function finishBulkImport(items, { category, price, keepOwn }) {
     setBulkAsk(null); resetPile();
+    const taken = new Set(templates.map((t) => String(t.name).toLowerCase())); // nama sama tidak menimpa: jadi "Nama (2)"
     for (const [i, parsed] of items.entries()) {
       setBusyMsg(`Mengimpor ${i + 1} dari ${items.length}: ${parsed.meta.name}`);
-      await finishImport(parsed, { name: parsed.meta.name, category, price });
+      let name = parsed.meta.name || "Template";
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${parsed.meta.name || "Template"} (${n})`;
+      taken.add(name.toLowerCase());
+      // Paket POPSNAP: kategori & harga tiap template dipertahankan (kategori yang tidak ada di booth ini -> pakai pilihan di dialog)
+      const cat = keepOwn && categories.some((c) => c.id === parsed.meta.category) ? parsed.meta.category : category;
+      const pr = keepOwn && parsed.meta.price != null && Number.isFinite(Number(parsed.meta.price)) ? Math.max(0, Math.round(Number(parsed.meta.price))) : price;
+      await finishImport(parsed, { name, category: cat, price: pr });
     }
     alert(`${items.length} template diimpor. Atur harga tiap template di editor bila perlu.`);
   }
 
   function handleImportFile(e) {
-    const file = e.target.files[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (file) importFromFile(file);
+    if (files.length) importFromFiles(files);
+  }
+
+  // Beberapa file sekaligus (ZIP POPSNAP, ZIP dslrBooth, paket "Export Banyak", boleh campur): satu file -> alur lama; banyak -> satu dialog untuk semuanya.
+  async function importFromFiles(files) {
+    if (files.length === 1) return importFromFile(files[0]);
+    if (blockedNoSlot()) return;
+    if (dirty && !confirm("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
+    setBusyMsg("Membaca file...");
+    const items = [], errors = [];
+    try {
+      for (const [i, file] of files.entries()) {
+        setBusyMsg(`Membaca ${i + 1} dari ${files.length}: ${file.name}`);
+        try {
+          const bundle = await parseBundleFile(file);
+          if (bundle) { items.push(...bundle.items); errors.push(...bundle.errors); } else items.push(await parseImportFile(file));
+        } catch (err) { errors.push(`${file.name}: ${err.message || err}`); }
+      }
+      if (!items.length) { alert(errors.join("\n") || "Tidak ada template yang bisa dibaca."); return; }
+      setBulkAsk({ items, errors, keep: true });
+    } finally { setBusyMsg(null); }
   }
 
   // Tahap 1: baca file. Tahap 2 (dialog): isi nama / kategori / harga, karena file dslrBooth tidak membawa harga & kategori.
@@ -829,6 +858,8 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     if (dirty && !confirm("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
     setBusyMsg("Membaca file...");
     try {
+      const bundle = await parseBundleFile(file); // paket banyak template (hasil "Export Banyak")?
+      if (bundle) { setBulkAsk({ items: bundle.items, errors: bundle.errors, keep: true }); return; }
       const parsed = await parseImportFile(file);
       setImportAsk(parsed);
     } catch (err) {
@@ -905,7 +936,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       <input ref={imageInputRef} type="file" accept="image/png,image/jpeg" onChange={handleImagePicked} className="hidden" />
       <input ref={replaceInputRef} type="file" accept="image/png,image/jpeg" onChange={handleReplaceImage} className="hidden" />
       <input ref={importDirRef} type="file" webkitdirectory="" directory="" multiple onChange={handleImportFolder} className="hidden" aria-label="Folder template dslrBooth" />
-      <input ref={importInputRef} type="file" accept=".zip,.json,application/zip,application/json" onChange={handleImportFile} className="hidden" />
+      <input ref={importInputRef} type="file" multiple accept=".zip,.json,application/zip,application/json" onChange={handleImportFile} className="hidden" />
       {busyMsg && <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center text-[#181B23] text-[14px]"><div className="bg-[#F4F7FA] border border-[#C7D0DA] px-6 py-4">{busyMsg}</div></div>}
 
       {/* Title bar */}
@@ -945,6 +976,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
         <ToolbarButton icon="download" label="Import" onClick={handleImportClick} />
         <ToolbarButton icon="download" label="Import Folder" onClick={pickTemplateFolders} />
         <ToolbarButton icon="upload" label="Export" onClick={handleExport} disabled={!doc} />
+        <ToolbarButton icon="upload" label="Export Banyak" onClick={() => setBundleExport(true)} disabled={!templates.length} />
         <ToolbarButton icon="printer" label="Print Test Copy" onClick={handlePrintTest} disabled={!doc} />
         <ToolbarButton icon="trash" label="Delete Template" onClick={handleDeleteTemplate} disabled={!doc} />
 
@@ -1206,6 +1238,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
           <div className="flex justify-end mt-4"><button onClick={() => setImportReport(null)} className="px-4 py-2 bg-[#E02843] hover:bg-[#B81E36] text-white">OK</button></div>
         </Modal>
       )}
+      {bundleExport && <TemplateBundleExport templates={templates} toDoc={docFromTemplate} onClose={() => setBundleExport(false)} onToast={showToast} />}
       {bulkAsk && <BulkImportModal ask={bulkAsk} categories={categories} onManageCategories={() => setCatManager(true)} onClose={() => { setBulkAsk(null); resetPile(); }} onAddMore={addMoreFolders} onConfirm={(v) => finishBulkImport(bulkAsk.items, v)} />}
       {importAsk && <ImportAskModal parsed={importAsk} categories={categories} onManageCategories={() => setCatManager(true)} onClose={() => setImportAsk(null)} onConfirm={(v) => finishImport(importAsk, v)} />}
       {modal === "new" && <NewTemplateModal categories={categories} onManageCategories={() => setCatManager(true)} onClose={() => setModal(null)} onCreate={handleCreate} />}
@@ -1479,22 +1512,24 @@ function NewTemplateModal({ categories, onManageCategories, onClose, onCreate })
 function BulkImportModal({ ask, categories, onManageCategories, onClose, onAddMore, onConfirm }) {
   const [category, setCategory] = useState(categories[0]?.id);
   const [price, setPrice] = useState("25000");
+  const [keepOwn, setKeepOwn] = useState(true);
   useEffect(() => { if (!categories.some((c) => c.id === category) && categories[0]) setCategory(categories[0].id); }, [categories]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Modal title={`Impor ${ask.items.length} template dari folder`} onClose={onClose} width="w-[520px]">
-      <p className="text-[13px] text-[#262A38] mb-2">Pilih folder induk (mis. Templates) untuk banyak template sekaligus, atau tekan "Tambah folder lain" untuk menggabungkan beberapa folder (di aplikasi booth, dialog folder boleh memilih beberapa folder sekaligus). Template dslrBooth tidak membawa harga dan kategori. Isi satu kali di bawah (berlaku untuk semuanya); harga tiap template bisa diubah lagi sesudahnya.</p>
+    <Modal title={ask.keep ? `Impor ${ask.items.length} template dari paket` : `Impor ${ask.items.length} template dari folder`} onClose={onClose} width="w-[520px]">
+      {ask.keep ? <p className="text-[13px] text-[#262A38] mb-2">Paket template POPSNAP. Template dengan nama yang sudah ada tidak menimpa, tapi dibuat sebagai salinan baru, mis. "Nama (2)".</p> : <p className="text-[13px] text-[#262A38] mb-2">Pilih folder induk (mis. Templates) untuk banyak template sekaligus, atau tekan "Tambah folder lain" untuk menggabungkan beberapa folder (di aplikasi booth, dialog folder boleh memilih beberapa folder sekaligus). Template dslrBooth tidak membawa harga dan kategori. Isi satu kali di bawah (berlaku untuk semuanya); harga tiap template bisa diubah lagi sesudahnya.</p>}
       <ul className="text-[12px] text-[#55606E] max-h-40 overflow-auto border border-[#E3E8EE] p-2 mb-3 list-disc pl-5">
         {ask.items.map((t, i) => <li key={i}>{t.meta.name} <span className="text-[#8A94A2]">({t.meta.canvasWidth}×{t.meta.canvasHeight}, {t.layers.length} layer)</span></li>)}
       </ul>
       {ask.errors.length > 0 && <p className="text-[12px] text-[#B81E36] mb-2">Dilewati: {ask.errors.join("; ")}</p>}
       <div className="flex flex-col gap-3">
-        <Field label="Kategori"><CategorySelect value={category} categories={categories} onManage={onManageCategories} onChange={setCategory} /></Field>
-        <Field label="Harga (Rp)"><input type="number" min={0} step={1000} value={price} onChange={(e) => setPrice(e.target.value)} className={inputCls} /></Field>
+        {ask.keep && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={keepOwn} onChange={(e) => setKeepOwn(e.target.checked)} /> Pakai kategori &amp; harga masing-masing dari paket</label>}
+        <Field label={ask.keep && keepOwn ? "Kategori (jika kategori asalnya tidak ada di booth ini)" : "Kategori"}><CategorySelect value={category} categories={categories} onManage={onManageCategories} onChange={setCategory} /></Field>
+        {!(ask.keep && keepOwn) && <Field label="Harga (Rp)"><input type="number" min={0} step={1000} value={price} onChange={(e) => setPrice(e.target.value)} className={inputCls} /></Field>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
-        <button onClick={onAddMore} className="mr-auto px-3 py-2 border border-[#C7D0DA] text-[13px] hover:border-[#E02843]">+ Tambah folder lain</button>
+        {!ask.keep && <button onClick={onAddMore} className="mr-auto px-3 py-2 border border-[#C7D0DA] text-[13px] hover:border-[#E02843]">+ Tambah folder lain</button>}
         <button onClick={onClose} className="px-4 py-2 border border-[#C7D0DA] text-[13px]">Batal</button>
-        <button onClick={() => onConfirm({ category, price: Math.max(0, Math.round(Number(price) || 0)) })} className="px-4 py-2 bg-[#E02843] hover:bg-[#B81E36] text-white text-[13px] font-semibold">Impor semua</button>
+        <button onClick={() => onConfirm({ category, price: Math.max(0, Math.round(Number(price) || 0)), keepOwn: !!ask.keep && keepOwn })} className="px-4 py-2 bg-[#E02843] hover:bg-[#B81E36] text-white text-[13px] font-semibold">Impor semua</button>
       </div>
     </Modal>
   );
