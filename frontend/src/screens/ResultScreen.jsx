@@ -512,6 +512,7 @@ export default function ResultScreen({ session, dispatch }) {
           <PinModal
             title={`Tunai Rp ${Number((pcfg.price || 0) * cashFor).toLocaleString("id-ID")} untuk ${cashFor} lembar. Staf: masukkan PIN kasir setelah menerima uang`}
             confirmLabel="Konfirmasi"
+            idleCancelMs={120000}
             verify={async (pin) => { try { await confirmCashPrint({ copies: cashFor, sessionId: session.sessionId, pin }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }}
             onSuccess={() => { const n = cashFor; setCashFor(null); setStep("main"); doPrint(n, n); }}
             onCancel={() => setCashFor(null)}

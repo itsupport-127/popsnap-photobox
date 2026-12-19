@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { listArchive, prepareArchiveExport, archiveDownloadUrl, importArchiveZip, fmtBytes } from "../services/storageService";
+import { listArchive, prepareArchiveExport, archiveDownloadUrl, importArchiveZip, deleteArchiveSessions, fmtBytes } from "../services/storageService";
+import askText from "./askText";
 import { Btn, Card } from "./ui";
 
 const inp = "rounded border border-[#C7D0DA] px-2 py-1 text-[13px]";
@@ -39,6 +40,24 @@ export default function ArchiveTransfer() {
     setBusy(true); setImp(null); setMsg("");
     try { setImp(await importArchiveZip(f)); } catch (e) { setMsg(e.message); }
     setBusy(false);
+  }
+  async function removeChosen() {
+    const chosen = (list || []).filter((s) => sel.has(key(s))).map((s) => ({ date: s.date, id: s.id }));
+    if (!chosen.length) return;
+    setBusy(true); setMsg(""); setPrep(null);
+    try {
+      const chk = await deleteArchiveSessions(chosen, false); // hitung dulu
+      if (!chk.sessions) { setMsg(chk.active ? "Semua sesi yang dipilih baru saja aktif (< 20 menit), tidak dihapus." : "Tidak ada sesi yang bisa dihapus."); return; }
+      const info = `${chk.sessions} sesi, ${chk.files} file, ${fmtBytes(chk.bytes)}${chk.active ? `\n${chk.active} sesi baru aktif akan dilewati.` : ""}`;
+      if (!confirm(`Hapus PERMANEN dari arsip?\n${info}\n\nFoto, hasil, GIF, dan video sesi itu hilang dari komputer ini dan tidak bisa dikembalikan. Salinan di folder event dan catatan transaksi tidak ikut terhapus.\n\nSudah ekspor ZIP sebagai cadangan?`)) return;
+      const word = ((await askText({ title: `Hapus ${chk.sessions} sesi?`, message: "Ketik HAPUS untuk melanjutkan.", okLabel: "Hapus" })) || "").trim().toUpperCase();
+      if (word !== "HAPUS") return;
+      const r = await deleteArchiveSessions(chosen, true);
+      await load();
+      setSel(new Set()); // centangan dikosongkan: jangan ada sisa pilihan setelah hapus
+      setMsg(`${r.sessions} sesi dihapus (${fmtBytes(r.bytes)} dibebaskan)${r.failed.length ? `. Gagal: ${r.failed.join("; ")}` : "."}`);
+    } catch (e) { setMsg(e.message); }
+    finally { setBusy(false); }
   }
   const toggle = (s) => setSel((o) => { const n = new Set(o); n.has(key(s)) ? n.delete(key(s)) : n.add(key(s)); return n; });
   const needFilter = (mode === "range" || mode === "pick") && !from && !to ? "Isi tanggal dari/sampai (salah satu cukup)." : mode === "event" && !event && !list ? "" : "";
@@ -90,6 +109,7 @@ export default function ArchiveTransfer() {
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <Btn onClick={prepare} disabled={busy || !sel.size || (!inc.result && !inc.raw && !inc.clips)}>Siapkan ekspor ({sel.size} sesi)</Btn>
+            <Btn onClick={removeChosen} disabled={busy || !sel.size}>Hapus yang dipilih ({sel.size})…</Btn>
             {prep && <a href={archiveDownloadUrl(prep.token)} className="px-4 py-2 text-[13px] font-bold italic rounded-full bg-[#181B23] text-white">Unduh ZIP — {prep.sessions} sesi, {prep.files} file, {fmtBytes(prep.bytes)}</a>}
           </div>
           {prep && <p className="mt-1 text-[12px] text-[#55606E]">Link berlaku 10 menit dan sekali pakai. ZIP besar bisa beberapa menit disiapkan; jangan tutup halaman sampai unduhan mulai. Kalau ada file yang hilang / sedang ditulis, file itu dilewati dan dicatat di _dilewati.txt di dalam ZIP.</p>}

@@ -60,4 +60,25 @@ function list(limit = 20) {
   return db.prepare("SELECT * FROM events ORDER BY started_at DESC, rowid DESC LIMIT ?").all(limit).map((e) => ({ ...e, ...stats(e.id) }));
 }
 
-module.exports = { current, nameOf, stats, eventPrintTotal, start, end, list };
+/** Hapus catatan event KOSONG (tanpa sesi, transaksi, voucher) - mis. event salah ketik. Event berjalan / yang punya data tidak bisa dihapus. */
+function remove(id) {
+  const ev = db.prepare("SELECT * FROM events WHERE id = ?").get(String(id ?? ""));
+  if (!ev) return { ok: false, status: 404, error: "Event tidak ditemukan." };
+  if (!ev.ended_at) return { ok: false, status: 409, error: "Event yang sedang berjalan tidak bisa dihapus. Akhiri dulu." };
+  const s = stats(ev.id);
+  if (s.sessions || s.transactions || s.vouchers) return { ok: false, status: 409, error: `Event ini punya data (${s.sessions} sesi, ${s.transactions} transaksi, ${s.vouchers} voucher), jadi tidak bisa dihapus supaya laporan tidak hilang.` };
+  db.prepare("DELETE FROM events WHERE id = ?").run(ev.id);
+  return { ok: true, event: ev };
+}
+
+/** Ganti nama event (hanya catatan di database; pemindahan folder dilakukan pemanggil SEBELUM ini). */
+function rename(id, name) {
+  const nm = String(name ?? "").trim().slice(0, 60);
+  if (!nm) return { ok: false, status: 400, error: "Nama event wajib diisi." };
+  const ev = db.prepare("SELECT * FROM events WHERE id = ?").get(String(id ?? ""));
+  if (!ev) return { ok: false, status: 404, error: "Event tidak ditemukan." };
+  db.prepare("UPDATE events SET name = ? WHERE id = ?").run(nm, ev.id);
+  return { ok: true, event: { ...ev, name: nm }, oldName: ev.name };
+}
+
+module.exports = { current, nameOf, stats, eventPrintTotal, start, end, list, remove, rename };

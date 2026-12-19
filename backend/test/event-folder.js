@@ -29,6 +29,20 @@ const OUT = path.join(DATA, "output"); process.env.OUTPUT_DIR = OUT;
     assert.strictEqual(fs.statSync(path.join(evDir, "final.png")).ino, fs.statSync(path.join(sd, "final.png")).ino, "hard link (tidak memakan ruang dobel)");
     assert.strictEqual(fs.readFileSync(path.join(sd, "final.png"), "utf8"), "BBB", "arsip normal utuh");
     assert(!fs.existsSync(path.join(OUT, "_EVENT", "Wedding- Budi-Sari", `${ymd}_S-A`)), "sesi sebelum event tidak ikut");
+    // ganti nama event: folder _EVENT ikut pindah; bentrok/kosong ditolak tanpa mengubah apa pun
+    const eid = (await j("/api/events", null, tok)).body.current.id;
+    fs.mkdirSync(path.join(OUT, "_EVENT", "Bentrok"), { recursive: true });
+    assert.strictEqual((await j(`/api/events/${eid}`, { name: "Bentrok" }, tok, "PUT")).status, 409, "folder tujuan sudah ada -> ditolak");
+    assert.strictEqual((await j(`/api/events/${eid}`, { name: "  " }, tok, "PUT")).status, 400);
+    assert.strictEqual((await j("/api/events", null, tok)).body.current.name, "Wedding: Budi/Sari", "nama tidak berubah saat ditolak");
+    assert(fs.existsSync(evDir), "folder lama utuh saat ditolak");
+    const rn = await j(`/api/events/${eid}`, { name: "Pesta Baru" }, tok, "PUT"); assert.strictEqual(rn.status, 200); assert.strictEqual(rn.body.folderMoved, true);
+    const evDir2 = path.join(OUT, "_EVENT", "Pesta Baru", `${ymd}_S-B`);
+    assert.strictEqual(fs.readFileSync(path.join(evDir2, "final.png"), "utf8"), "BBB", "isi folder ikut pindah");
+    assert(!fs.existsSync(path.join(OUT, "_EVENT", "Wedding- Budi-Sari")), "folder lama hilang");
+    assert.strictEqual(fs.statSync(path.join(evDir2, "final.png")).ino, fs.statSync(path.join(sd, "final.png")).ino, "hard link tetap");
+    assert.strictEqual((await j("/api/events", null, tok)).body.current.name, "Pesta Baru");
+    assert.strictEqual((await j(`/api/events/tidak-ada`, { name: "X" }, tok, "PUT")).status, 404);
     // dimatikan lewat pengaturan
     await j("/api/settings", { general: { eventFolder: false } }, tok, "PUT");
     await j("/api/session/capture-backup", { sessionId: "S-C", n: 1, photo: "data:image/jpeg;base64,QUJD" });

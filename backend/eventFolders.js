@@ -55,4 +55,18 @@ function refreshFiles({ outRoot, eventName, srcDir, names }) {
   return n;
 }
 
-module.exports = { mirrorSession, refreshFiles, safeName, ROOT_NAME };
+/** Pindahkan folder event saat event diganti namanya. Mengembalikan { moved, note } atau { error } (error = jangan ubah nama; belum ada yang berubah).
+ *  sharedWithOther: ada event LAIN dengan nama folder yang sama (folder dipakai bersama) -> folder tidak dipindah. */
+function renameEventFolder({ outRoot, oldName, newName, sharedWithOther = false }) {
+  const a = safeName(oldName), b = safeName(newName);
+  if (!b) return { error: "Nama event tidak valid untuk nama folder." };
+  if (a === b) return { moved: false };
+  const from = path.join(outRoot, ROOT_NAME, a), to = path.join(outRoot, ROOT_NAME, b);
+  if (!a || !fs.existsSync(from)) return { moved: false };
+  if (sharedWithOther) return { moved: false, note: `Folder _EVENT/${a} dipakai event lain dengan nama sama, jadi tidak dipindah.` };
+  if (fs.existsSync(to)) return { error: `Folder _EVENT/${b} sudah ada. Pakai nama lain, atau gabungkan foldernya manual dulu.` };
+  try { fs.renameSync(from, to); return { moved: true }; }
+  catch (e) { return { error: `Folder _EVENT/${a} tidak bisa dipindah (${e.code || e.message}). Tutup folder itu di Explorer / program lain lalu coba lagi. Nama event belum diubah.` }; }
+}
+
+module.exports = { mirrorSession, refreshFiles, renameEventFolder, safeName, ROOT_NAME };

@@ -292,9 +292,11 @@ export async function parseBundleFile(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (!(buf[0] === 0x50 && buf[1] === 0x4b)) return null;
   const files = await readZip(buf);
-  if (!files.has("_paket.json")) return null;
+  const marker = [...files.keys()].find((n) => /^([^/]+\/)?_paket\.json$/.test(n)); // di level atas, atau terbungkus SATU folder (mis. ZIP dikompres ulang dari folder)
+  if (!marker) return null;
+  const prefix = marker.slice(0, marker.length - "_paket.json".length);
   const items = [], errors = [];
-  for (const name of [...files.keys()].filter((n) => /\.zip$/i.test(n) && !n.includes("/")).sort()) {
+  for (const name of [...files.keys()].filter((n) => n.startsWith(prefix) && /\.zip$/i.test(n) && !n.slice(prefix.length).includes("/")).sort()) {
     try { items.push(await parseImportFile(new File([files.get(name)], name))); }
     catch (e) { errors.push(`${name}: ${e.message || e}`); }
   }

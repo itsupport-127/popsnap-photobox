@@ -1,7 +1,7 @@
 // Event berjalan: satu booth = satu event, dimulai / diakhiri manual. Sesi, transaksi & voucher baru otomatis diberi tanda event ini;
 // batas cetak "per event" dihitung sejak event dimulai. Data lama tidak berubah ("Tanpa event").
 import React, { useCallback, useEffect, useState } from "react";
-import { getEvents, startEvent, endEvent } from "../../services/settingsService";
+import { getEvents, startEvent, endEvent, deleteEvent, renameEvent } from "../../services/settingsService";
 import { Btn } from "../ui";
 import { inputCls } from "../editorKit";
 import { Check, Row } from "./controls";
@@ -16,7 +16,8 @@ export default function EventPanel({ onStarted }) {
   const [stopV, setStopV] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  const load = useCallback(() => getEvents().then(setData).catch((e) => setMsg({ err: true, t: e.message })), []);
+  const [showAll, setShowAll] = useState(false);
+  const load = useCallback(() => getEvents(showAll).then(setData).catch((e) => setMsg({ err: true, t: e.message })), [showAll]);
   useEffect(() => { load(); }, [load]);
 
   async function start() {
@@ -37,6 +38,22 @@ export default function EventPanel({ onStarted }) {
     try { await endEvent(); setMsg({ t: "Event diakhiri." }); await load(); } catch (e) { setMsg({ err: true, t: e.message }); } finally { setBusy(false); }
   }
 
+  async function rename(e) {
+    const nm = ((await askText({ title: `Ubah nama event "${e.name}"`, message: "Folder _EVENT/<nama> ikut dipindah. Kalau folder itu sedang dibuka di Explorer / program lain, nama TIDAK diubah dan kamu diberi tahu. Data yang sudah terkirim ke kasir tetap memakai nama lama.", value: e.name, okLabel: "Ubah" })) || "").trim();
+    if (!nm || nm === e.name) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await renameEvent(e.id, nm);
+      setMsg({ t: `Event diganti nama menjadi "${nm}".${r?.note ? " " + r.note : ""}` });
+      await load(); if (!e.ended_at) onStarted?.(nm);
+    } catch (err) { setMsg({ err: true, t: err.message }); } finally { setBusy(false); }
+  }
+  async function remove(e) {
+    if (!window.confirm(`Hapus catatan event "${e.name}"?\n\nEvent ini kosong (tanpa sesi, transaksi, dan voucher). Folder _EVENT di komputer tidak ikut dihapus. Tidak bisa dibatalkan.`)) return;
+    setBusy(true); setMsg(null);
+    try { await deleteEvent(e.id); setMsg({ t: `Event "${e.name}" dihapus.` }); await load(); } catch (err) { setMsg({ err: true, t: err.message }); } finally { setBusy(false); }
+  }
+
   const cur = data?.current;
   return (
     <>
@@ -45,7 +62,7 @@ export default function EventPanel({ onStarted }) {
           <div className="text-[13px]">
             <div className="font-bold text-[15px]">{cur.name}</div>
             <div className="text-[#55606E]">Mulai {fmtDt(cur.started_at)} · {cur.sessions} sesi · {cur.transactions} transaksi ({rp(cur.revenue)}) · {cur.prints} lembar cetak · {cur.vouchers} voucher</div>
-            <div className="mt-2"><Btn onClick={end} disabled={busy}>Akhiri event</Btn></div>
+            <div className="mt-2 flex gap-2"><Btn onClick={end} disabled={busy}>Akhiri event</Btn><Btn onClick={() => rename(cur)} disabled={busy}>Ubah nama</Btn></div>
           </div>
         ) : <span className="text-[13px] text-[#55606E]">Belum ada event berjalan. Sesi tercatat sebagai "Tanpa event" dan batas cetak per event menghitung semua cetakan.</span>}
       </Row>
@@ -60,8 +77,15 @@ export default function EventPanel({ onStarted }) {
       {data?.past?.length > 0 && (
         <Row label="Event sebelumnya">
           <div className="text-[12px] text-[#55606E] space-y-1">
-            {data.past.slice(0, 6).map((e) => <div key={e.id}><b className="text-[#181B23]">{e.name}</b> · {fmtDt(e.started_at)} s/d {fmtDt(e.ended_at)} · {e.sessions} sesi · {rp(e.revenue)} · {e.prints} cetak</div>)}
+            {(showAll ? data.past : data.past.slice(0, 6)).map((e) => (
+              <div key={e.id} className="flex items-center gap-2">
+                <span><b className="text-[#181B23]">{e.name}</b> · {fmtDt(e.started_at)} s/d {fmtDt(e.ended_at)} · {e.sessions} sesi · {rp(e.revenue)} · {e.prints} cetak</span>
+                <button type="button" disabled={busy} onClick={() => rename(e)} className="text-[#4082AE] text-[12px] underline">Ubah nama</button>
+                {!e.sessions && !e.transactions && !e.vouchers && <button type="button" disabled={busy} onClick={() => remove(e)} className="text-red-600 text-[12px] underline" title="Event kosong: aman dihapus">Hapus</button>}
+              </div>
+            ))}
           </div>
+          {(data.past.length > 6 || data.hasMore) && <div className="mt-2"><Btn onClick={() => setShowAll((v) => !v)} disabled={busy}>{showAll ? "Tampilkan 6 terakhir" : "Tampilkan semua"}</Btn></div>}
         </Row>
       )}
     </>

@@ -54,7 +54,9 @@ export const getCloudTransactions = (limit = 30) => request(`/api/cloud/transact
 export const testCloud = () => request("/api/cloud/test", { method: "POST" });
 export const syncCloudNow = () => request("/api/cloud/sync", { method: "POST" });
 export const testDoku = () => request("/api/payment/doku/test", { method: "POST" });
-export const getEvents = () => request("/api/events");
+export const getEvents = (all = false) => request(`/api/events${all ? "?all=1" : ""}`);
+export const renameEvent = (id, name) => request(`/api/events/${encodeURIComponent(id)}`, { method: "PUT", body: { name } });
+export const deleteEvent = (id) => request(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const startEvent = (name, stopVouchers) => request("/api/events/start", { method: "POST", body: { name, stopVouchers: !!stopVouchers } });
 export const endEvent = () => request("/api/events/end", { method: "POST", body: {} });
 export const getCameraExposure = () => request("/api/camera/exposure");

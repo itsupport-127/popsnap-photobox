@@ -84,6 +84,10 @@ export async function listArchive(filters = {}) {
 export async function prepareArchiveExport(sessions, include) {
   return jsonOrThrow(await fetch(`${API_BASE}/api/archive/export/prepare`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ sessions, include }) }), "Gagal menyiapkan ekspor.");
 }
+/** Hapus sesi pilihan dari arsip. confirm=false: hanya hitung (tidak menghapus). */
+export async function deleteArchiveSessions(sessions, confirm) {
+  return jsonOrThrow(await fetch(`${API_BASE}/api/archive/delete`, { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ sessions, confirm: !!confirm }) }), "Gagal menghapus sesi.");
+}
 export const archiveDownloadUrl = (token) => `${API_BASE}/api/archive/export/download?token=${encodeURIComponent(token)}`;
 export async function importArchiveZip(file) {
   const fd = new FormData(); fd.append("file", file);

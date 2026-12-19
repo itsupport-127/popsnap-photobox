@@ -11,6 +11,7 @@ export default function CategoryManager({ onClose, onChanged }) {
   const [newLabel, setNewLabel] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sel, setSel] = useState(new Set()); // kategori yang dicentang untuk dihapus sekaligus
   const [openId, setOpenId] = useState(null); // kategori yang panel ikonnya terbuka
   const addRef = useRef(null);
   const fileRef = useRef(null);
@@ -59,6 +60,21 @@ export default function CategoryManager({ onClose, onChanged }) {
     run(() => deleteCategory(c.id));
   }
 
+  const emptyOnes = list.filter((c) => c.count === 0);
+  const chosen = list.filter((c) => sel.has(c.id) && c.count === 0);
+  const toggleSel = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  async function removeMany() {
+    if (!chosen.length) return;
+    if (chosen.length >= list.length) { setError("Sisakan minimal satu kategori."); return; }
+    if (!confirm(`Hapus ${chosen.length} kategori?\n${chosen.slice(0, 6).map((c) => `"${c.label}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
+    setError(null); setBusy(true);
+    const failed = []; let last = null;
+    for (const c of chosen) { try { const r = await deleteCategory(c.id); if (r?.categories) last = r; } catch (err) { failed.push(`${c.label}: ${err.message}`); } }
+    if (last) { setList(last.categories); onChanged?.(last); } else { try { const l = await listCategories(); setList(l); } catch { /* */ } }
+    setSel(new Set()); setBusy(false);
+    if (failed.length) setError(`Sebagian gagal dihapus: ${failed.join("; ")}`);
+  }
+
   const setIcon = (c, icon) => run(() => updateCategory(c.id, { icon }));
   function pickFile(c, file) {
     if (file) run(() => uploadCategoryIcon(c.id, file));
@@ -70,6 +86,14 @@ export default function CategoryManager({ onClose, onChanged }) {
         <p className="text-[12px] text-[#55606E]">Kategori tampil sebagai kartu di layar pilih tipe template. Urutan di sini = urutan kartu di booth. Klik gambar kecil untuk mengganti ikon. Kolom kecil di bawah nama = keterangan di samping judul (contoh: you will get 2× photo strips); kosongkan kalau tidak perlu, maka hanya judul yang tampil.</p>
         {error && <Notice tone="error">{error}</Notice>}
 
+        {emptyOnes.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <button className="px-2 py-1 border border-[#C7D0DA]" disabled={busy} onClick={() => setSel(new Set(emptyOnes.map((c) => c.id)))}>Pilih semua yang kosong ({emptyOnes.length})</button>
+            <button className="px-2 py-1 border border-[#C7D0DA]" disabled={busy || !sel.size} onClick={() => setSel(new Set())}>Kosongkan</button>
+            <button className="px-2 py-1 border border-[#E02843] text-[#E02843] disabled:opacity-40" disabled={busy || !chosen.length} onClick={removeMany}>Hapus yang dicentang ({chosen.length})</button>
+            <span className="text-[#8A94A2]">Hanya kategori tanpa template yang bisa dicentang.</span>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5">
           {list.map((c, i) => {
             const isUpload = typeof c.icon === "string" && c.icon.startsWith("upload:");
@@ -77,6 +101,7 @@ export default function CategoryManager({ onClose, onChanged }) {
             return (
               <div key={c.id}>
                 <div className="flex items-center gap-2">
+                  <input type="checkbox" className="shrink-0" checked={sel.has(c.id)} disabled={busy || c.count > 0 || list.length <= 1} onChange={() => toggleSel(c.id)} title={c.count > 0 ? "Masih ada template di kategori ini" : "Centang untuk hapus sekaligus"} aria-label={`Pilih ${c.label}`} />
                   <div className="flex flex-col">
                     <button disabled={busy || i === 0} onClick={() => move(i, -1)} title="Naikkan" className="text-[10px] leading-none px-1 text-[#55606E] hover:text-[#E02843] disabled:opacity-25">▲</button>
                     <button disabled={busy || i === list.length - 1} onClick={() => move(i, 1)} title="Turunkan" className="text-[10px] leading-none px-1 text-[#55606E] hover:text-[#E02843] disabled:opacity-25">▼</button>

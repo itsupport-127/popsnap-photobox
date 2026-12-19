@@ -123,6 +123,14 @@ function mount(app, { requirePerm, outputDir, db, logActivity, upload }) {
     const rep = { sessions: 0, files: 0, skippedExisting: 0, ignored: 0, failed: [] };
     try {
       const entries = readZipEntries(tmp), touched = new Set();
+      // Ruang disk: perkirakan ukuran file yang akan ditulis; sisakan 500 MB supaya booth tidak kehabisan disk di tengah sesi
+      try {
+        let need = 0;
+        for (const e of entries) { const m = !e.name.endsWith("/") && IMPORT_RE.exec(e.name.replace(/\\/g, "/").replace(/^[^/]+\/(?=\d{4}-\d{2}-\d{2}\/)/, "")); if (m) need += e.size; }
+        fs.mkdirSync(outputDir(), { recursive: true });
+        const st = fs.statfsSync(outputDir()), free = Number(st.bavail) * Number(st.bsize);
+        if (need + 500 * 1048576 > free) return res.status(507).json({ error: `Ruang disk tidak cukup: butuh ±${(need / 1073741824).toFixed(1)} GB, sisa ${(free / 1073741824).toFixed(1)} GB (500 MB disisakan untuk booth).` });
+      } catch { /* statfs tidak tersedia: lanjut tanpa cek */ }
       for (const e of entries) {
         if (e.name.endsWith("/")) continue;
         const m = IMPORT_RE.exec(e.name.replace(/\\/g, "/").replace(/^[^/]+\/(?=\d{4}-\d{2}-\d{2}\/)/, "")); // boleh ada satu folder pembungkus di depan
@@ -143,6 +151,50 @@ function mount(app, { requirePerm, outputDir, db, logActivity, upload }) {
       res.json({ ok: true, ...rep, failed: rep.failed.slice(0, 20) });
     } catch (e) { res.status(400).json({ error: e.message || "ZIP tidak bisa dibaca." }); }
     finally { try { fs.rmSync(tmp, { force: true }); } catch { /* */ } }
+  });
+
+  // Hapus sesi pilihan dari arsip. Tanpa confirm:true hanya MENGHITUNG (dryRun) lalu tidak menghapus apa pun.
+  // Sesi yang baru saja aktif (< 20 menit) dilewati. Salinan di folder event (_EVENT) & catatan transaksi tidak ikut dihapus.
+  const ACTIVE_MS = 20 * 60000;
+  function dirInfo(dir) { // ukuran total & waktu ubah terbaru (folder, file, dan subfolder langsung)
+    let bytes = 0, files = 0, newest = 0;
+    const walk = (d, depth) => {
+      let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+      try { newest = Math.max(newest, fs.statSync(d).mtimeMs); } catch { /* */ }
+      for (const e of ents) {
+        const fp = path.join(d, e.name);
+        if (e.isDirectory()) { if (depth < 4) walk(fp, depth + 1); }
+        else if (e.isFile()) { try { const st = fs.statSync(fp); bytes += st.size; files++; newest = Math.max(newest, st.mtimeMs); } catch { /* */ } }
+      }
+    };
+    walk(dir, 0);
+    return { bytes, files, newest };
+  }
+  app.post("/api/archive/delete", guard, (req, res) => {
+    const list = Array.isArray(req.body?.sessions) ? req.body.sessions : [];
+    if (!list.length) return res.status(400).json({ error: "Pilih minimal satu sesi." });
+    if (list.length > MAX_SESSIONS) return res.status(400).json({ error: `Maksimal ${MAX_SESSIONS} sesi sekali hapus.` });
+    const dryRun = req.body?.confirm !== true;
+    const rep = { dryRun, sessions: 0, files: 0, bytes: 0, active: 0, missing: 0, failed: [] };
+    const seen = new Set(), dates = new Set();
+    for (const s of list) {
+      const dir = dirOf(s?.date, s?.id); if (!dir) { rep.missing++; continue; }
+      const key = `${s.date}/${s.id}`; if (seen.has(key)) continue; seen.add(key);
+      let isDir = false; try { isDir = fs.statSync(dir).isDirectory(); } catch { /* */ }
+      if (!isDir) { rep.missing++; continue; }
+      const info = dirInfo(dir);
+      if (Date.now() - info.newest < ACTIVE_MS) { rep.active++; continue; }
+      if (!dryRun) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); dates.add(path.dirname(dir)); }
+        catch (e) { rep.failed.push(`${key}: ${e.code || e.message}`); continue; }
+        // folder sudah tiada: hentikan antrean unggah galeri sesi ini (kalau tidak, gagal terus & muncul sebagai peringatan di Remote)
+        try { db.prepare("UPDATE gallery_sync SET state = 'done', last_error = NULL WHERE session_id = ? AND state = 'active'").run(String(s.id)); } catch { /* tabel belum ada */ }
+      }
+      rep.sessions++; rep.files += info.files; rep.bytes += info.bytes;
+    }
+    for (const d of dates) { try { if (!fs.readdirSync(d).length) fs.rmdirSync(d); } catch { /* */ } } // folder tanggal yang kosong ikut dibersihkan
+    if (!dryRun) logActivity(req.user, "archive.delete", `${rep.sessions} sesi`, { files: rep.files, bytes: rep.bytes, dilewatiAktif: rep.active, gagal: rep.failed.length }, req);
+    res.json({ ok: true, ...rep, failed: rep.failed.slice(0, 20) });
   });
 }
 module.exports = { mount };

@@ -184,6 +184,8 @@ export default function StartPrint({ onClose }) {
         <PinModal
           title={`Tunai ${rp(price * copies)} untuk ${copies} lembar. Staf: masukkan PIN kasir setelah menerima uang`}
           confirmLabel="Konfirmasi"
+          idleCancelMs={120000}
+          onIdle={onClose}
           onCancel={() => setCashOpen(false)}
           verify={async (pin) => { try { await confirmCashPrint({ copies, sessionId: found.sessionId, pin }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }}
           onSuccess={() => { setCashOpen(false); doPrint(copies, copies); }}

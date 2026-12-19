@@ -10,7 +10,8 @@ const MAX_LEN = 8;
  *   - keyboard PC : ketik angka (baris atas atau numpad), Backspace = hapus satu, Delete = hapus semua, Enter = Buka, Esc = Batal
  *   - layar sentuh: tombol angka di layar
  */
-export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, verify = null, confirmLabel = "Buka" }) {
+export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, verify = null, confirmLabel = "Buka", idleCancelMs = 0, onIdle = null }) {
+  // idleCancelMs > 0: tutup sendiri (onCancel) kalau tidak ada sentuhan / ketikan selama itu. Dipakai di layar tunai tamu supaya booth tidak macet kalau staf tidak datang.
   // verify (opsional): fungsi async (pin) => ({ ok, error }). Dipakai kalau PIN diperiksa di tempat lain (mis. konfirmasi tunai Add Print); onSuccess(pin) lalu menerima PIN-nya.
   const [pin, setPin] = useState("");
   const [error, setError] = useState(null);
@@ -33,6 +34,16 @@ export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, 
     setError(r.error || "PIN salah.");
     setPin("");
   }, [onSuccess, verify]);
+
+  const cancelRef = useRef(onIdle || onCancel); cancelRef.current = onIdle || onCancel;
+  useEffect(() => {
+    if (!(idleCancelMs > 0)) return undefined;
+    let timer;
+    const bump = () => { clearTimeout(timer); timer = setTimeout(() => { if (!busyRef.current) cancelRef.current?.(); else bump(); }, idleCancelMs); };
+    bump();
+    window.addEventListener("pointerdown", bump, true); window.addEventListener("keydown", bump, true);
+    return () => { clearTimeout(timer); window.removeEventListener("pointerdown", bump, true); window.removeEventListener("keydown", bump, true); };
+  }, [idleCancelMs]);
 
   useEffect(() => {
     function onKey(e) {

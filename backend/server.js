@@ -1172,7 +1172,7 @@ function cleanupOrphanedFiles() {
   const uploadsDir = path.join(config.dataDir, "uploads");
   const allFiles = fs.readdirSync(uploadsDir);
   let deletedCount = 0;
-  const MIN_AGE_MS = 15 * 60 * 1000; // file baru (unggahan yang sedang berjalan / belum sempat tercatat) jangan disentuh
+  const MIN_AGE_MS = 6 * 60 * 60 * 1000; // file baru jangan disentuh: unggahan yang sedang berjalan, atau gambar hasil impor pengaturan / template yang belum sempat disimpan (Save)
   let skipped = 0;
   for (const filename of allFiles) {
     if (filename === ".gitkeep" || usedFilenames.has(filename)) continue;
@@ -1428,7 +1428,33 @@ app.post("/api/social/:id", requirePerm("settings.manage"), (req, res) => {
 const events = require("./events");
 app.get("/api/events", requirePerm("settings.manage"), (req, res) => {
   const cur = events.current();
-  res.json({ current: cur ? { ...cur, ...events.stats(cur.id) } : null, past: events.list(15).filter((e) => e.id !== cur?.id) });
+  const all = req.query.all === "1"; // tampilkan semua event lama (maks 500), bukan 15 terakhir
+  const pastAll = events.list(all ? 500 : 16).filter((e) => e.id !== cur?.id); // event berjalan tidak dihitung sebagai "lama"
+  res.json({ current: cur ? { ...cur, ...events.stats(cur.id) } : null, past: all ? pastAll : pastAll.slice(0, 15), hasMore: !all && pastAll.length > 15 });
+});
+// Ganti nama event. Folder _EVENT/<nama> ikut dipindah (kalau gagal, mis. sedang dibuka di Explorer, nama TIDAK diubah). Ringkasan yang sudah terkirim ke kasir tetap bernama lama.
+app.put("/api/events/:id", requirePerm("settings.manage"), (req, res) => {
+  const nm = String(req.body?.name ?? "").trim().slice(0, 60);
+  if (!nm) return res.status(400).json({ error: "Nama event wajib diisi." });
+  const ef = require("./eventFolders");
+  const old = db.prepare("SELECT * FROM events WHERE id = ?").get(String(req.params.id));
+  if (!old) return res.status(404).json({ error: "Event tidak ditemukan." });
+  if (old.name === nm) return res.json({ ok: true, unchanged: true });
+  const shared = !!db.prepare("SELECT 1 x FROM events WHERE id != ? AND name = ?").get(old.id, old.name) || db.prepare("SELECT name FROM events WHERE id != ?").all(old.id).some((e) => ef.safeName(e.name) === ef.safeName(old.name));
+  const mv = ef.renameEventFolder({ outRoot: outputDir(), oldName: old.name, newName: nm, sharedWithOther: shared });
+  if (mv.error) return res.status(409).json({ error: mv.error });
+  const r = events.rename(old.id, nm);
+  if (!r.ok) { if (mv.moved) { try { fs.renameSync(path.join(outputDir(), ef.ROOT_NAME, ef.safeName(nm)), path.join(outputDir(), ef.ROOT_NAME, ef.safeName(old.name))); } catch { /* */ } } return res.status(r.status).json({ error: r.error }); }
+  if (!old.ended_at) settingsStore.update({ event: { name: nm } }); // judul layar Start mengikuti nama event berjalan
+  logActivity(req.user, "event.rename", nm, { dari: old.name, folderDipindah: !!mv.moved }, req);
+  res.json({ ok: true, folderMoved: !!mv.moved, note: mv.note || null });
+});
+// Hapus event KOSONG yang sudah berakhir (tanpa sesi / transaksi / voucher). Folder _EVENT di disk tidak disentuh.
+app.delete("/api/events/:id", requirePerm("settings.manage"), (req, res) => {
+  const r = events.remove(req.params.id);
+  if (!r.ok) return res.status(r.status).json({ error: r.error });
+  logActivity(req.user, "event.delete", r.event.name, { id: r.event.id }, req);
+  res.json({ ok: true });
 });
 app.post("/api/events/start", requirePerm("settings.manage"), (req, res) => {
   try {
@@ -1777,15 +1803,21 @@ app.post("/api/voucher/generate", requirePerm("voucher.manage"), (req, res) => {
 
 // Daftar voucher. Tanpa parameter = 100 terbaru (bentuk lama: array). Dengan meta=1: { items, total } + filter status / q (kode, catatan, referensi) / limit (maks 1000).
 app.get("/api/voucher/list", requirePerm("voucher.manage"), (req, res) => {
-  const rows = db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC").all();
-  if (req.query.meta !== "1") return res.json(rows.slice(0, 100).map(formatVoucher));
+  const ORDER = "ORDER BY created_at DESC, rowid DESC";
+  if (req.query.meta !== "1") return res.json(db.prepare(`SELECT * FROM vouchers ${ORDER} LIMIT 100`).all().map(formatVoucher));
   const status = ["active", "used", "expired", "voided"].includes(String(req.query.status)) ? String(req.query.status) : "";
   const q = String(req.query.q ?? "").trim().toLowerCase().slice(0, 40);
   const limit = Math.min(1000, Math.max(1, Math.round(Number(req.query.limit)) || 100));
-  let items = rows.map(formatVoucher);
-  if (status) items = items.filter((v) => v.status === status);
-  if (q) items = items.filter((v) => [v.code, v.note, v.reference].some((x) => String(x ?? "").toLowerCase().includes(q)));
-  res.json({ items: items.slice(0, limit), total: items.length });
+  // Tanpa filter: cukup hitung + ambil `limit` baris (ringan walau vouchernya puluhan ribu; polling 10 dtk tidak membebani).
+  if (!status && !q) {
+    const total = db.prepare("SELECT COUNT(*) n FROM vouchers").get().n;
+    return res.json({ items: db.prepare(`SELECT * FROM vouchers ${ORDER} LIMIT ?`).all(limit).map(formatVoucher), total });
+  }
+  // Dengan filter: saring baris mentah dulu, baru format hanya yang ditampilkan.
+  let rows = db.prepare(`SELECT * FROM vouchers ${ORDER}`).all();
+  if (status) rows = rows.filter((v) => voucherStatus(v) === status);
+  if (q) rows = rows.filter((v) => [v.code, v.note, v.reference].some((x) => String(x ?? "").toLowerCase().includes(q)));
+  res.json({ items: rows.slice(0, limit).map(formatVoucher), total: rows.length });
 });
 
 // Batalkan banyak voucher sekaligus (hanya yang belum dipakai habis / belum dibatalkan; lainnya dilewati).

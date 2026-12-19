@@ -59,6 +59,19 @@ db.prepare("INSERT INTO sessions (id) VALUES ('sX')").run();
 assert.strictEqual(one("SELECT event_id e FROM sessions WHERE id='sX'").e, null);
 assert.throws(() => ev.start("   "), /wajib/);
 assert.strictEqual(one("SELECT COUNT(*) n FROM events WHERE ended_at IS NULL").n, 0);
+// 5b) hapus event kosong: hanya yang sudah berakhir dan tanpa data
+const E0 = ev.start("Salah ketik").event; await sleep(10);
+assert.strictEqual(ev.remove(E0.id).status, 409, "event berjalan tidak bisa dihapus");
+ev.end();
+assert.strictEqual(ev.remove(A.id).status, 409, "event yang punya data tidak bisa dihapus");
+assert.strictEqual(ev.remove("tidak-ada").status, 404);
+assert.ok(ev.remove(E0.id).ok && !one("SELECT 1 x FROM events WHERE id=?", E0.id), "event kosong terhapus");
+assert.ok(one("SELECT 1 x FROM events WHERE id=?", A.id), "event lain tidak ikut");
+assert.ok(ev.list(500).length >= 1);
+// 5c) ganti nama (catatan DB)
+const RN = ev.start("Nama Lama").event; ev.end();
+assert.strictEqual(ev.rename(RN.id, "Nama Baru").oldName, "Nama Lama"); assert.strictEqual(ev.nameOf(RN.id), "Nama Baru");
+assert.strictEqual(ev.rename(RN.id, "  ").status, 400); assert.strictEqual(ev.rename("x", "Y").status, 404);
 // 6) perintah Remote: daftar tipe + validasi payload
 const spec = require("../remoteSpec");
 assert.ok(["events.list", "events.start", "events.end"].every((t) => spec.TOOL_TYPES.includes(t)));

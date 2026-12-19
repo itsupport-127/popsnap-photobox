@@ -40,6 +40,22 @@ mk("2026-03-05", "TEST-1", { "final.png": "X" });
     assert.ok(ns.includes("2026-03-05/S-SKIP/final.png") && !ns.includes("2026-03-05/S-SKIP/print.jpg") && !ns.includes("2026-03-05/S-SKIP/session.gif") && ns.includes("_dilewati.txt"), ns.join(","));
     const rep = execSync(`unzip -p "${zs}" _dilewati.txt`).toString(); assert.ok(rep.includes("print.jpg") && rep.includes("session.gif"), rep);
     fs.rmSync(path.join(OUT, "2026-03-05"), { recursive: true });
+    // hapus sesi pilihan: dryRun dulu, lalu hapus; sesi aktif (baru) dilewati; folder tanggal kosong ikut hilang
+    mk("2026-03-06", "S-DEL1", { "final.png": "FFFF", "raw/shot-1.jpg": "RR" }); mk("2026-03-06", "S-DEL2", { "final.png": "F" });
+    const oldT = new Date(Date.now() - 3600e3); for (const d of ["S-DEL1", "S-DEL1/raw", "S-DEL2"]) fs.utimesSync(path.join(OUT, "2026-03-06", d), oldT, oldT); // folder ikut "lama" (mtime folder berubah saat file dibuat)
+    fs.writeFileSync(path.join(OUT, "2026-03-06", "S-DEL2", "final.png"), "F2"); // sesi ini baru diubah -> dianggap aktif
+    const dsel = [{ date: "2026-03-06", id: "S-DEL1" }, { date: "2026-03-06", id: "S-DEL2" }, { date: "2026-03-06", id: "S-NONE" }, { date: "../x", id: "S-DEL1" }];
+    const d0 = await j("/api/archive/delete", { sessions: dsel }, tok); assert.strictEqual(d0.body.dryRun, true); assert.strictEqual(d0.body.sessions, 1); assert.strictEqual(d0.body.active, 1); assert.strictEqual(d0.body.missing, 2); assert.strictEqual(d0.body.bytes, 6);
+    assert.ok(fs.existsSync(path.join(OUT, "2026-03-06", "S-DEL1", "final.png")), "dryRun tidak menghapus");
+    const { DatabaseSync } = require("node:sqlite"); const gdb = new DatabaseSync(path.join(require("./../config").dataDir, "db", "popsnap.db"));
+    gdb.prepare("INSERT OR REPLACE INTO gallery_sync (session_id, token, mode, state, attempts, last_error, created_at) VALUES ('S-DEL1','tok1','photo','active',5,'gagal',?)").run(Date.now());
+    gdb.prepare("INSERT OR REPLACE INTO gallery_sync (session_id, token, mode, state, attempts, last_error, created_at) VALUES ('S-DEL2','tok2','photo','active',5,'gagal',?)").run(Date.now());
+    const d1 = await j("/api/archive/delete", { sessions: dsel, confirm: true }, tok); assert.strictEqual(d1.body.sessions, 1);
+    assert.strictEqual(gdb.prepare("SELECT state FROM gallery_sync WHERE session_id='S-DEL1'").get().state, "done", "antrean galeri sesi terhapus dihentikan");
+    assert.strictEqual(gdb.prepare("SELECT state FROM gallery_sync WHERE session_id='S-DEL2'").get().state, "active", "sesi yang tidak terhapus tetap antre"); gdb.close();
+    assert.ok(!fs.existsSync(path.join(OUT, "2026-03-06", "S-DEL1")) && fs.existsSync(path.join(OUT, "2026-03-06", "S-DEL2")), "yang aktif tetap ada");
+    fs.rmSync(path.join(OUT, "2026-03-06"), { recursive: true });
+    assert.strictEqual((await j("/api/archive/delete", { sessions: [] }, tok)).status, 400);
     // impor ke arsip KOSONG (hapus dulu) lalu impor lagi (tidak menimpa)
     fs.rmSync(path.join(OUT, "2026-03-01"), { recursive: true }); fs.rmSync(path.join(OUT, "2026-03-02"), { recursive: true });
     const imp = async (file) => { const fd = new FormData(); fd.append("file", new Blob([fs.readFileSync(file)]), "x.zip"); const r = await fetch(B + "/api/archive/import", { method: "POST", headers: { Authorization: "Bearer " + tok }, body: fd }); return { status: r.status, body: await r.json() }; };

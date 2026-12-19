@@ -79,6 +79,14 @@ export default function SettingsFilters({ s, set, only }) {
     save([...list, f]);
     setOpen(f.id);
   };
+  const [sel, setSel] = useState(new Set()); // filter yang dicentang (aksi massal)
+  const toggleSel = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const chosenF = list.filter((f) => sel.has(f.id));
+  const removeChosen = () => {
+    if (!chosenF.length) return;
+    if (!window.confirm(`Hapus ${chosenF.length} filter?\n${chosenF.slice(0, 6).map((f) => `"${f.label}"`).join(", ")}${chosenF.length > 6 ? ", …" : ""}\n\nBaru tersimpan setelah kamu menekan Save (Cancel untuk membatalkan).`)) return;
+    save(list.filter((f) => !sel.has(f.id))); setSel(new Set()); setOpen(null);
+  };
   const remove = (i) => { if (window.confirm(`Hapus filter "${list[i].label}"?`)) save(list.filter((_, k) => k !== i)); };
   const move = (i, d) => {
     const j = i + d;
@@ -127,6 +135,13 @@ export default function SettingsFilters({ s, set, only }) {
           </div>
         )}
         <datalist id="filter-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+        <div className="flex flex-wrap items-center gap-2 mb-2 text-[12px]">
+          <Btn onClick={() => setSel(new Set(list.filter(inTab).map((f) => f.id)))}>Pilih semua yang tampil</Btn>
+          <Btn onClick={() => setSel(new Set())} disabled={!sel.size}>Kosongkan</Btn>
+          <Btn onClick={() => save(list.map((f) => (sel.has(f.id) ? { ...f, enabled: true } : f)))} disabled={!sel.size}>Tampilkan yang dicentang</Btn>
+          <Btn onClick={() => save(list.map((f) => (sel.has(f.id) ? { ...f, enabled: false } : f)))} disabled={!sel.size}>Sembunyikan yang dicentang</Btn>
+          <Btn variant="danger" onClick={removeChosen} disabled={!sel.size}>Hapus yang dicentang ({sel.size})</Btn>
+        </div>
         <div className="flex flex-col gap-2">
           {list.map((f, i) => {
             if (!inTab(f)) return null;
@@ -134,6 +149,7 @@ export default function SettingsFilters({ s, set, only }) {
             return (
               <div key={f.id} className={`border ${isOpen ? "border-[#4082AE]" : "border-[#D5DCE4]"} bg-white rounded-lg`}>
                 <div className="flex items-center gap-3 p-2.5">
+                  <input type="checkbox" className="shrink-0" checked={sel.has(f.id)} onChange={() => toggleSel(f.id)} aria-label={`Pilih ${f.label}`} />
                   <div className="w-20 h-[53px] rounded overflow-hidden flex-shrink-0 bg-[#ddd]" style={{ opacity: f.enabled ? 1 : 0.4 }}>{thumb(f, "w-full h-full")}</div>
                   <input className="flex-1 min-w-0 bg-[#F4F7FA] border border-[#C7D0DA] text-[#181B23] px-2 py-1 text-[13px] outline-none focus:border-[#4082AE]" value={f.label} maxLength={24} onChange={(e) => patch(i, { label: e.target.value })} aria-label="Nama filter" />
                   <input list="filter-cats" className="w-32 bg-[#F4F7FA] border border-[#C7D0DA] text-[#181B23] px-2 py-1 text-[12px] outline-none focus:border-[#4082AE]" placeholder="Kategori" value={f.category || ""} maxLength={24} onChange={(e) => patch(i, { category: e.target.value })} aria-label="Kategori filter" />

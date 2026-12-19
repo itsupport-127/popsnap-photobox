@@ -22,6 +22,7 @@ export default function UsersPage({ user: me }) {
   const [catalog, setCatalog] = useState(null);
   const [editing, setEditing] = useState(null); // null | "new" | user
   const [error, setError] = useState(null);
+  const [sel, setSel] = useState(new Set()); // akun yang dicentang untuk dihapus sekaligus
 
   const load = useCallback(async () => {
     try {
@@ -35,6 +36,18 @@ export default function UsersPage({ user: me }) {
   async function remove(u) {
     if (!confirm(`Hapus akun "${u.username}"? Ini tidak bisa dibatalkan.`)) return;
     try { await deleteUser(u.id); load(); } catch (err) { alert(err.message); }
+  }
+
+  const others = users.filter((u) => u.id !== me.id);
+  const chosen = others.filter((u) => sel.has(u.id));
+  const toggleSel = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  async function removeMany() {
+    if (!chosen.length) return;
+    if (!confirm(`Hapus ${chosen.length} akun?\n${chosen.slice(0, 6).map((u) => `"${u.username}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
+    const failed = [];
+    for (const u of chosen) { try { await deleteUser(u.id); } catch (err) { failed.push(`${u.username}: ${err.message}`); } }
+    setSel(new Set()); await load();
+    if (failed.length) alert(`Sebagian gagal dihapus:\n${failed.join("\n")}`);
   }
 
   return (
@@ -52,15 +65,24 @@ export default function UsersPage({ user: me }) {
 
       {tab === "users" && catalog && (
         <Card>
+          {others.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 mb-3 text-[12px]">
+              <button className="px-2 py-1 border border-[#C7D0DA]" onClick={() => setSel(new Set(others.map((u) => u.id)))}>Pilih semua ({others.length})</button>
+              <button className="px-2 py-1 border border-[#C7D0DA]" disabled={!sel.size} onClick={() => setSel(new Set())}>Kosongkan</button>
+              <button className="px-2 py-1 border border-[#E02843] text-[#E02843] disabled:opacity-40" disabled={!chosen.length} onClick={removeMany}>Hapus yang dicentang ({chosen.length})</button>
+              <span className="text-[#8A94A2]">Akunmu sendiri tidak bisa dicentang.</span>
+            </div>
+          )}
           <table className="w-full text-[13px]">
             <thead className="text-left text-[#6B7684] text-[12px]">
-              <tr><th className="pb-2">Username</th><th>Peran</th><th>Hak akses</th><th>Status</th><th>Login terakhir</th><th /></tr>
+              <tr><th className="pb-2 w-6" /><th className="pb-2">Username</th><th>Peran</th><th>Hak akses</th><th>Status</th><th>Login terakhir</th><th /></tr>
             </thead>
             <tbody>
               {users.map((u) => {
                 const defaults = u.role === "superadmin" ? null : catalog.roleDefaults[u.role];
                 return (
                   <tr key={u.id} className="border-t border-[#D5DCE4]">
+                    <td className="py-2">{u.id !== me.id && <input type="checkbox" checked={sel.has(u.id)} onChange={() => toggleSel(u.id)} aria-label={`Pilih ${u.username}`} />}</td>
                     <td className="py-2 text-[#181B23]">{u.username}{u.id === me.id && <span className="text-[#6B7684]"> (kamu)</span>}</td>
                     <td>{ROLE_LABEL[u.role]}</td>
                     <td className="text-[#55606E]">

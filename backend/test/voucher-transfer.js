@@ -34,7 +34,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-vch-")); process.env.P
     // kelola: filter/cari, edit, batalkan banyak
     const m1 = (await j("/api/voucher/list?meta=1&status=voided", null, tok)).body; assert.strictEqual(m1.total, 1); assert.strictEqual(m1.items[0].code, "VVVV4444");
     const m2 = (await j("/api/voucher/list?meta=1&q=promo", null, tok)).body; assert.strictEqual(m2.total, 2, "cari di catatan");
-    assert.strictEqual((await j("/api/voucher/list?meta=1&limit=2", null, tok)).body.items.length, 2);
+    { const m3 = (await j("/api/voucher/list?meta=1&limit=2", null, tok)).body; assert.strictEqual(m3.items.length, 2); assert.ok(m3.total > 2, "total = semua voucher, bukan jumlah tampil"); }
     assert.ok(Array.isArray((await j("/api/voucher/list", null, tok)).body), "bentuk lama tetap array");
     const pu = (c, b, tk = tok) => fetch(B + "/api/voucher/" + c, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tk }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, body: await r.json() }));
     const ed = await pu("ABCD2345", { note: "Promo A2", expiresAt: null, maxUses: 5 }); assert.strictEqual(ed.status, 200); assert.strictEqual(ed.body.voucher.note, "Promo A2"); assert.strictEqual(ed.body.voucher.expiresAt, null); assert.strictEqual(ed.body.voucher.maxUses, 5);
