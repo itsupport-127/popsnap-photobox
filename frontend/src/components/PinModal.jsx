@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import OnScreenKeyboard from "./OnScreenKeyboard";
 import { verifyKioskPin } from "../services/settingsService";
+import { useTr, tr as trNow } from "../i18n";
 
 const MAX_LEN = 8;
 
@@ -10,9 +11,10 @@ const MAX_LEN = 8;
  *   - keyboard PC : ketik angka (baris atas atau numpad), Backspace = hapus satu, Delete = hapus semua, Enter = Buka, Esc = Batal
  *   - layar sentuh: tombol angka di layar
  */
-export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, verify = null, confirmLabel = "Buka", idleCancelMs = 0, onIdle = null }) {
+export default function PinModal({ title = trNow("Masukkan PIN", { id: "Masukkan PIN", en: "Enter PIN" }), onSuccess, onCancel, verify = null, confirmLabel = trNow("Buka", { id: "Buka", en: "Open" }), idleCancelMs = 0, onIdle = null }) {
   // idleCancelMs > 0: tutup sendiri (onCancel) kalau tidak ada sentuhan / ketikan selama itu. Dipakai di layar tunai tamu supaya booth tidak macet kalau staf tidak datang.
   // verify (opsional): fungsi async (pin) => ({ ok, error }). Dipakai kalau PIN diperiksa di tempat lain (mis. konfirmasi tunai Add Print); onSuccess(pin) lalu menerima PIN-nya.
+  const tr = useTr();
   const [pin, setPin] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -31,9 +33,9 @@ export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, 
     busyRef.current = false;
     setBusy(false);
     if (r.ok) return verify ? onSuccess(value) : onSuccess();
-    setError(r.error || "PIN salah.");
+    setError(r.error || tr("PIN salah.", { id: "PIN salah.", en: "Wrong PIN." }));
     setPin("");
-  }, [onSuccess, verify]);
+  }, [onSuccess, verify]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelRef = useRef(onIdle || onCancel); cancelRef.current = onIdle || onCancel;
   useEffect(() => {
@@ -86,9 +88,9 @@ export default function PinModal({ title = "Masukkan PIN", onSuccess, onCancel, 
         </div>
         <p className={`text-sm h-4 ${error ? "text-pop-pink font-bold" : ""}`} role="alert">{error}</p>
         <OnScreenKeyboard numeric light value={pin} maxLength={MAX_LEN} onChange={(v) => { setPin(v); setError(null); }} />
-        <p className="text-[11px] text-black/45 text-center -mt-1">Bisa ketik dari keyboard · Enter = Buka · Esc = Batal</p>
+        <p className="text-[11px] text-black/45 text-center -mt-1">{tr("Bisa ketik dari keyboard · Enter = Buka · Esc = Batal", { id: "Bisa ketik dari keyboard · Enter = Buka · Esc = Batal", en: "You can type on the keyboard · Enter = Open · Esc = Cancel" })}</p>
         <div className="flex gap-3 w-full">
-          <button onClick={onCancel} className="btn-pop btn-outline !border-pop-dark !text-pop-dark flex-1 py-3">Batal</button>
+          <button onClick={onCancel} className="btn-pop btn-outline !border-pop-dark !text-pop-dark flex-1 py-3">{tr("Batal", { id: "Batal", en: "Cancel" })}</button>
           <button onClick={submit} disabled={!pin || busy} className="btn-pop btn-flash flex-1 py-3">{busy ? "..." : confirmLabel}</button>
         </div>
       </div>

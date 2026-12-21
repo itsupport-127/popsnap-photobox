@@ -10,7 +10,7 @@ const OUT = path.join(DATA, "output"); process.env.OUTPUT_DIR = OUT;
   const put = (name, kb = 1, ageMin = 60) => { const f = path.join(up, name); fs.writeFileSync(f, Buffer.alloc(kb * 1024, 1)); const t = new Date(Date.now() - ageMin * 60000); fs.utimesSync(f, t, t); return f; };
   const past = new Date(Date.now() - 3600e3).toISOString(), future = new Date(Date.now() + 86400e3).toISOString();
   // sesi kedaluwarsa (ISO "T") -> harus terhapus bersama filenya; sesi aktif tetap
-  put("old-final.png"); put("old-raw.jpg"); put("live-final.png"); put("live-raw.jpg"); put("live-clip.mp4"); put("stale-temp-abc", 1, 120); put("fresh-temp-xyz", 1, 1); put("tpl-bg.png");
+  put("old-final.png"); put("old-raw.jpg"); put("live-final.png"); put("live-raw.jpg"); put("live-clip.mp4"); put("stale-temp-abc", 1, 7 * 60); put("fresh-temp-xyz", 1, 1); put("tpl-bg.png");
   db.prepare("INSERT INTO sessions (id, final_image_path, expires_at, mode) VALUES ('s-old', '/uploads/old-final.png', ?, 'photo')").run(past);
   db.prepare("INSERT INTO session_files (session_id, kind, idx, path) VALUES ('s-old','raw',1,'/uploads/old-raw.jpg')").run();
   db.prepare("INSERT INTO sessions (id, final_image_path, expires_at, mode) VALUES ('s-live', '/uploads/live-final.png', ?, 'photo')").run(future);
@@ -38,7 +38,7 @@ const OUT = path.join(DATA, "output"); process.env.OUTPUT_DIR = OUT;
     assert(r.status === 200 && r.body.ok, JSON.stringify(r.body));
     const has = (n) => fs.existsSync(path.join(up, n));
     assert(has("live-raw.jpg") && has("live-clip.mp4") && has("live-final.png"), "file sesi aktif (mentah / klip / final) TIDAK boleh terhapus");
-    assert(has("fresh-temp-xyz"), "file baru (<15 menit) tidak disentuh");
+    assert(has("fresh-temp-xyz"), "file baru (<6 jam) tidak disentuh");
     assert(!has("stale-temp-abc"), "file lama yang tidak dipakai terhapus");
 
     // 2) sesi kedaluwarsa dibersihkan otomatis ~30 dtk setelah start (tidak menunggu 6 jam)

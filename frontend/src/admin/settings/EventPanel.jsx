@@ -6,6 +6,7 @@ import { Btn } from "../ui";
 import { inputCls } from "../editorKit";
 import { Check, Row } from "./controls";
 import askText from "../askText";
+import { confirmBox } from "../feedback";
 
 const fmtDt = (s) => (s ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "-");
 const rp = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
@@ -23,7 +24,7 @@ export default function EventPanel({ onStarted }) {
   async function start() {
     const nm = name.trim() || (await askText({ title: "Nama event baru", okLabel: "Mulai" }) || "").trim();
     if (!nm) return;
-    if (data?.current && !window.confirm(`Event "${data.current.name}" akan DIAKHIRI dan event "${nm}" dimulai.\n\nBatas cetak per event dihitung ulang dari nol. Lanjut?`)) return;
+    if (data?.current && !await confirmBox(`Event "${data.current.name}" akan DIAKHIRI dan event "${nm}" dimulai.\n\nBatas cetak per event dihitung ulang dari nol. Lanjut?`)) return;
     setBusy(true); setMsg(null);
     try {
       const r = await startEvent(nm, stopV);
@@ -33,7 +34,7 @@ export default function EventPanel({ onStarted }) {
     } catch (e) { setMsg({ err: true, t: e.message }); } finally { setBusy(false); }
   }
   async function end() {
-    if (!window.confirm(`Akhiri event "${data.current.name}"? Sesi berikutnya masuk "Tanpa event" sampai event baru dimulai.`)) return;
+    if (!await confirmBox(`Akhiri event "${data.current.name}"? Sesi berikutnya masuk "Tanpa event" sampai event baru dimulai.`)) return;
     setBusy(true); setMsg(null);
     try { await endEvent(); setMsg({ t: "Event diakhiri." }); await load(); } catch (e) { setMsg({ err: true, t: e.message }); } finally { setBusy(false); }
   }
@@ -49,7 +50,7 @@ export default function EventPanel({ onStarted }) {
     } catch (err) { setMsg({ err: true, t: err.message }); } finally { setBusy(false); }
   }
   async function remove(e) {
-    if (!window.confirm(`Hapus catatan event "${e.name}"?\n\nEvent ini kosong (tanpa sesi, transaksi, dan voucher). Folder _EVENT di komputer tidak ikut dihapus. Tidak bisa dibatalkan.`)) return;
+    if (!await confirmBox(`Hapus catatan event "${e.name}"?\n\nEvent ini kosong (tanpa sesi, transaksi, dan voucher). Folder _EVENT di komputer tidak ikut dihapus. Tidak bisa dibatalkan.`)) return;
     setBusy(true); setMsg(null);
     try { await deleteEvent(e.id); setMsg({ t: `Event "${e.name}" dihapus.` }); await load(); } catch (err) { setMsg({ err: true, t: err.message }); } finally { setBusy(false); }
   }

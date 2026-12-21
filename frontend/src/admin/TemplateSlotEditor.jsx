@@ -23,6 +23,7 @@ import {
   PAPERS, DPIS, FONTS, SHAPES, UNITS, paperPx, fromPx, toPx, layerName,
   Icon, inputCls, PanelHeader, Field, NumInput, ToolbarButton, Modal, SliderRow, ColorRow,
 } from "./editorKit";
+import { confirmBox } from "./feedback";
 
 /**
  * Template Editor (khusus ADMIN) — tampilan & alur ala dslrBooth:
@@ -75,9 +76,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     }
     return false;
   }
-  function goTo(path) {
+  async function goTo(path) {
     if (blockedNoSlot()) return;
-    if (dirty && !confirm("Ada perubahan yang belum disimpan. Tinggalkan editor tanpa menyimpan?")) return;
+    if (dirty && !await confirmBox("Ada perubahan yang belum disimpan. Tinggalkan editor tanpa menyimpan?")) return;
     navigate(path);
   }
   const [templates, setTemplates] = useState([]);
@@ -143,10 +144,10 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     histRef.current = { past: [], future: [], lastKey: null, lastTime: 0 };
   }
 
-  function requestOpenTemplate(tpl) {
+  async function requestOpenTemplate(tpl) {
     if (tpl.id === activeId) return;
     if (blockedNoSlot()) return;
-    if (dirty && !confirm("Ada perubahan yang belum disimpan. Pindah template tanpa menyimpan?")) return;
+    if (dirty && !await confirmBox("Ada perubahan yang belum disimpan. Pindah template tanpa menyimpan?")) return;
     openTemplate(tpl);
   }
 
@@ -311,7 +312,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       const holes = detectHoles(px, w, h, { rotate: aspectOk });
       if (!holes.length) return showToast("Tidak ada lubang transparan yang terdeteksi. Pastikan bagian foto di PNG template benar-benar bolong (transparan), bukan berwarna putih / abu-abu.");
       const old = d.layers.filter((l) => l.type === "photo-slot").length;
-      if (old && !confirm(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
+      if (old && !await confirmBox(`Template ini sudah punya ${old} slot foto. Ganti dengan ${holes.length} slot hasil deteksi? (Bisa dibatalkan dengan Undo.)`)) return;
       const bleed = Math.min(d.meta.canvasWidth, d.meta.canvasHeight) * 0.008; // dilebarkan sedikit ke tiap sisi: tidak ada celah transparan di tepi lubang
       const landscape = d.meta.canvasWidth > d.meta.canvasHeight;
       const chStrict = twinChoices(holes, 2, landscape);
@@ -694,7 +695,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   }
 
   async function handleDeleteTemplate() {
-    if (!activeId || !confirm(`Hapus template "${meta.name}"? Ini tidak bisa dibatalkan.`)) return;
+    if (!activeId || !await confirmBox(`Hapus template "${meta.name}"? Ini tidak bisa dibatalkan.`)) return;
     try {
       await deleteTemplate(activeId);
       const remaining = templates.filter((t) => t.id !== activeId);
@@ -718,7 +719,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
 
   async function handleCleanupFiles() {
     setUserMenuOpen(false);
-    if (!confirm("Bersihkan file yang sudah tidak dipakai template mana pun? Sebaiknya dijalankan saat tidak ada pelanggan yang sedang sesi foto.")) return;
+    if (!await confirmBox("Bersihkan file yang sudah tidak dipakai template mana pun? Sebaiknya dijalankan saat tidak ada pelanggan yang sedang sesi foto.")) return;
     try {
       const r = await cleanupOrphanedFiles();
       alert(`Selesai — ${r.deletedCount} file tidak terpakai dibersihkan.`);
@@ -788,7 +789,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   // Terima daftar { f: File, rel: "Folder/sub/file", sig } dari satu kali pemilihan folder, gabungkan dengan pilihan sebelumnya.
   async function absorbFolders(entries) {
     if (!entries.length || blockedNoSlot()) return;
-    if (!pileRef.current.picks && dirty && !confirm("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
+    if (!pileRef.current.picks && dirty && !await confirmBox("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
     setBusyMsg("Membaca folder...");
     try {
       const pile = pileRef.current;
@@ -874,7 +875,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   async function importFromFiles(files) {
     if (files.length === 1) return importFromFile(files[0]);
     if (blockedNoSlot()) return;
-    if (dirty && !confirm("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
+    if (dirty && !await confirmBox("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
     setBusyMsg("Membaca file...");
     const items = [], errors = [];
     try {
@@ -893,7 +894,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
   // Tahap 1: baca file. Tahap 2 (dialog): isi nama / kategori / harga, karena file dslrBooth tidak membawa harga & kategori.
   async function importFromFile(file) {
     if (blockedNoSlot()) return;
-    if (dirty && !confirm("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
+    if (dirty && !await confirmBox("Ada perubahan yang belum disimpan. Tetap impor? (Template yang sedang dibuka akan ditutup.)")) return;
     setBusyMsg("Membaca file...");
     try {
       const bundle = await parseBundleFile(file); // paket banyak template (hasil "Export Banyak")?
@@ -964,9 +965,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
     } finally { setBusyMsg(null); }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     if (blockedNoSlot()) return;
-    if (dirty && !confirm("Ada perubahan yang belum disimpan. Keluar tanpa menyimpan?")) return;
+    if (dirty && !await confirmBox("Ada perubahan yang belum disimpan. Keluar tanpa menyimpan?")) return;
     onLogout?.(); // AdminApp yang mencatat logout lalu menghapus sesi
   }
 

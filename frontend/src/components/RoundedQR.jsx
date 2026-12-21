@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import qrcode from "qrcode-generator";
+import { useTr } from "../i18n";
 
 // Gerbang QR bergaya "bulat" (sesuai desain layar hasil): modul data membulat di sudut luar, mata pojok berupa cincin bulat.
 // Isi QR tetap standar (bisa dipindai pembaca QR biasa). Level koreksi default "Q" supaya aman dengan gaya bulat.
@@ -14,6 +15,7 @@ function rrect(x, y, w, h, [tl, tr, br, bl]) {
 }
 
 export default function RoundedQR({ value, size = 428, level = "Q", color = "#000", rounded = true, style }) {
+  const tr = useTr();
   const k = rounded ? 1 : 0; // 0 = QR standar persegi (cadangan kalau ada pemindai lama yang sulit membaca gaya bulat)
   const { n, d } = useMemo(() => {
     const qr = qrcode(0, level);
@@ -41,7 +43,7 @@ export default function RoundedQR({ value, size = 428, level = "Q", color = "#00
   }, [value, level, k]);
 
   return (
-    <svg viewBox={`0 0 ${n} ${n}`} width={size} height={size} role="img" aria-label="Kode QR" style={style} shapeRendering="geometricPrecision">
+    <svg viewBox={`0 0 ${n} ${n}`} width={size} height={size} role="img" aria-label={tr("Kode QR", { id: "Kode QR", en: "QR code" })} style={style} shapeRendering="geometricPrecision">
       <path d={d} fill={color} fillRule="evenodd" stroke={color} strokeWidth="0.03" />
     </svg>
   );

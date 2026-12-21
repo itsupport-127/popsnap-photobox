@@ -4,6 +4,7 @@ import { Btn, Notice } from "./ui";
 import GroupIcon from "../components/GroupIcon";
 import { PRESET_ICONS, PRESET_LABELS } from "../components/categoryIcons";
 import { createCategory, deleteCategory, listCategories, renameCategory, reorderCategories, updateCategory, uploadCategoryIcon } from "../services/categoryService";
+import { confirmBox } from "./feedback";
 
 /** Kelola kategori template: tambah, ganti nama & ikon, urutkan (urutan = urutan kartu di booth), hapus (kalau kosong). */
 export default function CategoryManager({ onClose, onChanged }) {
@@ -55,8 +56,8 @@ export default function CategoryManager({ onClose, onChanged }) {
     run(() => updateCategory(c.id, { subtitle: value }));
   }
 
-  function remove(c) {
-    if (!confirm(`Hapus kategori "${c.label}"?`)) return;
+  async function remove(c) {
+    if (!await confirmBox(`Hapus kategori "${c.label}"?`)) return;
     run(() => deleteCategory(c.id));
   }
 
@@ -66,7 +67,7 @@ export default function CategoryManager({ onClose, onChanged }) {
   async function removeMany() {
     if (!chosen.length) return;
     if (chosen.length >= list.length) { setError("Sisakan minimal satu kategori."); return; }
-    if (!confirm(`Hapus ${chosen.length} kategori?\n${chosen.slice(0, 6).map((c) => `"${c.label}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
+    if (!await confirmBox(`Hapus ${chosen.length} kategori?\n${chosen.slice(0, 6).map((c) => `"${c.label}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
     setError(null); setBusy(true);
     const failed = []; let last = null;
     for (const c of chosen) { try { const r = await deleteCategory(c.id); if (r?.categories) last = r; } catch (err) { failed.push(`${c.label}: ${err.message}`); } }

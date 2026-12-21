@@ -359,3 +359,12 @@ textarea:not([readonly]) {
 @keyframes rl-dot { 0%, 100% { transform: scale(.6); opacity: .45; } 50% { transform: scale(1.25); opacity: 1; } }
 @keyframes rl-ring { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 .rl-hide > *:not(.rl-overlay) { visibility: hidden; }
+
+/* Admin: kotak centang polos (daftar voucher / filter / arsip, dll.) lebih besar & berwarna merek; saklar ON/OFF memakai komponen Switch. */
+[data-admin] input[type="checkbox"]:not(.sr-only) { width: 16px; height: 16px; accent-color: #E02843; cursor: pointer; vertical-align: middle; }
+[data-admin] input[type="checkbox"]:not(.sr-only):disabled { cursor: not-allowed; opacity: .45; }
+[data-admin] input[type="checkbox"]:not(.sr-only):focus-visible { outline: 2px solid #4082AE; outline-offset: 2px; }
+
+/* Tombol "Lihat semua template" di layar pilih kelompok */
+.strip-btn-lite { position: relative; z-index: 1; background: var(--red); color: rgb(var(--pop-on-pink)); border: 1px solid #000; border-radius: 9999px; font-weight: 800; font-style: italic; letter-spacing: .02em; padding: .7em 2em; font-size: clamp(14px, 2.4vh, 28px); box-shadow: 0 3px 2px rgba(0,0,0,.25); transition: transform .12s ease; }
+.strip-btn-lite:active { transform: scale(.96); }

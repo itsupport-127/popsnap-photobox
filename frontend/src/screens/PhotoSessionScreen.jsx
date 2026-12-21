@@ -7,6 +7,7 @@ import LiveView from "../components/LiveView";
 import CountdownOverlay from "../components/CountdownOverlay";
 import SesiDecor from "../components/SesiDecor";
 import { Camera } from "lucide-react";
+import { useTr } from "../i18n";
 
 // Rata-rata kecerahan (0-255) sebuah gambar kecil — untuk menyamakan live view dengan hasil jepret
 function lumaOfCanvas(c) {
@@ -52,6 +53,7 @@ const fmtT = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}.${String
  *  - Tombol Batal (bisa disembunyikan), thumbnail (lokasi bisa diatur), crop live view sesuai slot pertama template.
  */
 export default function PhotoSessionScreen({ session, dispatch }) {
+  const tr = useTr();
   const shape = useShape(); // portrait 1080x1800 | square 1200x1200 | landscape 1728x1117
   const portrait = shape === "portrait";
   const stacked = shape !== "landscape"; // portrait & square: kamera di atas, thumbnail di bawahnya
@@ -232,13 +234,13 @@ export default function PhotoSessionScreen({ session, dispatch }) {
         type="button"
         disabled={!shot || !canRetake}
         onClick={() => setPreviewIdx(p)}
-        aria-label={shot ? `Foto ${p + 1}, ketuk untuk melihat besar / retake` : `Foto ${p + 1} belum diambil`}
+        aria-label={shot ? tr("Foto {n}, ketuk untuk melihat besar / retake", { id: "Foto {n}, ketuk untuk melihat besar / retake", en: "Photo {n}, tap to enlarge / retake" }, { n: p + 1 }) : tr("Foto {n} belum diambil", { id: "Foto {n} belum diambil", en: "Photo {n} not taken yet" }, { n: p + 1 })}
         className={`sess-tile ${shot ? "is-filled" : ""} ${shot && shaped ? "is-shaped" : ""} ${p === nextSlot && needed ? "is-next" : ""}`}
         style={{ width: U(t.w), height: U(t.h), ...emptyShape }}
       >
         {shot
           ? <ShotThumb src={shot} mode={thumbMode} kind={kindOf(p)} slotAR={slotARat(p)} boxAR={t.w / t.h} mirror={mirror} U={U} onPhotoAR={setShotAR}
-              retake={canRetake && !(shaped && kindOf(p) === "star") ? <span className="sess-tile__retake" style={{ fontSize: U(20), height: U(34) }}>↺ Retake</span> : null} />
+              retake={canRetake && !(shaped && kindOf(p) === "star") ? <span className="sess-tile__retake" style={{ fontSize: U(20), height: U(34) }}>{tr("↺ Retake", { id: "↺ Ulang", en: "↺ Retake" })}</span> : null} />
           : <span style={{ fontSize: U(34) }}>{p + 1}</span>}
         {shot && <span className="sess-tile__num" style={{ fontSize: U(20), width: U(34), height: U(34), zIndex: 2 }}>{p + 1}</span>}
       </button>
@@ -304,8 +306,8 @@ export default function PhotoSessionScreen({ session, dispatch }) {
         <LiveView camera={camera} aspect={boxAspect} crop={fitTpl || fillArea} fill onAspect={setCamAspect} mirror={mirror} guide={firstSlot && !fitTpl ? guideAR : null} />
         {camera.error && <p className="absolute inset-0 flex items-center justify-center text-center px-6 font-bold" style={{ color: "#FFD9DE", fontSize: U(30) }}>{camera.error}</p>}
 
-        {seq.phase === "countdown" && <CountdownOverlay count={seq.count} label={`Foto ${Math.min(nextSlot + 1, totalShots)} dari ${totalShots}`} />}
-        {seq.phase === "await" && <p className={`sess-hint sess-hint--big${TXT_HINT ? ` ${TXT_HINT}` : ""}`}>Ketuk layar untuk ambil foto</p>}
+        {seq.phase === "countdown" && <CountdownOverlay count={seq.count} label={tr("Foto {n} dari {total}", { id: "Foto {n} dari {total}", en: "Photo {n} of {total}" }, { n: Math.min(nextSlot + 1, totalShots), total: totalShots })} />}
+        {seq.phase === "await" && <p className={`sess-hint sess-hint--big${TXT_HINT ? ` ${TXT_HINT}` : ""}`}>{tr("Ketuk layar untuk ambil foto", { id: "Ketuk layar untuk ambil foto", en: "Tap the screen to take a photo" })}</p>}
         {seq.phase === "flash" && (
           <div className="sess-flash absolute inset-0 flex items-center justify-center">
             {cap.sayCheeseImage ? <img src={cap.sayCheeseImage} alt="" className="max-h-full max-w-full object-contain" /> : <Camera aria-hidden="true" strokeWidth={1.6} color="#111" style={{ width: "min(22vw, 34vh)", height: "min(22vw, 34vh)" }} />}
@@ -326,7 +328,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
               const x1 = `calc(50% - ${gw} / 2)`, x2 = `calc(50% + ${gw} / 2)`, y1 = `calc(50% - ${gh} / 2)`, y2 = `calc(50% + ${gh} / 2)`;
               return (
                 <>
-                  <img src={seq.lastPhoto} alt="foto barusan" draggable={false}
+                  <img src={seq.lastPhoto} alt={tr("foto barusan", { id: "foto barusan", en: "photo just taken" })} draggable={false}
                     onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setLastAR(i.naturalWidth / i.naturalHeight); }}
                     style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: crop ? "cover" : "contain", ...mirrorStyle }} />
                   {showGuide && (
@@ -343,15 +345,15 @@ export default function PhotoSessionScreen({ session, dispatch }) {
                 onClick={(e) => { e.stopPropagation(); handleRetake(session.shots.length - 1); }}
                 className="strip-btn"
                 style={{ position: "absolute", left: "50%", bottom: U(28), transform: "translateX(-50%)", width: U(300), height: U(64), fontSize: U(28) }}
-              >↺ RETAKE</button>
+              >{tr("↺ RETAKE", { id: "↺ ULANG", en: "↺ RETAKE" })}</button>
             )}
           </div>
         )}
         {seq.phase === "wait" && !reviewing && (
-          <p className="sess-hint" style={{ fontSize: U(28), bottom: U(40) }}>Bersiap, foto berikutnya sebentar lagi…</p>
+          <p className="sess-hint" style={{ fontSize: U(28), bottom: U(40) }}>{tr("Bersiap, foto berikutnya sebentar lagi…", { id: "Bersiap, foto berikutnya sebentar lagi…", en: "Get ready, next photo coming up…" })}</p>
         )}
         {canTap && waiting && seq.phase === "idle" && !fullscreen && (!scopeFirst || manualNow) && (
-          <p className={`sess-hint${TXT_HINT ? ` ${TXT_HINT}` : ""}`} style={{ fontSize: U(28), bottom: U(40) }}>{manual ? (scopeFirst ? "Ketuk layar atau tombol ● sekali — sisanya otomatis" : "Ketuk layar atau tombol ● untuk mulai potret") : "Ketuk layar atau tombol ● untuk potret sekarang"}</p>
+          <p className={`sess-hint${TXT_HINT ? ` ${TXT_HINT}` : ""}`} style={{ fontSize: U(28), bottom: U(40) }}>{manual ? (scopeFirst ? tr("Ketuk layar atau tombol ● sekali — sisanya otomatis", { id: "Ketuk layar atau tombol ● sekali — sisanya otomatis", en: "Tap the screen or the ● button once — the rest is automatic" }) : tr("Ketuk layar atau tombol ● untuk mulai potret", { id: "Ketuk layar atau tombol ● untuk mulai potret", en: "Tap the screen or the ● button to start" })) : tr("Ketuk layar atau tombol ● untuk potret sekarang", { id: "Ketuk layar atau tombol ● untuk potret sekarang", en: "Tap the screen or the ● button to shoot now" })}</p>
         )}
       </div>
 
@@ -359,26 +361,26 @@ export default function PhotoSessionScreen({ session, dispatch }) {
         {/* Pratinjau akhir semua foto: retake yang mana saja */}
         {reviewing && (
           <>
-            <div className="pay-title" style={{ left: U(RV.ttl.left), top: U(RV.ttl.top), width: U(624), height: U(76), fontSize: U(38) }}>Check your photos</div>
+            <div className="pay-title" style={{ left: U(RV.ttl.left), top: U(RV.ttl.top), width: U(624), height: U(76), fontSize: U(38) }}>{tr("Check your photos", { id: "Periksa foto Anda", en: "Check your photos" })}</div>
             <div className="strip-panel" style={{ left: U(RV.px), top: U(RV.py), width: U(RV.pw), height: U(RV.ph) }} />
             <div className="strip-tray" style={{ left: U(RV.tx), top: U(RV.ty), width: U(RV.tw), height: U(RV.th), borderRadius: U(85) }}>
               <div className="sess-review" style={{ "--cols": rvCols, gap: `${U(34)} ${U(30)}`, padding: `${U(60)} ${U(60)}` }}>
                 {Array.from({ length: totalShots }, (_, p) => (
                   <div key={p} className="sess-review__item" style={{ width: U(rvTile.w) }}>
                     <div className={`sess-review__shot ${shaped ? "is-shaped" : ""}`} style={{ width: U(rvTileFor(p).w), height: U(rvTileFor(p).h), margin: "0 auto", cursor: session.shots[p] ? "zoom-in" : "default" }}
-                      role="button" tabIndex={0} aria-label={`Foto ${p + 1}, ketuk untuk melihat besar`}
+                      role="button" tabIndex={0} aria-label={tr("Foto {n}, ketuk untuk melihat besar", { id: "Foto {n}, ketuk untuk melihat besar", en: "Photo {n}, tap to enlarge" }, { n: p + 1 })}
                       onClick={() => { if (session.shots[p]) setPreviewIdx(p); }}
                       onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && session.shots[p]) { e.preventDefault(); setPreviewIdx(p); } }}>
-                      <ShotThumb src={session.shots[p]} mode={thumbMode} kind={kindOf(p)} slotAR={slotARat(p)} boxAR={rvTileFor(p).w / rvTileFor(p).h} mirror={mirror} U={U} edge={5} onPhotoAR={setShotAR} alt={`foto ${p + 1}`} />
+                      <ShotThumb src={session.shots[p]} mode={thumbMode} kind={kindOf(p)} slotAR={slotARat(p)} boxAR={rvTileFor(p).w / rvTileFor(p).h} mirror={mirror} U={U} edge={5} onPhotoAR={setShotAR} alt={tr("foto {n}", { id: "foto {n}", en: "photo {n}" }, { n: p + 1 })} />
                       <span className="sess-tile__num" style={{ fontSize: U(22), width: U(38), height: U(38), zIndex: 2 }}>{p + 1}</span>
                       <span aria-hidden="true" style={{ position: "absolute", right: U(8), bottom: U(8), zIndex: 2, width: U(38), height: U(38), borderRadius: "50%", background: "rgba(0,0,0,.55)", color: "#fff", fontSize: U(22), display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>⤢</span>
                     </div>
-                    <button onClick={() => handleRetake(p)} className="sess-review__btn" style={{ height: U(44), fontSize: U(22) }}>↺ Retake</button>
+                    <button onClick={() => handleRetake(p)} className="sess-review__btn" style={{ height: U(44), fontSize: U(22) }}>{tr("↺ Retake", { id: "↺ Ulang", en: "↺ Retake" })}</button>
                   </div>
                 ))}
               </div>
             </div>
-            <button onClick={() => dispatch({ type: "FORCE_TO_EDITOR" })} className="strip-btn" style={{ left: U(RV.next.left), top: U(RV.next.top), width: U(170), height: U(62), fontSize: U(30) }}>NEXT</button>
+            <button onClick={() => dispatch({ type: "FORCE_TO_EDITOR" })} className="strip-btn" style={{ left: U(RV.next.left), top: U(RV.next.top), width: U(170), height: U(62), fontSize: U(30) }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
           </>
         )}
 
@@ -398,29 +400,29 @@ export default function PhotoSessionScreen({ session, dispatch }) {
         )}
 
         {/* Tombol batal (kiri atas) + hitung mundur sesi (kanan atas) */}
-        {!cap.hideCancel && !(reviewReached && retakeAt == null) && <button onClick={() => (reviewReached ? dispatch({ type: "CANCEL_RETAKE" }) : setConfirmCancel(true))} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>✕ Batal</button>}
+        {!cap.hideCancel && !(reviewReached && retakeAt == null) && <button onClick={() => (reviewReached ? dispatch({ type: "CANCEL_RETAKE" }) : setConfirmCancel(true))} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("✕ Batal", { id: "✕ Batal", en: "✕ Cancel" })}</button>}
         <div className="pay-timer" role="timer" style={{ ...(warnTime ? { background: "#E02843", color: "#fff" } : null), left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
 
         {/* Baris bawah (desain): Take | logo | Retake */}
-        <div className="pay-timer" style={{ left: U(V(228, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(32)}`, fontSize: U(34), fontWeight: 700 }}>Take : {taken}/{totalShots}</div>
+        <div className="pay-timer" style={{ left: U(V(228, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(32)}`, fontSize: U(34), fontWeight: 700 }}>{tr("Take : {taken}/{total}", { id: "Foto : {taken}/{total}", en: "Take : {taken}/{total}" }, { taken, total: totalShots })}</div>
         {/* Logo di atas (tengah, di antara Batal dan timer); saat pratinjau akhir kembali ke bawah karena judul menempati atas */}
         <BrandLogo draggable={false} className="strip-logo"
           style={sqRv ? { display: "none" } : stacked ? { left: U(V(0, 450, 510)), top: U(14), width: U(180) } : reviewing ? { left: U(774), top: U(1000), width: U(180) } : { left: U(774), top: U(10), width: U(180) }} />
-        <div className="pay-timer" style={{ right: U(V(226, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(34)}`, fontSize: U(34), fontWeight: 700 }}>Retake : {session.retakesUsed}/{maxRetakes}</div>
+        <div className="pay-timer" style={{ right: U(V(226, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(34)}`, fontSize: U(34), fontWeight: 700 }}>{tr("Retake : {used}/{max}", { id: "Ulang : {used}/{max}", en: "Retake : {used}/{max}" }, { used: session.retakesUsed, max: maxRetakes })}</div>
 
 
         {/* Mirror / No Mirror: tamu memilih tampilan kamera & hasil fotonya (masih bisa diubah lagi di editor) */}
-        <div role="group" aria-label="Mirror" style={{ display: appConfig.settings?.general?.mirrorChoice === false ? "none" : undefined, left: U(V(982, 422, sqRv ? 581 : 660)), top: U(V(999, 1716, sqRv ? 1116 : 1070)), width: U(236), height: U(56), borderRadius: U(28), background: "#DBDBDB", border: "1px solid #000", overflow: "hidden", zIndex: 3 }}>
+        <div role="group" aria-label={tr("Mirror", { id: "Cermin", en: "Mirror" })} style={{ display: appConfig.settings?.general?.mirrorChoice === false ? "none" : undefined, left: U(V(982, 422, sqRv ? 581 : 660)), top: U(V(999, 1716, sqRv ? 1116 : 1070)), width: U(236), height: U(56), borderRadius: U(28), background: "#DBDBDB", border: "1px solid #000", overflow: "hidden", zIndex: 3 }}>
           <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(28), background: "#E02843", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(92), width: mirror ? U(104) : U(144) }} />
           {[[true, "Mirror", 0, 104], [false, "No Mirror", 92, 144]].map(([val, label, x, w]) => (
             <button key={label} type="button" aria-pressed={mirror === val} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: val } })}
-              style={{ position: "absolute", left: U(x), width: U(w), top: 0, height: "100%", border: 0, background: "transparent", color: mirror === val ? "#fff" : "#333", fontSize: U(22), fontWeight: 700, fontStyle: "italic", zIndex: 1 }}>{label}</button>
+              style={{ position: "absolute", left: U(x), width: U(w), top: 0, height: "100%", border: 0, background: "transparent", color: mirror === val ? "#fff" : "#333", fontSize: U(22), fontWeight: 700, fontStyle: "italic", zIndex: 1 }}>{val ? tr("Mirror", { id: "Cermin", en: "Mirror" }) : tr("No Mirror", { id: "Tanpa Cermin", en: "No Mirror" })}</button>
           ))}
         </div>
 
         {/* Tombol potret bulat: di bawah bingkai kamera dengan jarak, tidak menimpa */}
         {!reviewing && (
-          <button onClick={tap} disabled={!canTap || seq.phase === "countdown"} aria-label="Potret" className={`sess-capture${canTap && waiting && BTN_HINT && (manual || seq.phase === "await") ? ` ${BTN_HINT}` : ""}`} style={{ left: U(V(809, 485, 520)), top: U(V(980, 1580, 1040)), width: U(110), height: U(110) }}>
+          <button onClick={tap} disabled={!canTap || seq.phase === "countdown"} aria-label={tr("Potret", { id: "Potret", en: "Take photo" })} className={`sess-capture${canTap && waiting && BTN_HINT && (manual || seq.phase === "await") ? ` ${BTN_HINT}` : ""}`} style={{ left: U(V(809, 485, 520)), top: U(V(980, 1580, 1040)), width: U(110), height: U(110) }}>
             <Camera aria-hidden="true" strokeWidth={2.2} color="#E02843" style={{ width: U(54), height: U(54) }} />
           </button>
         )}
@@ -430,18 +432,18 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       {previewIdx !== null && slotShot(previewIdx) && (
         <div className="absolute inset-0 z-30 bg-black/75 flex items-center justify-center p-4" onClick={() => setPreviewIdx(null)}>
           <div className="modal-card p-5 sm:p-7 max-w-[90vw] flex flex-col items-center gap-4" onClick={(e) => e.stopPropagation()}>
-            <p className="display-h3">Foto {previewIdx + 1} dari {totalShots}</p>
+            <p className="display-h3">{tr("Foto {n} dari {total}", { id: "Foto {n} dari {total}", en: "Photo {n} of {total}" }, { n: previewIdx + 1, total: totalShots })}</p>
             {thumbMode === "ratio" || thumbMode === "whole" ? (
-              <img src={slotShot(previewIdx)} alt={`foto ${previewIdx + 1}`} className="max-h-[68vh] max-w-[86vw] object-contain rounded-xl border-2 border-black/20" style={mirrorStyle} />
+              <img src={slotShot(previewIdx)} alt={tr("foto {n}", { id: "foto {n}", en: "photo {n}" }, { n: previewIdx + 1 })} className="max-h-[68vh] max-w-[86vw] object-contain rounded-xl border-2 border-black/20" style={mirrorStyle} />
             ) : (
               <div style={{ position: "relative", aspectRatio: String(arFor(previewIdx)), height: `min(68vh, calc(86vw / ${arFor(previewIdx)}))` }}>
-                <ShotThumb src={slotShot(previewIdx)} mode={thumbMode} kind={kindOf(previewIdx)} slotAR={slotARat(previewIdx)} boxAR={arFor(previewIdx)} mirror={mirror} U={(n) => `${n * 2}px`} edge={3} onPhotoAR={setShotAR} alt={`foto ${previewIdx + 1}`} />
+                <ShotThumb src={slotShot(previewIdx)} mode={thumbMode} kind={kindOf(previewIdx)} slotAR={slotARat(previewIdx)} boxAR={arFor(previewIdx)} mirror={mirror} U={(n) => `${n * 2}px`} edge={3} onPhotoAR={setShotAR} alt={tr("foto {n}", { id: "foto {n}", en: "photo {n}" }, { n: previewIdx + 1 })} />
               </div>
             )}
-            <p className="text-sm text-[#55606E]">{retakesLeft > 0 ? `Sisa retake: ${retakesLeft}. Foto baru akan menggantikan foto ini.` : "Batas retake sudah habis."}</p>
+            <p className="text-sm text-[#55606E]">{retakesLeft > 0 ? tr("Sisa retake: {n}. Foto baru akan menggantikan foto ini.", { id: "Sisa retake: {n}. Foto baru akan menggantikan foto ini.", en: "Retakes left: {n}. The new photo will replace this one." }, { n: retakesLeft }) : tr("Batas retake sudah habis.", { id: "Batas retake sudah habis.", en: "No retakes left." })}</p>
             <div className="flex gap-3">
-              <button onClick={() => setPreviewIdx(null)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-6 py-2.5">Tutup</button>
-              {retakesLeft > 0 && <button onClick={() => handleRetake(previewIdx)} className="btn-pop btn-flash px-6 py-2.5">↺ Retake foto ini</button>}
+              <button onClick={() => setPreviewIdx(null)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-6 py-2.5">{tr("Tutup", { id: "Tutup", en: "Close" })}</button>
+              {retakesLeft > 0 && <button onClick={() => handleRetake(previewIdx)} className="btn-pop btn-flash px-6 py-2.5">{tr("↺ Retake foto ini", { id: "↺ Ulangi foto ini", en: "↺ Retake this photo" })}</button>}
             </div>
           </div>
         </div>
@@ -450,7 +452,7 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       {warnTime && (
         <div className="absolute left-0 right-0 z-20 flex justify-center pointer-events-none" style={{ top: "3%" }}>
           <div className="animate-pulse" style={{ background: "#E02843", color: "#fff", fontWeight: 800, fontSize: "clamp(20px, 3.4vmin, 44px)", padding: "0.4em 1em", borderRadius: 999, border: "3px solid #fff", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
-            Sisa waktu {remaining} detik — segera ambil foto!
+            {tr("Sisa waktu {n} detik — segera ambil foto!", { id: "Sisa waktu {n} detik — segera ambil foto!", en: "{n} seconds left — take your photo now!" }, { n: remaining })}
           </div>
         </div>
       )}
@@ -458,11 +460,11 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       {showTimeoutPopup && (
         <div className="absolute inset-0 z-30 bg-black/80 flex items-center justify-center p-4">
           <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
-            <p className="display-h3 mb-3 sm:mb-4">Waktu sudah habis</p>
-            <p className="mb-4 sm:mb-6 text-sm sm:text-base">Apakah perlu tambahan waktu {Math.round(appConfig.timers.photoSessionExtend / 60 * 10) / 10 || 1} menit?</p>
+            <p className="display-h3 mb-3 sm:mb-4">{tr("Waktu sudah habis", { id: "Waktu sudah habis", en: "Time is up" })}</p>
+            <p className="mb-4 sm:mb-6 text-sm sm:text-base">{tr("Apakah perlu tambahan waktu {n} menit?", { id: "Apakah perlu tambahan waktu {n} menit?", en: "Need {n} more minutes?" }, { n: Math.round(appConfig.timers.photoSessionExtend / 60 * 10) / 10 || 1 })}</p>
             <div className="flex gap-3 sm:gap-4 justify-center">
-              <button onClick={() => { setShowTimeoutPopup(false); dispatch({ type: "FORCE_TO_EDITOR" }); }} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">Tidak, lanjut</button>
-              <button onClick={() => { addSeconds(appConfig.timers.photoSessionExtend); setExtendedOnce(true); setShowTimeoutPopup(false); }} disabled={extendedOnce} className="btn-pop btn-flash px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">Ya, tambah waktu</button>
+              <button onClick={() => { setShowTimeoutPopup(false); dispatch({ type: "FORCE_TO_EDITOR" }); }} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">{tr("Tidak, lanjut", { id: "Tidak, lanjut", en: "No, continue" })}</button>
+              <button onClick={() => { addSeconds(appConfig.timers.photoSessionExtend); setExtendedOnce(true); setShowTimeoutPopup(false); }} disabled={extendedOnce} className="btn-pop btn-flash px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">{tr("Ya, tambah waktu", { id: "Ya, tambah waktu", en: "Yes, add time" })}</button>
             </div>
           </div>
         </div>
@@ -471,11 +473,11 @@ export default function PhotoSessionScreen({ session, dispatch }) {
       {confirmCancel && (
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
           <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
-            <p className="display-h3 mb-2">Batalkan sesi?</p>
-            <p className="mb-5 text-sm sm:text-base text-[#55606E]">Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.</p>
+            <p className="display-h3 mb-2">{tr("Batalkan sesi?", { id: "Batalkan sesi?", en: "Cancel session?" })}</p>
+            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", { id: "Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", en: "Warning: all photos taken so far will be lost and cannot be recovered. Payment is also not refunded automatically." })}</p>
             <div className="flex gap-3 justify-center">
-              <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">Lanjutkan</button>
-              <button onClick={() => dispatch({ type: "CANCEL_SESSION" })} className="btn-pop px-5 py-2.5">Ya, batalkan</button>
+              <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Lanjutkan", { id: "Lanjutkan", en: "Continue" })}</button>
+              <button onClick={() => dispatch({ type: "CANCEL_SESSION" })} className="btn-pop px-5 py-2.5">{tr("Ya, batalkan", { id: "Ya, batalkan", en: "Yes, cancel" })}</button>
             </div>
           </div>
         </div>

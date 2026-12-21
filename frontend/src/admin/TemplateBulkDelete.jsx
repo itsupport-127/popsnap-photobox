@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Modal } from "./editorKit";
 import { deleteTemplate } from "../services/templateService";
+import { confirmBox } from "./feedback";
 
 // Hapus banyak template sekaligus: centang (atau "Pilih semua yang tampil"), konfirmasi, hapus satu per satu.
 // Seperti hapus satu template: file gambarnya TIDAK langsung dihapus (dibersihkan belakangan lewat "Bersihkan file tidak terpakai").
@@ -17,7 +18,7 @@ export default function TemplateBulkDelete({ templates, onDeleted, onBackup, onC
     if (!chosen.length) return;
     const favs = chosen.filter((t) => t.favorite).length;
     const names = chosen.slice(0, 5).map((t) => `"${t.name}"`).join(", ") + (chosen.length > 5 ? `, +${chosen.length - 5} lainnya` : "");
-    if (!confirm(`Hapus ${chosen.length} template?\n${names}${favs ? `\n\n${favs} di antaranya bertanda ★ (tampil di booth).` : ""}\n\nTidak bisa dibatalkan. Sebaiknya cadangkan dulu lewat Export Banyak.`)) return;
+    if (!await confirmBox(`Hapus ${chosen.length} template?\n${names}${favs ? `\n\n${favs} di antaranya bertanda ★ (tampil di booth).` : ""}\n\nTidak bisa dibatalkan. Sebaiknya cadangkan dulu lewat Export Banyak.`)) return;
     setBusy(true); setMsg("");
     const done = [], failed = [];
     for (const [i, t] of chosen.entries()) {

@@ -4,6 +4,7 @@ import { inputCls, Field, Modal, NumInput } from "./editorKit";
 import { Btn, Card, Notice, Page } from "./ui";
 import { copyText } from "./clipboard";
 import { can, getCurrentUser } from "../services/authService";
+import { confirmBox } from "./feedback";
 
 const STATUS = {
   active: { label: "Belum dipakai", cls: "text-emerald-600" },
@@ -90,7 +91,7 @@ export default function VoucherPage() {
       const bad = chk.invalidCount ? `\n${chk.invalidCount} baris tidak valid (dilewati)${chk.invalid.length ? ":\n- " + chk.invalid.slice(0, 5).map((x) => `baris ${x.line}: ${x.reason}`).join("\n- ") : ""}` : "";
       const ign = chk.ignoredColumns?.length ? `\nKolom tidak dikenali (diabaikan): ${chk.ignoredColumns.join(", ")}` : "";
       if (!chk.added) { setCsvMsg({ ok: false, text: `Tidak ada voucher baru. ${chk.duplicates} kode sudah ada.${bad}${ign}` }); return; }
-      if (!confirm(`Impor ${chk.added} voucher baru?\n${chk.duplicates} kode yang sudah ada dilewati (tidak ditimpa).${bad}${ign}`)) return;
+      if (!await confirmBox(`Impor ${chk.added} voucher baru?\n${chk.duplicates} kode yang sudah ada dilewati (tidak ditimpa).${bad}${ign}`)) return;
       const r = await importVoucherCsv(csv, false);
       setCsvMsg({ ok: true, text: `${r.added} voucher diimpor.` }); load();
     } catch (err) { setCsvMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
@@ -101,13 +102,13 @@ export default function VoucherPage() {
   const toggleSel = (c) => setSel((o) => { const n = new Set(o); n.has(c) ? n.delete(c) : n.add(c); return n; });
   async function cancelMany() {
     if (!selActive.length) return;
-    if (!confirm(`Batalkan ${selActive.length} voucher yang dicentang?\nContoh: ${selActive.slice(0, 4).join(", ")}${selActive.length > 4 ? ", …" : ""}\n\nKode yang dibatalkan tidak bisa dipakai lagi dan tidak bisa dikembalikan.`)) return;
+    if (!await confirmBox(`Batalkan ${selActive.length} voucher yang dicentang?\nContoh: ${selActive.slice(0, 4).join(", ")}${selActive.length > 4 ? ", …" : ""}\n\nKode yang dibatalkan tidak bisa dipakai lagi dan tidak bisa dikembalikan.`)) return;
     try { setBusy(true); const r = await voidVouchers(selActive); setSel(new Set()); setCsvMsg({ ok: true, text: `${r.voided} voucher dibatalkan${r.skipped ? `, ${r.skipped} dilewati (sudah dipakai/dibatalkan)` : ""}.` }); await load(); }
     catch (err) { setCsvMsg({ ok: false, text: err.message }); } finally { setBusy(false); }
   }
 
   async function cancel(code) {
-    if (!confirm(`Batalkan voucher ${code}? Kode ini tidak bisa dipakai lagi.`)) return;
+    if (!await confirmBox(`Batalkan voucher ${code}? Kode ini tidak bisa dipakai lagi.`)) return;
     try { await voidVoucher(code); load(); } catch (err) { alert(err.message); }
   }
 

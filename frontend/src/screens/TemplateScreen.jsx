@@ -1,4 +1,6 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
+import TemplateGallery from "../components/TemplateGallery";
+import { useTr } from "../i18n";
 import TemplatePreview from "../components/TemplatePreview";
 import useCategories from "../hooks/useCategories";
 import TemplateDecor from "../components/TemplateDecor";
@@ -23,8 +25,11 @@ import appConfig from "../config/appConfig";
  * }
  */
 export default function TemplateScreen({ session, dispatch, templatesByCategory }) {
+  const tr = useTr();
   const { selectedCategory, selectedTemplate } = session;
   const { categories } = useCategories();
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const showAllOn = appConfig.settings?.display?.startScreen?.templateShowAll !== false;
 
   // ---- Belum pilih kategori: tampilkan kelompok ----
   if (!selectedCategory) {
@@ -32,9 +37,9 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
     const withItems = categories.filter((c) => (templatesByCategory?.[c.id] ?? []).length > 0);
     const cats = withItems.length ? withItems : categories;
     return (
-      <div className="kiosk-screen h-full w-full flex items-center justify-center overflow-y-auto p-4">
+      <div className="kiosk-screen h-full w-full flex flex-col gap-4 items-center justify-center overflow-y-auto p-4">
         <TemplateDecor />
-        <h2 className="sr-only">Pilih Kelompok Template</h2>
+        <h2 className="sr-only">{tr("Pilih Kelompok Template", { id: "Pilih Kelompok Template", en: "Choose a template group" })}</h2>
         <div className="type-row" style={cats.length === 1 ? { gridTemplateColumns: "var(--cw)" } : undefined}>
           {cats.map((cat) => (
             <button
@@ -47,6 +52,17 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
             </button>
           ))}
         </div>
+        {showAllOn && cats.some((c) => (templatesByCategory?.[c.id] ?? []).length > 2 || cats.length > 1) && (
+          <button type="button" onClick={() => setGalleryOpen(true)} className="strip-btn-lite">{tr("LIHAT SEMUA TEMPLATE", { id: "LIHAT SEMUA TEMPLATE", en: "VIEW ALL TEMPLATES" })}</button>
+        )}
+        {galleryOpen && (
+          <TemplateGallery
+            groups={cats.map((c) => ({ id: c.id, label: c.label, templates: templatesByCategory?.[c.id] ?? [] })).filter((g) => g.templates.length)}
+            selectedId={selectedTemplate?.id}
+            onClose={() => setGalleryOpen(false)}
+            onPick={(tpl, gid) => { setGalleryOpen(false); dispatch({ type: "SELECT_CATEGORY", payload: { categoryId: gid } }); dispatch({ type: "SELECT_TEMPLATE", payload: { template: tpl } }); }}
+          />
+        )}
       </div>
     );
   }
@@ -59,10 +75,13 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
 const U = (n) => `calc(var(--u) * ${n})`;
 
 function TemplateList({ session, dispatch, templates, category }) {
+  const tr = useTr();
   const { selectedTemplate } = session;
   const scrollRef = useRef(null);
   const drag = useRef(null);
   const hint = category?.subtitle?.trim() || null;
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const showAllOn = appConfig.settings?.display?.startScreen?.templateShowAll !== false;
   const shape = useShape();
   const portrait = shape === "portrait";
   // Tata letak per bentuk layar (satuan desain: landscape 1728x1117, portrait 1080x1800, square 1200x1200)
@@ -101,14 +120,14 @@ function TemplateList({ session, dispatch, templates, category }) {
         <div className="strip-panel" style={{ left: U(L.panel.left), top: U(L.panel.top), width: U(L.panel.width), height: U(L.panel.height) }} />
         <div className="strip-tray" style={{ left: U(L.tray.left), top: U(L.tray.top), width: U(L.tray.width), height: U(L.tray.height), borderRadius: U(L.tray.r) }}>
           {templates.length === 0 ? (
-            <p className="strip-empty" style={{ fontSize: U(L.empty) }}>Belum ada template di kelompok ini. Upload PNG template lewat admin panel.</p>
+            <p className="strip-empty" style={{ fontSize: U(L.empty) }}>{tr("Belum ada template di kelompok ini. Upload PNG template lewat admin panel.", { id: "Belum ada template di kelompok ini. Upload PNG template lewat admin panel.", en: "No templates in this group yet. Upload template PNGs from the admin panel." })}</p>
           ) : (
             <div
               ref={scrollRef}
               className="strip-scroll"
               style={templates.length <= 2
                 ? { justifyContent: "center", alignItems: "center", paddingBottom: U(L.price * 3), gap: U(L.pad.gap) } // 1-2 template: di tengah baki (horizontal & vertikal)
-                : { paddingLeft: U(L.pad.l), paddingTop: U(L.pad.t), gap: U(L.pad.gap) }}
+                : { paddingLeft: U(L.pad.l), alignItems: "center", paddingBottom: U(L.price * 3), gap: U(L.pad.gap) }} // banyak template: baris yang bisa digeser, kartu rata TENGAH vertikal (landscape & portrait sejajar)
               onWheel={onWheel}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
@@ -140,9 +159,21 @@ function TemplateList({ session, dispatch, templates, category }) {
           {hint && <span className="strip-tab strip-tab--sub" style={{ height: U(45), marginLeft: U(-104), padding: `0 ${U(21)} 0 ${U(120)}`, fontSize: U(26) }}>{hint}</span>}
         </div>
 
-        <button onClick={() => dispatch({ type: "BACK_TO_CATEGORY" })} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>
+        {showAllOn && templates.length > 2 && (
+          <button onClick={() => setGalleryOpen(true)} className="strip-btn" style={{ left: U(L.panel.left + L.panel.width / 2 - 170), top: U(L.back.top), width: U(340), height: U(63), fontSize: U(26) }}>{tr("LIHAT SEMUA", { id: "LIHAT SEMUA", en: "VIEW ALL" })}</button>
+        )}
+        {galleryOpen && (
+          <TemplateGallery
+            title={category?.label || tr("Semua Template", { id: "Semua Template", en: "All Templates" })}
+            groups={[{ id: category?.id ?? "x", label: category?.label ?? "", templates }]}
+            selectedId={selectedTemplate?.id}
+            onClose={() => setGalleryOpen(false)}
+            onPick={(tpl) => { setGalleryOpen(false); dispatch({ type: "SELECT_TEMPLATE", payload: { template: tpl } }); }}
+          />
+        )}
+        <button onClick={() => dispatch({ type: "BACK_TO_CATEGORY" })} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
         {selectedTemplate && (
-          <button onClick={() => dispatch({ type: "TEMPLATE_DONE" })} className="strip-btn strip-btn--next" style={{ left: U(L.next.left), top: U(L.next.top), width: U(192), height: U(63), fontSize: U(30) }}>NEXT →</button>
+          <button onClick={() => dispatch({ type: "TEMPLATE_DONE" })} className="strip-btn strip-btn--next" style={{ left: U(L.next.left), top: U(L.next.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("NEXT →", { id: "LANJUT →", en: "NEXT →" })}</button>
         )}
       </div>
     </div>

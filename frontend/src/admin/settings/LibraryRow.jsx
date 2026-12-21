@@ -3,6 +3,7 @@ import { API_BASE } from "../../services/settingsService";
 import { authHeader } from "../../services/authService";
 import { Btn } from "../ui";
 import { Row } from "./controls";
+import { confirmBox } from "../feedback";
 
 // Folder pustaka (Pictures\POPSNAP: Settings + Templates), lihat backend/library.js.
 const call = (path, method = "GET", body) => fetch(`${API_BASE}${path}`, { method, headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...authHeader() }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`); return j; });
@@ -15,8 +16,8 @@ export default function LibraryRow() {
   useEffect(() => { load(); }, []);
   async function run(fn, ok) { setBusy(true); setMsg(null); try { const r = await fn(); setMsg({ tone: "ok", t: ok(r) }); await load(); } catch (e) { setMsg({ tone: "err", t: e.message }); } finally { setBusy(false); } }
   const sync = () => run(() => call("/api/library/sync", "POST"), () => "Folder pustaka diperbarui.");
-  const restore = () => {
-    if (!window.confirm("Muat pengaturan dari folder pustaka dan tambahkan template yang belum ada di aplikasi? Template yang sudah ada tidak ditimpa.")) return;
+  const restore = async () => {
+    if (!await confirmBox("Muat pengaturan dari folder pustaka dan tambahkan template yang belum ada di aplikasi? Template yang sudah ada tidak ditimpa.")) return;
     run(() => call("/api/library/restore", "POST", {}), (r) => `${r.settings ? "Pengaturan dimuat. " : "Tidak ada berkas pengaturan. "}${r.added ?? 0} template ditambahkan, ${r.skipped ?? 0} dilewati (sudah ada). Muat ulang halaman untuk melihat hasilnya.`);
   };
   return (

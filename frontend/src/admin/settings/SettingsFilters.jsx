@@ -7,6 +7,7 @@ import { DEFAULT_FILTERS, NEUTRAL_FILTER } from "../../utils/filters";
 import FilteredImg from "../../components/FilteredImg";
 import { parseCube, cubeToStrip, canvasToPngBlob } from "../../utils/lut";
 import { uploadSettingsAsset } from "../../services/settingsService";
+import { confirmBox } from "../feedback";
 
 // Gambar contoh (berwarna-warni) untuk melihat efek filter
 const SAMPLE = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -39,7 +40,7 @@ export default function SettingsFilters({ s, set, only }) {
   const cats = [...new Set(list.map((f) => f.category).filter(Boolean))];
   const inTab = (f) => tab === "all" || (tab === "none" ? !f.category : f.category === tab);
   const renameCat = async () => { const n = ((await askText({ title: "Nama baru kategori", value: tab })) || "").trim().slice(0, 24); if (n && n !== tab) { save(list.map((f) => (f.category === tab ? { ...f, category: n } : f))); setTab(n); } };
-  const removeCat = () => { if (window.confirm(`Hapus kategori "${tab}"? Filternya tidak dihapus, hanya jadi tanpa kategori.`)) { save(list.map((f) => (f.category === tab ? { ...f, category: "" } : f))); setTab("all"); } };
+  const removeCat = async () => { if (await confirmBox(`Hapus kategori "${tab}"? Filternya tidak dihapus, hanya jadi tanpa kategori.`)) { save(list.map((f) => (f.category === tab ? { ...f, category: "" } : f))); setTab("all"); } };
   const [busy, setBusy] = useState(false);
   const [importErr, setImportErr] = useState(null);
   const thumb = (f, className) => <FilteredImg src={SAMPLE} filterId={f.id} lut={f.lut ?? null} params={f.p} maxSide={400} className={className} style={{ objectFit: "cover" }} />;
@@ -82,12 +83,12 @@ export default function SettingsFilters({ s, set, only }) {
   const [sel, setSel] = useState(new Set()); // filter yang dicentang (aksi massal)
   const toggleSel = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const chosenF = list.filter((f) => sel.has(f.id));
-  const removeChosen = () => {
+  const removeChosen = async () => {
     if (!chosenF.length) return;
-    if (!window.confirm(`Hapus ${chosenF.length} filter?\n${chosenF.slice(0, 6).map((f) => `"${f.label}"`).join(", ")}${chosenF.length > 6 ? ", …" : ""}\n\nBaru tersimpan setelah kamu menekan Save (Cancel untuk membatalkan).`)) return;
+    if (!await confirmBox(`Hapus ${chosenF.length} filter?\n${chosenF.slice(0, 6).map((f) => `"${f.label}"`).join(", ")}${chosenF.length > 6 ? ", …" : ""}\n\nBaru tersimpan setelah kamu menekan Save (Cancel untuk membatalkan).`)) return;
     save(list.filter((f) => !sel.has(f.id))); setSel(new Set()); setOpen(null);
   };
-  const remove = (i) => { if (window.confirm(`Hapus filter "${list[i].label}"?`)) save(list.filter((_, k) => k !== i)); };
+  const remove = async (i) => { if (await confirmBox(`Hapus filter "${list[i].label}"?`)) save(list.filter((_, k) => k !== i)); };
   const move = (i, d) => {
     const j = i + d;
     if (j < 0 || j >= list.length) return;
@@ -198,7 +199,7 @@ export default function SettingsFilters({ s, set, only }) {
           <input ref={fileRef} type="file" accept=".cube" multiple className="hidden" onChange={importCube} />
           <Btn onClick={() => dirRef.current?.click()} disabled={busy || list.length >= MAX_FILTERS}>Impor folder LUT</Btn>
           <input ref={dirRef} type="file" webkitdirectory="" directory="" multiple className="hidden" onChange={importCube} />
-          <Btn onClick={() => { if (window.confirm("Kembalikan daftar filter ke bawaan?")) { save(DEFAULT_FILTERS.map((f) => ({ ...f, p: { ...f.p } }))); setOpen(null); } }}>Kembalikan bawaan</Btn>
+          <Btn onClick={async () => { if (await confirmBox("Kembalikan daftar filter ke bawaan?")) { save(DEFAULT_FILTERS.map((f) => ({ ...f, p: { ...f.p } }))); setOpen(null); } }}>Kembalikan bawaan</Btn>
         </div>
         {importErr && <div className="mt-2"><Notice tone="error">{importErr}</Notice></div>}
         <p className="text-[12px] text-[#6B7684] mt-2">LUT .cube = format standar warna (DaVinci Resolve, Lightroom, Photoshop, dll). Bisa pilih banyak file sekaligus, atau satu FOLDER lewat “Impor folder LUT” (nama subfolder otomatis jadi kategori, mis. Warm/a.cube → kategori Warm); dukung LUT 3D (disarankan) dan 1D. {list.length}/{MAX_FILTERS} filter. Jangan lupa tekan “Simpan” di bawah. Kalau lebih dari 6 filter aktif, daftar di layar tamu bisa digulir.</p>

@@ -7,6 +7,7 @@ import {
   createStickerCategory, renameStickerCategory, deleteStickerCategory,
   bulkDeleteStickers, bulkMoveStickers, bulkDeleteStickerCategories,
 } from "../services/stickerService";
+import { confirmBox } from "./feedback";
 
 const CHECKER = "repeating-conic-gradient(#E9EEF3 0% 25%, #fff 0% 50%) 50% / 16px 16px";
 
@@ -94,8 +95,8 @@ export default function StickersPage() {
   };
   const removeCat = async (withStickers) => {
     const n = curCat.count ?? 0;
-    if (withStickers) { if (!window.confirm(`Hapus kategori "${curCat.label}" BESERTA ${n} stikernya? Tidak bisa dibatalkan.`)) return; }
-    else if (!window.confirm(`Hapus kategori "${curCat.label}"? Stikernya tidak dihapus, hanya pindah ke "Lainnya".`)) return;
+    if (withStickers) { if (!await confirmBox(`Hapus kategori "${curCat.label}" BESERTA ${n} stikernya? Tidak bisa dibatalkan.`)) return; }
+    else if (!await confirmBox(`Hapus kategori "${curCat.label}"? Stikernya tidak dihapus, hanya pindah ke "Lainnya".`)) return;
     await run(() => deleteStickerCategory(curCat.id, withStickers), (r) => withStickers ? `Kategori dan ${r.removedStickers} stikernya dihapus.` : "Kategori dihapus.");
     setTab("all");
   };
@@ -116,7 +117,7 @@ export default function StickersPage() {
   const toggle = (id) => setSel((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allShownSelected = shown.length > 0 && shown.every((x) => sel.has(x.id));
   const removeSelected = async () => {
-    if (!selIds.length || !window.confirm(`Hapus ${selIds.length} stiker yang dipilih? Tidak bisa dibatalkan.`)) return;
+    if (!selIds.length || !await confirmBox(`Hapus ${selIds.length} stiker yang dipilih? Tidak bisa dibatalkan.`)) return;
     await run(() => bulkDeleteStickers({ ids: selIds }), (r) => `${r.deleted} stiker dihapus.`);
     setSel(new Set());
   };
@@ -250,7 +251,7 @@ export default function StickersPage() {
                   {data.categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
                 <button className="text-[12px] font-bold text-[#E02843] hover:underline text-left disabled:opacity-40" disabled={busy}
-                  onClick={() => window.confirm("Hapus stiker ini?") && run(() => deleteSticker(s.id), () => "Stiker dihapus.")}>Hapus</button>
+                  onClick={async () => await confirmBox("Hapus stiker ini?") && run(() => deleteSticker(s.id), () => "Stiker dihapus.")}>Hapus</button>
               </div>
             ))}
           </div>

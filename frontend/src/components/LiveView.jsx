@@ -2,6 +2,7 @@ import React, { useId, useState } from "react";
 import appConfig from "../config/appConfig";
 import { effectiveRotation } from "../utils/cameraRotation";
 import { filterCss } from "../utils/filters";
+import { useTr } from "../i18n";
 
 /**
  * Tampilan kamera (live view). Mengikuti pengaturan Admin > Kamera:
@@ -12,6 +13,7 @@ import { filterCss } from "../utils/filters";
  * `guide` = rasio (lebar/tinggi) area yang masuk ke template: bagian itu tampil terang, sisanya digelapkan (hanya saat tampil utuh).
  */
 export default function LiveView({ camera, aspect, crop = true, fill = false, onAspect, mirror, guide = null, className = "", cfgOverride = null }) {
+  const tr = useTr();
   // cfgOverride: dipakai pratinjau di Pengaturan (nilai yang belum disimpan); layar booth memakai pengaturan tersimpan
   const cfg = cfgOverride ?? appConfig.settings?.camera ?? {};
   const lv = cfg.liveView ?? { enabled: true, mirror: true, rotation: 0 };
@@ -85,7 +87,7 @@ export default function LiveView({ camera, aspect, crop = true, fill = false, on
         </svg>
       )}
       {camera.isDslr ? (
-        <img ref={camera.attachImg} crossOrigin="anonymous" src={camera.previewFrame} alt="live view" decoding="async" draggable={false} onError={() => camera.reopen?.()} style={mediaStyle} onLoad={(e) => report(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
+        <img ref={camera.attachImg} crossOrigin="anonymous" src={camera.previewFrame} alt={tr("live view", { id: "tampilan kamera", en: "live view" })} decoding="async" draggable={false} onError={() => camera.reopen?.()} style={mediaStyle} onLoad={(e) => report(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} />
       ) : (
         <video ref={camera.attachVideo} autoPlay playsInline muted style={mediaStyle}
           onLoadedMetadata={(e) => report(e.currentTarget.videoWidth, e.currentTarget.videoHeight)}

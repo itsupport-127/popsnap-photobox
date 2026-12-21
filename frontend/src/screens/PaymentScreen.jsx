@@ -14,6 +14,7 @@ import StripNotice from "../components/StripNotice";
 import TemplateDecor from "../components/TemplateDecor";
 import { PAYMENT_ICONS } from "../components/paymentIcons";
 import BrandLogo from "../components/BrandLogo";
+import { useTr } from "../i18n";
 
 /**
  * Tahap 4: Pembayaran (QRIS / voucher), batas waktu 45 detik.
@@ -24,6 +25,7 @@ import BrandLogo from "../components/BrandLogo";
  *          ke database lokal (bisa offline).
  */
 export default function PaymentScreen({ session, dispatch }) {
+  const tr = useTr();
   const flat = session.mode === "photo" && !session.selectedTemplate; // bayar dulu: template belum dipilih, harga tetap per sesi
   const [voucherInput, setVoucherInput] = useState("");
   const [voucherError, setVoucherError] = useState(null);
@@ -108,7 +110,7 @@ export default function PaymentScreen({ session, dispatch }) {
   const useKeyboard = kbMode === "builtin";
   const voucherInputRef = useRef(null);
   const price = session.mode === "photo" ? (session.selectedTemplate ? session.selectedTemplate.price : flatPrice()) : session.price;
-  const MODE_NAME = { photo: "Foto", gif: "GIF", boomerang: "Boomerang", video: "Video" };
+  const MODE_NAME = { photo: tr("Foto", { id: "Foto", en: "Photo" }), gif: "GIF", boomerang: "Boomerang", video: "Video" };
 
   // QRIS lunas: tampilkan "Payment successful" sebentar sebelum lanjut; hitung mundur dihentikan supaya tidak kedaluwarsa di jeda ini
   const [qrisPaid, setQrisPaid] = useState(false);
@@ -188,11 +190,11 @@ export default function PaymentScreen({ session, dispatch }) {
       // Di aplikasi desktop (.exe) baca lewat proses utama; navigator.clipboard hanya cadangan (browser biasa)
       const raw = window.electronAPI?.kiosk?.readClipboard ? await window.electronAPI.kiosk.readClipboard() : await navigator.clipboard.readText();
       const code = extractCode(raw, CODE_MAX);
-      if (!code) return setPasteMsg("Clipboard kosong.");
+      if (!code) return setPasteMsg(tr("Clipboard kosong.", { id: "Clipboard kosong.", en: "Clipboard is empty." }));
       setVoucherInput(code);
       setVoucherError(null);
     } catch {
-      setPasteMsg("Tidak bisa membaca clipboard. Tekan Ctrl+V di keyboard.");
+      setPasteMsg(tr("Tidak bisa membaca clipboard. Tekan Ctrl+V di keyboard.", { id: "Tidak bisa membaca clipboard. Tekan Ctrl+V di keyboard.", en: "Can't read the clipboard. Press Ctrl+V on the keyboard." }));
     }
   }
 
@@ -202,7 +204,7 @@ export default function PaymentScreen({ session, dispatch }) {
   }, [kbMode, session.paymentMethod]);
 
   async function handleVoucherSubmit() {
-    if (!voucherInput.trim()) return setVoucherError("Masukkan kode voucher dulu.");
+    if (!voucherInput.trim()) return setVoucherError(tr("Masukkan kode voucher dulu.", { id: "Masukkan kode voucher dulu, ya.", en: "Please enter your voucher code first." }));
     const result = await validateVoucher(voucherInput, { templateId: session.selectedTemplate?.id, flat, mode: session.mode });
     if (result.valid) {
       dispatch({ type: "PAYMENT_SUCCESS", payload: { sessionId: result.orderNo || `VCH-${voucherInput}` } });
@@ -216,10 +218,10 @@ export default function PaymentScreen({ session, dispatch }) {
         return handleSelectQris(voucherInput.trim().toUpperCase()); // lanjut ke QR dengan harga setelah diskon
       }
       if (q?.enabled && (q.error || q.unreachable)) {
-        return setVoucherError(q.unreachable ? "Kode diskon belum bisa dicek (kasir tidak terjangkau). Coba lagi sebentar." : q.error);
+        return setVoucherError(q.unreachable ? tr("Kode diskon belum bisa dicek (kasir tidak terjangkau). Coba lagi sebentar.", { id: "Kode diskon belum bisa dicek (kasir tidak terjangkau). Coba lagi sebentar ya.", en: "The discount code can't be checked right now (cashier unreachable). Please try again shortly." }) : q.error);
       }
     }
-    setVoucherError(result.reason || "Kode voucher tidak valid.");
+    setVoucherError(result.reason || tr("Kode voucher tidak valid.", { id: "Kode voucher tidak valid.", en: "Invalid voucher code." }));
   }
 
   if (methods?.[0] === "free") return null; // tanpa pembayaran: tidak ada layar bayar (langsung diteruskan oleh efek di atas)
@@ -228,9 +230,9 @@ export default function PaymentScreen({ session, dispatch }) {
     const toTemplates = backToTemplates;
     return (
       <StripNotice
-        title="Waktu pembayaran habis"
-        message={toTemplates ? "Tenang, kamu bisa pilih template lagi dan coba bayar ulang." : "Yuk mulai lagi dari awal."}
-        actionLabel={toTemplates ? "Kembali Pilih Template" : "Kembali ke Awal"}
+        title={tr("Waktu pembayaran habis", { id: "Waktu pembayaran habis", en: "Payment time is up" })}
+        message={toTemplates ? tr("Tenang, kamu bisa pilih template lagi dan coba bayar ulang.", { id: "Tenang, kamu bisa pilih template lagi dan coba bayar ulang.", en: "No worries, you can pick a template again and retry the payment." }) : tr("Yuk mulai lagi dari awal.", { id: "Yuk mulai lagi dari awal.", en: "Let's start over from the beginning." })}
+        actionLabel={toTemplates ? tr("Kembali Pilih Template", { id: "Kembali Pilih Template", en: "Back to Templates" }) : tr("Kembali ke Awal", { id: "Kembali ke Awal", en: "Back to Start" })}
         onAction={goBack}
       />
     );
@@ -255,12 +257,12 @@ export default function PaymentScreen({ session, dispatch }) {
   if (!session.paymentMethod && methods?.length > 1) {
     return (
       <PaymentSelect
-        priceText={price > 0 ? `${MODE_NAME[session.mode]} · ${quote?.discount > 0 && quote.final > 0 ? `Rp ${Number(quote.final).toLocaleString("id-ID")} (hemat Rp ${Number(quote.discount).toLocaleString("id-ID")})` : `Rp ${Number(price).toLocaleString("id-ID")}`}${copies > 0 && upfront ? ` + ${copies} cetak Rp ${Number(upfront.price * copies).toLocaleString("id-ID")} = Rp ${Number((quote?.discount > 0 && quote.final > 0 ? quote.final : price) + upfront.price * copies).toLocaleString("id-ID")}` : ""}` : null}
+        priceText={price > 0 ? `${MODE_NAME[session.mode]} · ${quote?.discount > 0 && quote.final > 0 ? `Rp ${Number(quote.final).toLocaleString("id-ID")} ${tr("(hemat Rp {d})", { id: "(hemat Rp {d})", en: "(save Rp {d})" }, { d: Number(quote.discount).toLocaleString("id-ID") })}` : `Rp ${Number(price).toLocaleString("id-ID")}`}${copies > 0 && upfront ?  ` ${tr("+ {n} cetak Rp {p} = Rp {t}", { id: "+ {n} cetak Rp {p} = Rp {t}", en: "+ {n} print(s) Rp {p} = Rp {t}" }, { n: copies, p: Number(upfront.price * copies).toLocaleString("id-ID"), t: Number((quote?.discount > 0 && quote.final > 0 ? quote.final : price) + upfront.price * copies).toLocaleString("id-ID") })}` : ""}` : null}
         remaining={remaining}
         onBack={goBack}
         onQr={handleSelectQris}
         qrOffline={offline}
-        onVoucher={() => { copiesRef.current = 0; if (copies > 0) setVoucherNote("Voucher hanya untuk sesi foto. Cetak tambahan bisa dipilih lewat tombol ADD PRINT di akhir sesi."); dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "voucher" } }); }}
+        onVoucher={() => { copiesRef.current = 0; if (copies > 0) setVoucherNote(tr("Voucher hanya untuk sesi foto. Cetak tambahan bisa dipilih lewat tombol ADD PRINT di akhir sesi.", { id: "Voucher hanya untuk sesi foto. Cetak tambahan bisa dipilih lewat tombol TAMBAH CETAK di akhir sesi.", en: "Vouchers only cover the photo session. You can add extra prints with the ADD PRINT button at the end of the session." })); dispatch({ type: "SELECT_PAYMENT_METHOD", payload: { method: "voucher" } }); }}
       />
     );
   }
@@ -303,7 +305,7 @@ export default function PaymentScreen({ session, dispatch }) {
   return (
     <div className="kiosk-screen h-full w-full flex items-center justify-center">
       <TemplateDecor />
-      <p className="relative z-10 text-white/90 font-bold italic text-lg">Memeriksa metode pembayaran...</p>
+      <p className="relative z-10 text-white/90 font-bold italic text-lg">{tr("Memeriksa metode pembayaran...", { id: "Memeriksa metode pembayaran...", en: "Checking payment methods..." })}</p>
     </div>
   );
 }
@@ -312,6 +314,7 @@ export default function PaymentScreen({ session, dispatch }) {
 const U = (n) => `calc(var(--u) * ${n})`;
 
 function PaymentSelect({ priceText, remaining, onBack, onQr, onVoucher, qrOffline }) {
+  const tr = useTr();
   const shape = useShape();
   const portrait = shape === "portrait";
   const k = portrait ? 1.13 : 1; // kartu metode lebih besar di layar tegak
@@ -331,7 +334,7 @@ function PaymentSelect({ priceText, remaining, onBack, onQr, onVoucher, qrOfflin
       <div className="strip-stage">
         <BrandLogo draggable={false} className="strip-logo" style={{ left: U(L.logo.left), top: U(L.logo.top), width: U(L.logo.width) }} />
 
-        <h2 className="pay-title" style={{ left: U(L.title.left), top: U(L.title.top), width: U(L.title.width), height: U(96), fontSize: U(L.title.fs) }}>Select your payment</h2>
+        <h2 className="pay-title" style={{ left: U(L.title.left), top: U(L.title.top), width: U(L.title.width), height: U(96), fontSize: U(L.title.fs) }}>{tr("Select your payment", { id: "Pilih pembayaranmu", en: "Select your payment" })}</h2>
         {priceText && <p className="pay-price" style={{ left: U(L.price.left), top: U(L.price.top), width: U(L.price.width), fontSize: U(30) }}>{priceText}</p>}
 
         {cards.map((c) => (
@@ -341,9 +344,9 @@ function PaymentSelect({ priceText, remaining, onBack, onQr, onVoucher, qrOfflin
           </button>
         ))}
 
-        {qrOffline && <p className="pay-price" style={{ left: U(L.price.left), top: U(L.cardTop + 518 * k + 36), width: U(L.price.width), fontSize: U(30), lineHeight: 1.3 }}>QRIS cashless tidak dapat digunakan saat ini.<br />Silakan hubungi CS untuk bantuan pembayaran.</p>}
+        {qrOffline && <p className="pay-price" style={{ left: U(L.price.left), top: U(L.cardTop + 518 * k + 36), width: U(L.price.width), fontSize: U(30), lineHeight: 1.3 }}>{tr("QRIS cashless tidak dapat digunakan saat ini.", { id: "QRIS cashless tidak dapat digunakan saat ini.", en: "Cashless QRIS is unavailable right now." })}<br />{tr("Silakan hubungi CS untuk bantuan pembayaran.", { id: "Silakan hubungi CS untuk bantuan pembayaran.", en: "Please contact staff for payment help." })}</p>}
 
-        <button onClick={onBack} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>
+        <button onClick={onBack} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
       </div>
     </div>
   );
@@ -351,6 +354,7 @@ function PaymentSelect({ priceText, remaining, onBack, onQr, onVoucher, qrOfflin
 
 /** Mode print di depan: tamu memilih jumlah cetak SEBELUM memilih cara bayar. 0 = tanpa cetak tambahan. Total = harga sesi + cetak. */
 function PrintChoice({ baseText, basePrice, unitPrice, max, remaining, onBack, onNext }) {
+  const tr = useTr();
   const shape = useShape();
   const portrait = shape === "portrait";
   const [n, setN] = useState(0);
@@ -368,17 +372,17 @@ function PrintChoice({ baseText, basePrice, unitPrice, max, remaining, onBack, o
       <div className="strip-stage">
         <BrandLogo draggable={false} className="strip-logo" style={{ left: U(logo.left), top: U(logo.top), width: U(logo.width) }} />
         <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
-        <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 36), width: U(pw - 104), height: U(67), fontSize: U(40) }}>ADD PRINT?</div>
+        <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 36), width: U(pw - 104), height: U(67), fontSize: U(40) }}>{tr("ADD PRINT?", { id: "TAMBAH CETAK?", en: "ADD PRINT?" })}</div>
         {baseText && <p style={{ left: U(x0), top: U(y0 + 106), width: U(pw), margin: 0, textAlign: "center", fontSize: U(26), fontStyle: "italic", fontWeight: 700, color: "#000" }}>{baseText}</p>}
         <div className="strip-tray" style={{ left: U(pillX), top: U(y0 + 156), width: U(pillW), height: U(120), borderRadius: U(60), display: "flex", alignItems: "center", justifyContent: "center", fontSize: U(110), fontWeight: 800, color: "#000" }}>{n}</div>
-        <button type="button" className="strip-btn" aria-label="Kurangi" disabled={n <= 0} onClick={() => setN((v) => Math.max(0, v - 1))} style={{ ...circle, left: U(pillX - 35), top: U(y0 + 182), opacity: n <= 0 ? 0.55 : 1 }}>−</button>
-        <button type="button" className="strip-btn" aria-label="Tambah" disabled={n >= max} onClick={() => setN((v) => Math.min(max, v + 1))} style={{ ...circle, left: U(pillX + pillW - 34), top: U(y0 + 182), opacity: n >= max ? 0.55 : 1 }}>+</button>
+        <button type="button" className="strip-btn" aria-label={tr("Kurangi", { id: "Kurangi", en: "Decrease" })} disabled={n <= 0} onClick={() => setN((v) => Math.max(0, v - 1))} style={{ ...circle, left: U(pillX - 35), top: U(y0 + 182), opacity: n <= 0 ? 0.55 : 1 }}>−</button>
+        <button type="button" className="strip-btn" aria-label={tr("Tambah", { id: "Tambah", en: "Increase" })} disabled={n >= max} onClick={() => setN((v) => Math.min(max, v + 1))} style={{ ...circle, left: U(pillX + pillW - 34), top: U(y0 + 182), opacity: n >= max ? 0.55 : 1 }}>+</button>
         <p style={{ left: U(x0), top: U(y0 + 290), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000", lineHeight: 1.25 }}>
-          {n === 0 ? "Tanpa cetak tambahan" : `${n} lembar × ${rp(unitPrice)} = ${rp(extra)}`}
-          {basePrice > 0 && <><br />Total bayar: {rp(basePrice + extra)}</>}
+          {n === 0 ? tr("Tanpa cetak tambahan", { id: "Tanpa cetak tambahan", en: "No extra prints" }) : tr("{n} lembar × {u} = {e}", { id: "{n} lembar × {u} = {e}", en: "{n} sheet(s) × {u} = {e}" }, { n, u: rp(unitPrice), e: rp(extra) })}
+          {basePrice > 0 && <><br />{tr("Total bayar: {t}", { id: "Total bayar: {t}", en: "Total to pay: {t}" }, { t: rp(basePrice + extra) })}</>}
         </p>
-        <button type="button" className="strip-btn" onClick={() => onNext(n)} style={{ left: U(CW / 2 - 90), top: U(y0 + ph + 40), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>NEXT</button>
-        <button onClick={onBack} className="strip-btn" style={{ left: U(back.left), top: U(back.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>
+        <button type="button" className="strip-btn" onClick={() => onNext(n)} style={{ left: U(CW / 2 - 90), top: U(y0 + ph + 40), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
+        <button onClick={onBack} className="strip-btn" style={{ left: U(back.left), top: U(back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
       </div>
     </div>
   );
@@ -388,6 +392,7 @@ const fmtTimer = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}.${St
 
 /** Bingkai bersama layar QR & voucher: logo, pil judul, panel kuning + baki putih, pil hitung mundur. Isi baki = children. */
 function PayFrame({ title, titleBox, panel, tray, trayRadius, timerPos, remaining, onBack, children, below, glow = true, shape = "landscape" }) {
+  const tr = useTr();
   const logoPos = { portrait: { left: 410, top: 90, width: 260 }, square: { left: 470, top: 60, width: 260 }, landscape: { left: 129, top: 98, width: 212 } }[shape];
   const backPos = { portrait: { left: 78, top: 1630 }, square: { left: 70, top: 1100 }, landscape: { left: 134, top: 955 } }[shape];
   return (
@@ -402,7 +407,7 @@ function PayFrame({ title, titleBox, panel, tray, trayRadius, timerPos, remainin
 
         {below}
         <div className="pay-timer" role="timer" style={{ left: U(timerPos.left), top: U(timerPos.top), width: U(161), height: U(56), fontSize: U(40) }}>{fmtTimer(remaining)}</div>
-        {onBack && <button onClick={onBack} className="strip-btn" style={{ left: U(backPos.left), top: U(backPos.top), width: U(192), height: U(63), fontSize: U(30) }}>BACK</button>}
+        {onBack && <button onClick={onBack} className="strip-btn" style={{ left: U(backPos.left), top: U(backPos.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>}
       </div>
     </div>
   );
@@ -410,6 +415,7 @@ function PayFrame({ title, titleBox, panel, tray, trayRadius, timerPos, remainin
 
 // Layar "Scan Here" (QRIS) + keadaan "Payment successful" setelah lunas
 function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUseVoucher, savings, onUseCode }) {
+  const tr = useTr();
   const shape = useShape();
   const portrait = shape === "portrait";
   const P = shape === "square"
@@ -420,7 +426,7 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
   return (
     <PayFrame
       shape={shape}
-      title="Scan Here"
+      title={tr("Scan Here", { id: "Pindai di Sini", en: "Scan Here" })}
       titleBox={P.titleBox}
       panel={P.panel}
       tray={P.tray}
@@ -431,14 +437,14 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
       below={!paid && qrisData?.amount > 0 ? (
         <>
           <p className="pay-amount" style={{ left: U(P.amount.left), width: U(648), top: U(P.amount.top), fontSize: U(34) }}>Rp {qrisData.amount.toLocaleString("id-ID")}</p>
-          {savings && <p className="pay-amount" style={{ left: U(P.amount.left), width: U(648), top: U(P.amount.top + 52), fontSize: U(24), opacity: 0.9 }}>Hemat Rp {Number(savings.discount).toLocaleString("id-ID")}{savings.name ? ` · ${savings.name}` : ""}</p>}
-          {!savings && onUseCode && <button type="button" onClick={onUseCode} className="pay-amount" style={{ left: U(P.amount.left), width: U(648), top: U(P.amount.top + 52), fontSize: U(24), textDecoration: "underline", background: "none", border: 0, cursor: "pointer" }}>Punya kode diskon?</button>}
+          {savings && <p className="pay-amount" style={{ left: U(P.amount.left), width: U(648), top: U(P.amount.top + 52), fontSize: U(24), opacity: 0.9 }}>{tr("Hemat Rp {d}", { id: "Hemat Rp {d}", en: "You save Rp {d}" }, { d: Number(savings.discount).toLocaleString("id-ID") })}{savings.name ? ` · ${savings.name}` : ""}</p>}
+          {!savings && onUseCode && <button type="button" onClick={onUseCode} className="pay-amount" style={{ left: U(P.amount.left), width: U(648), top: U(P.amount.top + 52), fontSize: U(24), textDecoration: "underline", background: "none", border: 0, cursor: "pointer" }}>{tr("Punya kode diskon?", { id: "Punya kode diskon?", en: "Have a discount code?" })}</button>}
         </>
       ) : null}
     >
       {paid ? (
         <>
-          <p className="absolute left-0 right-0 text-center font-extrabold italic text-black" style={{ top: U(52), fontSize: U(58), lineHeight: `${U(66)}` }}>Payment<br />successful</p>
+          <p className="absolute left-0 right-0 text-center font-extrabold italic text-black" style={{ top: U(52), fontSize: U(58), lineHeight: `${U(66)}` }}>{tr("Payment", { id: "Pembayaran", en: "Payment" })}<br />{tr("successful", { id: "berhasil", en: "successful" })}</p>
           <svg className="absolute" viewBox="0 0 280 280" fill="none" aria-hidden="true" style={{ left: U(166), top: U(222), width: U(280), height: U(280) }}>
             <circle cx="140" cy="140" r="124" fill="#36B27E" stroke="#000" strokeWidth="3" />
             <path d="M84 146 L124 186 L198 100" stroke="#fff" strokeWidth="26" strokeLinecap="round" strokeLinejoin="round" />
@@ -446,11 +452,11 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
         </>
       ) : qrisError ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: `0 ${U(60)}`, gap: U(22) }}>
-          <p className="font-bold text-[#E02843]" style={{ fontSize: U(32), lineHeight: 1.25 }}>QRIS cashless tidak dapat digunakan saat ini.<br />Silakan hubungi CS untuk bantuan pembayaran.</p>
+          <p className="font-bold text-[#E02843]" style={{ fontSize: U(32), lineHeight: 1.25 }}>{tr("QRIS cashless tidak dapat digunakan saat ini.", { id: "QRIS cashless tidak dapat digunakan saat ini.", en: "Cashless QRIS is unavailable right now." })}<br />{tr("Silakan hubungi CS untuk bantuan pembayaran.", { id: "Silakan hubungi CS untuk bantuan pembayaran.", en: "Please contact staff for payment help." })}</p>
           <p style={{ fontSize: U(20), color: "#8A94A3", margin: 0 }}>{qrisError}</p>
           <div className="flex" style={{ gap: U(16) }}>
-            <button onClick={onRetry} className="strip-btn" style={{ width: U(180), height: U(60), fontSize: U(28), position: "static" }}>Coba lagi</button>
-            {onUseVoucher && <button onClick={onUseVoucher} className="strip-btn strip-btn--next" style={{ width: U(220), height: U(60), fontSize: U(28), position: "static" }}>Pakai voucher</button>}
+            <button onClick={onRetry} className="strip-btn" style={{ width: U(180), height: U(60), fontSize: U(28), position: "static" }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
+            {onUseVoucher && <button onClick={onUseVoucher} className="strip-btn strip-btn--next" style={{ width: U(220), height: U(60), fontSize: U(28), position: "static" }}>{tr("Pakai voucher", { id: "Pakai voucher", en: "Use voucher" })}</button>}
           </div>
         </div>
       ) : qrisData ? (
@@ -464,7 +470,7 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
           )}
         </div>
       ) : (
-        <p className="absolute inset-0 flex items-center justify-center italic font-bold text-[#55606E]" style={{ fontSize: U(34) }}>Menyiapkan QRIS...</p>
+        <p className="absolute inset-0 flex items-center justify-center italic font-bold text-[#55606E]" style={{ fontSize: U(34) }}>{tr("Menyiapkan QRIS...", { id: "Menyiapkan QRIS...", en: "Preparing QRIS..." })}</p>
       )}
     </PayFrame>
   );
@@ -472,6 +478,7 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
 
 // Layar "Input your voucher here"
 function PaymentVoucher({ qrisDown, value, onChange, error, onSubmit, onBack, remaining, inputRef, useKeyboard, kbMode, onPaste, pasteMsg }) {
+  const tr = useTr();
   const showWinKb = kbMode === "windows" && window.electronAPI?.kiosk?.showTouchKeyboard;
   const shape = useShape();
   const portrait = shape === "portrait";
@@ -490,7 +497,7 @@ function PaymentVoucher({ qrisDown, value, onChange, error, onSubmit, onBack, re
     <PayFrame
       shape={shape}
       glow={false}
-      title="Input your voucher here"
+      title={tr("Input your voucher here", { id: "Masukkan kode vouchermu", en: "Input your voucher here" })}
       titleBox={V.titleBox}
       panel={V.panel}
       tray={V.tray}
@@ -500,12 +507,12 @@ function PaymentVoucher({ qrisDown, value, onChange, error, onSubmit, onBack, re
       onBack={onBack}
       below={
         <>
-          {qrisDown && <p className="pay-price" style={{ left: U(V.panel.left), top: U(V.titleBox.top - 128), width: U(V.panel.w), fontSize: U(30), lineHeight: 1.3 }}>QRIS cashless tidak dapat digunakan saat ini.<br />Silakan hubungi CS untuk bantuan pembayaran.</p>}
-          <button onClick={onSubmit} className="strip-btn" style={{ left: U(V.next.left), top: U(V.next.top), width: U(179), height: U(62), fontSize: U(30) }}>NEXT</button>
-          <button onClick={onPaste} className="pay-mini" style={{ left: U(pasteLeft), top: U(V.paste.top), width: U(141), height: U(38), fontSize: U(22) }}>📋 Tempel</button>
+          {qrisDown && <p className="pay-price" style={{ left: U(V.panel.left), top: U(V.titleBox.top - 128), width: U(V.panel.w), fontSize: U(30), lineHeight: 1.3 }}>{tr("QRIS cashless tidak dapat digunakan saat ini.", { id: "QRIS cashless tidak dapat digunakan saat ini.", en: "Cashless QRIS is unavailable right now." })}<br />{tr("Silakan hubungi CS untuk bantuan pembayaran.", { id: "Silakan hubungi CS untuk bantuan pembayaran.", en: "Please contact staff for payment help." })}</p>}
+          <button onClick={onSubmit} className="strip-btn" style={{ left: U(V.next.left), top: U(V.next.top), width: U(179), height: U(62), fontSize: U(30) }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
+          <button onClick={onPaste} className="pay-mini" style={{ left: U(pasteLeft), top: U(V.paste.top), width: U(141), height: U(38), fontSize: U(22) }}>{tr("📋 Tempel", { id: "📋 Tempel", en: "📋 Paste" })}</button>
           {showWinKb && <button onClick={() => window.electronAPI.kiosk.showTouchKeyboard()} className="pay-mini" style={{ left: U(pasteLeft + 161), top: U(V.kbBtn.top), width: U(180), height: U(38), fontSize: U(22) }}>⌨ Keyboard</button>}
           {(error || pasteMsg) && <p className="pay-error" style={{ left: U(V.err.left), width: U(V.err.width), top: U(V.err.top), fontSize: U(26) }}>{error || pasteMsg}</p>}
-          {!error && !pasteMsg && useKeyboard && String(value || "").length >= 3 && <p className="pay-error" style={{ left: U(V.err.left), width: U(V.err.width), top: U(V.err.top), fontSize: U(24), color: "#8A94A3" }}>Tahan tombol ⌫ untuk hapus semuanya</p>}
+          {!error && !pasteMsg && useKeyboard && String(value || "").length >= 3 && <p className="pay-error" style={{ left: U(V.err.left), width: U(V.err.width), top: U(V.err.top), fontSize: U(24), color: "#8A94A3" }}>{tr("Tahan tombol ⌫ untuk hapus semuanya", { id: "Tahan tombol ⌫ untuk hapus semuanya", en: "Hold the ⌫ key to clear everything" })}</p>}
           {useKeyboard && <div style={{ left: U(V.kb.left), top: U(V.kb.top), width: U(V.kb.width) }}><OnScreenKeyboard scaled extended {...V.kbSize} value={value} maxLength={CODE_MAX} onChange={onChange} /></div>}
         </>
       }
@@ -514,7 +521,7 @@ function PaymentVoucher({ qrisDown, value, onChange, error, onSubmit, onBack, re
         <input
           ref={inputRef}
           type="text"
-          aria-label="Kode voucher"
+          aria-label={tr("Kode voucher", { id: "Kode voucher", en: "Voucher code" })}
           maxLength={CODE_MAX}
           autoFocus={!useKeyboard}
           readOnly={useKeyboard}

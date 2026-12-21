@@ -23,6 +23,7 @@ import RemotePage from "./RemotePage";
 import FlowPage from "./FlowPage";
 import { Icon } from "./editorKit";
 import { StatusDot } from "./ui";
+import { installAlertToast } from "./feedback";
 
 // Info ringkas (online, mode bayar, statistik hari ini) dibagi ke semua halaman admin
 const OverviewContext = createContext({ overview: null, refresh: () => {} });
@@ -58,6 +59,7 @@ export default function AdminApp({ user: initialUser, onLogout }) {
   const [user, setUser] = useState(initialUser);
   const [overview, setOverview] = useState(null);
   const navigate = useNavigate();
+  useEffect(() => installAlertToast(), []); // alert() bawaan -> toast selama admin terbuka
 
   // Ikut menyegarkan data akun: kalau Super Admin mengubah hak aksesmu, menu ikut berubah (maks. 15 detik)
   const refresh = useCallback(() => {
@@ -87,7 +89,7 @@ export default function AdminApp({ user: initialUser, onLogout }) {
         <Route
           path="*"
           element={
-            <div className="h-screen w-screen flex flex-col bg-[#F4F7FA] text-[#181B23] overflow-hidden">
+            <div data-admin className="h-screen w-screen flex flex-col bg-[#F4F7FA] text-[#181B23] overflow-hidden">
               <header
                 className="flex items-center gap-1 px-3 py-2 bg-white border-b border-[#D5DCE4] shadow-[0_2px_10px_rgba(24,27,35,0.06)] overflow-x-auto overflow-y-hidden [&>*]:shrink-0 [scrollbar-width:thin]"
                 onWheel={(e) => { if (e.deltaY && !e.deltaX) e.currentTarget.scrollLeft += e.deltaY; }}

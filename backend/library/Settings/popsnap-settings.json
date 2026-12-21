@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-12-17T04:41:28.907Z",
+  "savedAt": "2026-12-16T10:08:11.380Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -49,9 +49,9 @@
       "uploadsDays": 7,
       "rawFilter": false,
       "consent": {
-        "enabled": true,
+        "enabled": false,
         "title": "IZIN FOTO",
-        "text": "Hai kak! Boleh fotonya kami bagikan di sosmed atau dipajang di mading toko? Pilih saja, boleh atau tidak sama-sama tidak masalah.",
+        "text": "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajang di mading toko? Pilih yang kakak nyaman ya.",
         "seconds": 20
       },
       "disclaimer": {
@@ -62,7 +62,7 @@
       "dataDir": "",
       "export": {
         "enabled": false,
-        "dir": "C:\\Users\\PC-001\\Music",
+        "dir": "",
         "prints": true,
         "printsFormat": "jpeg",
         "originals": true,
@@ -71,7 +71,7 @@
       }
     },
     "printing": {
-      "enabled": true,
+      "enabled": false,
       "main": {
         "name": "",
         "scale": 100,
@@ -86,14 +86,14 @@
         "x": 0,
         "y": 0
       },
-      "auto": true,
+      "auto": false,
       "autoCopies": 1,
       "showButton": true,
       "upfront": false,
       "price": 0,
       "lookupMode": "limited",
       "lookupDays": 7,
-      "startButton": true,
+      "startButton": false,
       "payMethod": "qris",
       "both": false,
       "autorotate": true,
@@ -105,7 +105,7 @@
         "perSession": 3
       },
       "copies": 5,
-      "sharpening": "high",
+      "sharpening": "medium",
       "strip2x6": false
     },
     "camera": {
@@ -115,9 +115,9 @@
       "videoDeviceId": "",
       "audioDeviceId": "",
       "dslr": {
-        "host": "http://127.0.0.1:5513",
+        "host": "http://localhost:5513",
         "camera": "",
-        "driver": "digicam",
+        "driver": "auto",
         "model": "",
         "zModel": ""
       },
@@ -149,7 +149,7 @@
         "thumbMode": "ratio",
         "brightness": 100,
         "autoBright": true,
-        "canonAutoExposure": true,
+        "canonAutoExposure": false,
         "canonBoost": 3,
         "asIs": false,
         "idleOffSeconds": 30,
@@ -171,7 +171,6 @@
         {
           "id": "bw",
           "label": "Black & White",
-          "category": "",
           "enabled": true,
           "p": {
             "brightness": 100,
@@ -186,7 +185,6 @@
         {
           "id": "f1",
           "label": "Filter 1",
-          "category": "",
           "enabled": true,
           "p": {
             "brightness": 105,
@@ -201,7 +199,6 @@
         {
           "id": "f2",
           "label": "Filter 2",
-          "category": "",
           "enabled": true,
           "p": {
             "brightness": 100,
@@ -216,7 +213,6 @@
         {
           "id": "f3",
           "label": "Filter 3",
-          "category": "",
           "enabled": true,
           "p": {
             "brightness": 90,
@@ -231,7 +227,6 @@
         {
           "id": "f4",
           "label": "Filter 4",
-          "category": "",
           "enabled": true,
           "p": {
             "brightness": 110,
@@ -267,12 +262,12 @@
         "triggerKeys": true
       },
       "capture": {
-        "manualScope": "first",
+        "manualScope": "all",
         "captureHint": "pulse",
         "manualTrigger": true,
         "autoSequence": true,
         "countdownFirst": 5,
-        "countdownOthers": 5,
+        "countdownOthers": 3,
         "displayPhotoSeconds": 2,
         "pauseSeconds": 3,
         "countdownColor": "#FFFFFF",
@@ -288,7 +283,7 @@
         "iconsLocation": "right",
         "showLabels": true,
         "offline": "auto",
-        "offlineText": "Koneksi internet sedang terputus. Foto Anda akan dikirim oleh tim kami lewat WhatsApp.",
+        "offlineText": "Koneksi internet sedang terputus. Hasil foto akan kami kirim melalui WhatsApp.",
         "thanksOn": true,
         "thanksLang": "id",
         "thanksTitle": "Terima kasih telah berfoto di Popsnap",
@@ -299,7 +294,7 @@
       },
       "lock": {
         "position": "top-right",
-        "style": "fade",
+        "style": "always",
         "opacity": 30,
         "hideAfterSeconds": 4,
         "zoneSize": 96
@@ -346,8 +341,8 @@
     },
     "animated": {
       "enabled": true,
-      "secondsBefore": 1.5,
-      "secondsAfter": 2,
+      "secondsBefore": 3,
+      "secondsAfter": 4,
       "fps": 10,
       "loop": "pingpong",
       "gifWidth": 480,
@@ -377,7 +372,7 @@
         "review": 300,
         "paymentExpired": 30,
         "editor": 180,
-        "downloadQr": 30
+        "downloadQr": 120
       },
       "totalShots": 8,
       "maxRetakes": 5

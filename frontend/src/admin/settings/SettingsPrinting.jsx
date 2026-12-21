@@ -9,6 +9,7 @@ import { canSilentPrint as canPrintNow, paperForTemplate, printTemplateTest } fr
 import { calibrate } from "../../utils/printCalib";
 import { composeImage } from "../../utils/composeImage";
 import { photoSlotPlan } from "../../utils/templatePhotos";
+import { confirmBox } from "../feedback";
 
 const PAPER_IN = { "2x6": [2, 6], "4x6": [4, 6], "5x7": [5, 7], "6x8": [6, 8], "8x10": [8, 10], a5: [5.83, 8.27], a4: [8.27, 11.69] };
 
@@ -300,7 +301,7 @@ export default function SettingsPrinting({ s, set, only }) {
         {pr.limit.enabled && (<>
           <Row label="Per event" hint={stats ? `Sudah tercetak: ${stats.total}` : ""}>
             <div className="flex items-center gap-3"><N value={pr.limit.perEvent} min={1} onCommit={(x) => set(["printing", "limit", "perEvent"], x)} />
-              <Btn onClick={async () => { if (confirm("Reset hitungan cetak event menjadi 0?")) setStats(await resetPrintCount()); }}>Reset hitungan</Btn></div>
+              <Btn onClick={async () => { if (await confirmBox("Reset hitungan cetak event menjadi 0?")) setStats(await resetPrintCount()); }}>Reset hitungan</Btn></div>
           </Row>
           <Row label="Per sesi"><N value={pr.limit.perSession} min={1} onCommit={(x) => set(["printing", "limit", "perSession"], x)} /></Row>
         </>)}

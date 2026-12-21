@@ -107,6 +107,7 @@ const DEFAULTS = {
 
   // ---- TAMPILAN ----
   display: {
+    language: "legacy",     // bahasa layar tamu: legacy = teks lama apa adanya | id | en
     autoFullscreen: true,   // klik Start / tombol layar penuh = masuk layar penuh (seperti F11)
     startFullscreen: true,  // aplikasi desktop (.exe) dibuka dalam layar penuh
     colors: { background: "#181B23", primary: "#E02843", buttonText: "#FFFFFF", secondary: "#4082AE" }, // tema PopSnap: tinta / merah / putih / biru
@@ -116,6 +117,7 @@ const DEFAULTS = {
       image: "", stretch: "cover", // cover | contain | fill | center
       templateChoice: "favorites", // favorites (hanya template favorit/live yang tampil; sisanya Draft) | single
       singleTemplateId: "",
+      templateShowAll: true,       // tombol "Lihat semua" di pilih template (galeri semua template, per kelompok)
       unlockOpacity: 30,           // 0-100, ikon gembok di pojok
       triggerKeys: true,           // Spasi, S, PageUp, PageDown, F13 = Start
     },
@@ -438,6 +440,7 @@ function update(patch) {
     const d = p.display, cd = cur.display, nd = next.display;
     nd.autoFullscreen = bool(d.autoFullscreen, cd.autoFullscreen);
     nd.startFullscreen = bool(d.startFullscreen, cd.startFullscreen);
+    nd.language = pick(d.language, ["legacy", "id", "en"], cd.language);
     const col = obj(d.colors);
     nd.colors = {
       background: hex(col.background, cd.colors.background), primary: hex(col.primary, cd.colors.primary),
@@ -454,6 +457,7 @@ function update(patch) {
       stretch: pick(ss.stretch, ["cover", "contain", "fill", "center"], css.stretch),
       templateChoice: pick(ss.templateChoice, ["favorites", "single"], css.templateChoice), // nilai lama "all" otomatis jadi "favorites"
       singleTemplateId: ss.singleTemplateId === undefined ? css.singleTemplateId : str(ss.singleTemplateId, 60, ""),
+      templateShowAll: bool(ss.templateShowAll, css.templateShowAll),
       unlockOpacity: num(ss.unlockOpacity, 0, 100, css.unlockOpacity),
       triggerKeys: bool(ss.triggerKeys, css.triggerKeys),
     };

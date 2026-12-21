@@ -28,8 +28,10 @@ const Icon = ({ path, size = 40 }) => (
  * - Tombol keyboard: Spasi / S / PageUp / PageDown / F13 = mulai (kalau diaktifkan).
  */
 import useStorage from "../hooks/useStorage";
+import { useTr } from "../i18n";
 
 export default function WelcomeScreen({ dispatch, settings, camera, singleTemplate }) {
+  const tr = useTr();
   const kiosk = useKiosk();
   const d = settings?.display;
   const ss = d?.startScreen;
@@ -71,10 +73,10 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
   const customBg = ss?.image ? `url(${ss.image}) center/${bgSize} no-repeat` : null; // gambar latar unggahan admin menggantikan dekorasi bawaan
 
   const badge = {
-    ready: { dot: "bg-emerald-400", text: "Kamera siap" },
-    checking: { dot: "bg-amber-300 animate-pulse", text: "Mencari kamera..." },
-    notready: { dot: "bg-red-500", text: "Kamera belum siap" },
-    denied: { dot: "bg-red-500", text: "Izin kamera ditolak" },
+    ready: { dot: "bg-emerald-400", text: tr("Kamera siap", { id: "Kamera siap", en: "Camera ready" }) },
+    checking: { dot: "bg-amber-300 animate-pulse", text: tr("Mencari kamera...", { id: "Mencari kamera...", en: "Looking for camera..." }) },
+    notready: { dot: "bg-red-500", text: tr("Kamera belum siap", { id: "Kamera belum siap", en: "Camera not ready" }) },
+    denied: { dot: "bg-red-500", text: tr("Izin kamera ditolak", { id: "Izin kamera ditolak", en: "Camera permission denied" }) },
   }[camera.status];
 
   const extraModes = enabled.filter((m) => m.id !== "photo");
@@ -115,13 +117,13 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
         {subtitle && <p className="text-center font-semibold italic text-white/90 drop-shadow" style={{ left: 0, width: "100%", top: U(showTitle ? P(690, 945, 640) : P(665, 920, 610)), fontSize: U(P(30, 44, 38)) }}>{subtitle}</p>}
 
         {/* Tombol START: seni asli dari desain (bintik, bayangan, huruf) — tombolnya tetap <button> sungguhan */}
-        <button onClick={() => start("photo")} disabled={!ready} aria-label="Mulai" className="start-art disabled:opacity-50 disabled:pointer-events-none"
+        <button onClick={() => start("photo")} disabled={!ready} aria-label={tr("Mulai", { id: "Mulai", en: "Start" })} className="start-art disabled:opacity-50 disabled:pointer-events-none"
           style={{ left: U(P(682, 280, 340)), top: U(P(805, 1060, 730)), width: U(P(364, 520, 520)), height: U(P(97, 138, 138)) }}>
           <span dangerouslySetInnerHTML={{ __html: START_BUTTON_SVG }} style={{ position: "absolute", left: U(P(-6, -8, -8)), top: U(P(-4, -6, -6)), width: U(P(378, 540, 540)), height: U(P(111, 158, 158)), pointerEvents: "none", display: "block", willChange: "transform" }} />
         </button>
 
         {diskFull && (
-          <p className="text-center font-bold italic text-white drop-shadow" style={{ left: U(60), width: U(P(1728, 1080, 1200) - 120), top: U(P(extraModes.length ? 1020 : 925, extraModes.length ? 1400 : 1320, 895)), fontSize: U(P(30, 40, 36)), margin: 0 }}>Booth sedang tidak dapat digunakan. Silakan hubungi CS.</p>
+          <p className="text-center font-bold italic text-white drop-shadow" style={{ left: U(60), width: U(P(1728, 1080, 1200) - 120), top: U(P(extraModes.length ? 1020 : 925, extraModes.length ? 1400 : 1320, 895)), fontSize: U(P(30, 40, 36)), margin: 0 }}>{tr("Booth sedang tidak dapat digunakan. Silakan hubungi CS.", { id: "Booth sedang tidak dapat digunakan. Silakan hubungi CS.", en: "This booth is temporarily unavailable. Please contact our staff." })}</p>
         )}
 
         {extraModes.length > 0 && (
@@ -129,7 +131,7 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
             {extraModes.map((m) => (
               <button key={m.id} onClick={() => start(m.id)} disabled={!ready} aria-label={m.label} className="strip-btn flex items-center disabled:opacity-50 disabled:pointer-events-none" style={{ height: U(P(68, 96, 84)), padding: `0 ${U(P(30, 42, 36))}`, gap: U(10), fontSize: U(P(28, 38, 34)), background: "#FDB533", color: "#3A2E00" }}>
                 <Icon path={m.path} size={`calc(var(--u) * 32)`} />
-                {showLabels && <span>{m.label}</span>}
+                {showLabels && <span>{tr(m.label, { id: { BOOMERANG: "BOOMERANG", VIDEO: "VIDEO" }[m.label] || m.label, en: m.label })}</span>}
               </button>
             ))}
           </div>
@@ -138,7 +140,7 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
         {!camReady && camera.status !== "checking" && (
           <div className="flex flex-col items-center" style={{ left: 0, width: "100%", top: U(P(925, 1260, 930)), gap: U(P(10, 16, 14)) }}>
             <p className="bg-black/40 rounded-xl text-center" style={{ fontSize: U(P(22, 32, 28)), padding: `${U(8)} ${U(20)}`, maxWidth: U(P(700, 900, 800)) }}>{camera.detail}</p>
-            <button onClick={camera.retry} className="strip-btn strip-btn--next" style={{ height: U(P(52, 76, 64)), padding: `0 ${U(P(28, 40, 34))}`, fontSize: U(P(22, 32, 28)) }}>Coba lagi</button>
+            <button onClick={camera.retry} className="strip-btn strip-btn--next" style={{ height: U(P(52, 76, 64)), padding: `0 ${U(P(28, 40, 34))}`, fontSize: U(P(22, 32, 28)) }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
           </div>
         )}
       </div>

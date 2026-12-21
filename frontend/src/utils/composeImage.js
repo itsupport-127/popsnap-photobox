@@ -160,7 +160,9 @@ async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, pho
     }
   } catch (err) {
     console.error(`[composeImage] Gagal render layer ${layer.type} (${layer.id}):`, err.message);
-    // Lanjut ke layer berikutnya walau satu layer gagal, biar 1 gambar rusak gak bikin seluruh hasil gagal total.
+    // Gambar template (bingkai / latar) yang gagal dimuat TIDAK boleh diam-diam hilang dari hasil: gagalkan render supaya dicoba lagi,
+    // bukan mencetak foto tanpa bingkai. Layer lain (teks, foto, dll.) tetap dilewati seperti semula.
+    if (layer.type === "image" && layer.imageUrl) { ctx.restore(); throw err; }
   }
 
   ctx.restore();
@@ -328,7 +330,7 @@ function roundedRectPath(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
 }
 
-function loadImage(src, timeoutMs = 30000) {
+function loadImageOnce(src, timeoutMs) {
   // Tanpa timeout, gambar yang tidak pernah selesai dimuat membuat render menggantung selamanya.
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -338,6 +340,17 @@ function loadImage(src, timeoutMs = 30000) {
     img.onerror = () => { clearTimeout(t); reject(new Error("Gambar gagal dimuat: " + String(src).slice(0, 60))); };
     img.src = src;
   });
+}
+// Coba sampai 3x (jeda singkat; percobaan ulang menambah ?_r= agar tidak memakai respons gagal yang tersimpan). Gangguan sesaat jangan sampai membuat gambar template hilang dari hasil.
+async function loadImage(src, timeoutMs = 30000) {
+  let lastErr;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const u = i === 0 || /^(data|blob):/.test(src) ? src : src + (src.includes("?") ? "&" : "?") + "_r=" + i;
+      return await loadImageOnce(u, i === 0 ? timeoutMs : Math.min(timeoutMs, 15000));
+    } catch (e) { lastErr = e; if (i < 2) await new Promise((r) => setTimeout(r, 400 * (i + 1))); }
+  }
+  throw lastErr;
 }
 function drawImageCover(ctx, img, x, y, w, h, adj = null, mirror = false) {
   const imgRatio = img.width / img.height;

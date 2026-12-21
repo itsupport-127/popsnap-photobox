@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useLang } from "../i18n";
 
 // Layar tunggu sebelum hasil akhir. Sengaja ringan untuk PC booth: hanya opacity/transform (GPU), tanpa video, tanpa kanvas;
 // satu timer kecil (2 dtk) yang hanya merender komponen ini, jadi pembuatan Live/GIF tidak terganggu.
@@ -9,7 +10,9 @@ const TXT = {
   en: { title: "Getting your photos ready", sub: "Just a moment, almost there", foto: "Putting photos together", live: "Making Live video", gif: "Making GIF" },
 };
 
-export default function ResultLoading({ photos, mirror, lang, steps, CW, CH, P }) {
+export default function ResultLoading({ photos, mirror, lang: langProp, steps, CW, CH, P }) {
+  const curLang = useLang(); // "legacy" = ikut pengaturan "Bahasa ucapan"; "id" / "en" = bahasa layar tamu (abaikan "both")
+  const lang = curLang === "legacy" ? langProp : curLang;
   const [idx, setIdx] = useState(0);
   const [ratio, setRatio] = useState(0); // rasio foto asli (lebar/tinggi): bingkai mengikuti foto, tidak memotongnya
   const n = photos.length;

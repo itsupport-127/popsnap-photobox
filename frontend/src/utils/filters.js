@@ -1,6 +1,8 @@
 // Filter foto (Editor). Satu sumber untuk pratinjau (CSS) dan hasil akhir (canvas ctx.filter),
 // supaya yang dilihat tamu di layar = hasil cetak. Daftar filter diatur admin (Pengaturan > Filter);
 // nama lama (sepia/vivid/soft) tetap didukung.
+import { tr } from "../i18n";
+
 export const NEUTRAL_FILTER = { brightness: 100, contrast: 100, saturate: 100, grayscale: 0, sepia: 0, hue: 0, blur: 0 };
 
 // Bawaan (dipakai kalau server belum mengirim daftar filter). Harus sama dengan DEFAULTS.editor.filters di backend/settings.js
@@ -40,7 +42,7 @@ export function getSafeParams(name) {
 
 /** Daftar pilihan untuk tamu: "No Filter" + filter aktif buatan admin. */
 export function getFilterOptions() {
-  return [...(showNone ? [{ id: "none", label: "No Filter" }] : []), ...custom.filter((f) => f.enabled !== false).map((f) => ({ id: f.id, label: f.label, category: f.category || "" }))];
+  return [...(showNone ? [{ id: "none", label: tr("No Filter", { id: "Tanpa Filter", en: "No Filter" }) }] : []), ...custom.filter((f) => f.enabled !== false).map((f) => ({ id: f.id, label: f.label, category: f.category || "" }))];
 }
 
 /** Ubah parameter filter menjadi string CSS/canvas. Parameter netral dilewati; semuanya netral -> "none". */

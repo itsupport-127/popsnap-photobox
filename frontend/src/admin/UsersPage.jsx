@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createUser, deleteUser, getPermissionCatalog, listUsers, saveRoleDefaults, updateUser } from "../services/authService";
 import { Field, Modal, inputCls } from "./editorKit";
 import { Btn, Card, Notice, Page, useSavedFlag } from "./ui";
+import { confirmBox } from "./feedback";
 
 const ROLE_LABEL = { superadmin: "Super Admin", admin: "Admin", cashier: "Kasir" };
 const ROLE_DESC = {
@@ -34,7 +35,7 @@ export default function UsersPage({ user: me }) {
   useEffect(() => { load(); }, [load]);
 
   async function remove(u) {
-    if (!confirm(`Hapus akun "${u.username}"? Ini tidak bisa dibatalkan.`)) return;
+    if (!await confirmBox(`Hapus akun "${u.username}"? Ini tidak bisa dibatalkan.`)) return;
     try { await deleteUser(u.id); load(); } catch (err) { alert(err.message); }
   }
 
@@ -43,7 +44,7 @@ export default function UsersPage({ user: me }) {
   const toggleSel = (id) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
   async function removeMany() {
     if (!chosen.length) return;
-    if (!confirm(`Hapus ${chosen.length} akun?\n${chosen.slice(0, 6).map((u) => `"${u.username}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
+    if (!await confirmBox(`Hapus ${chosen.length} akun?\n${chosen.slice(0, 6).map((u) => `"${u.username}"`).join(", ")}${chosen.length > 6 ? ", …" : ""}\n\nTidak bisa dibatalkan.`)) return;
     const failed = [];
     for (const u of chosen) { try { await deleteUser(u.id); } catch (err) { failed.push(`${u.username}: ${err.message}`); } }
     setSel(new Set()); await load();

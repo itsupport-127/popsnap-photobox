@@ -90,6 +90,7 @@ function SessionPreview({ s, tpl, showPrev }) {
 
 import { useKiosk } from "../hooks/useKiosk";
 import appConfig from "../config/appConfig";
+import { confirmBox } from "./feedback";
 
 export default function ToolsPage() {
   const { overview } = useOverview();
@@ -100,13 +101,13 @@ export default function ToolsPage() {
   useEffect(() => { window.electronAPI?.autostart?.get().then(setAuto).catch(() => {}); }, []);
   async function toggleAuto(on) { try { setAuto(await window.electronAPI.autostart.set(on)); } catch { /* biarkan */ } }
   // Tutup aplikasi selalu lewat PIN (walau sudah login admin); tanpa PIN terpasang cukup konfirmasi
-  function quitApp() {
+  async function quitApp() {
     if (appConfig.settings?.general?.pinSet) kiosk.requestUnlock(() => window.electronAPI.kiosk.quit(), "PIN untuk menutup aplikasi");
-    else if (confirm("Tutup aplikasi POPSNAP sekarang?")) window.electronAPI.kiosk.quit();
+    else if (await confirmBox("Tutup aplikasi POPSNAP sekarang?")) window.electronAPI.kiosk.quit();
   }
 
   async function cleanup() {
-    if (!confirm("Bersihkan file yang sudah tidak dipakai template mana pun? Jalankan saat tidak ada pelanggan yang sedang sesi foto.")) return;
+    if (!await confirmBox("Bersihkan file yang sudah tidak dipakai template mana pun? Jalankan saat tidak ada pelanggan yang sedang sesi foto.")) return;
     try { const r = await cleanupOrphanedFiles(); setCleanMsg(`Selesai — ${r.deletedCount} file tidak terpakai dibersihkan.`); }
     catch (err) { setCleanMsg(err.message); }
   }
@@ -156,7 +157,7 @@ export default function ToolsPage() {
   async function restore(s) {
     const key = `${s.date}/${s.id}`;
     const nm = tpls.find((x) => x.id === s.originalTemplateId)?.name || "awal";
-    if (!confirm(`Kembalikan sesi ini ke template ${nm}?\n\nfinal.png, print.jpg, dan GIF versi sekarang akan diganti dengan versi aslinya dari folder "_asli".`)) return;
+    if (!await confirmBox(`Kembalikan sesi ini ke template ${nm}?\n\nfinal.png, print.jpg, dan GIF versi sekarang akan diganti dengan versi aslinya dari folder "_asli".`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
       const r = await restoreOriginal(s.date, s.id);
@@ -183,7 +184,7 @@ export default function ToolsPage() {
     const unknownTpl = !!s.hasFinal && !replaceMode && !s.templateId; // template sesi tidak tercatat: GIF dibuat polos dari semua foto
     let warnFoto = "";
     if (replaceMode && !s.idx) { const cnt = Math.max(1, photoSlotPlan(t.layers ?? []).count); if (s.shots.length > cnt) warnFoto = `\n\nPERHATIAN: sesi ini punya ${s.shots.length} foto, template baru ${cnt} slot, dan tidak ada catatan foto mana yang dipilih tamu. Dipakai ${cnt} foto pertama; periksa pratinjau dulu (kalau tamu pernah foto ulang, bisa berbeda dari hasil sebelumnya).`; }
-    if (replaceMode && !confirm(`Ganti template sesi ini ke "${t.name}"?${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
+    if (replaceMode && !await confirmBox(`Ganti template sesi ini ke "${t.name}"?${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
       const { url, extras, liveNote, count, videoUrl } = await renderSession({ s, t, replaceMode, unknownTpl, api: { photo: (f) => fetchUnfinishedPhoto(s.date, s.id, f), clip: (i) => fetchUnfinishedClip(s.date, s.id, i), settings: getAdminSettings } });
@@ -200,7 +201,7 @@ export default function ToolsPage() {
   async function cleanOldArchive() {
     const d = Math.floor(Number(keepDays));
     if (!(d >= 7)) { setArcMsg("Isi minimal 7 hari."); return; }
-    if (!confirm(`Hapus SELAMANYA semua foto di arsip yang lebih tua dari ${d} hari? Pastikan sudah diunggah ke galeri / dicadangkan.`)) return;
+    if (!await confirmBox(`Hapus SELAMANYA semua foto di arsip yang lebih tua dari ${d} hari? Pastikan sudah diunggah ke galeri / dicadangkan.`)) return;
     try { const r = await cleanArchive(d); setArcMsg(`Selesai — ${r.removedDays} folder tanggal dihapus, ${fmtBytes(r.freedBytes)} lega${r.failed ? `, ${r.failed} gagal (file terpakai?)` : ""}.`); loadStorage(true); }
     catch (err) { setArcMsg(err.message); }
   }

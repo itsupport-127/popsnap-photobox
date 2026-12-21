@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { uploadSettingsAsset, API_BASE } from "../../services/settingsService";
 import { inputCls } from "../editorKit";
-import { Btn } from "../ui";
+import { Btn, Switch } from "../ui";
 
 /** Baris pengaturan gaya dslrBooth: label di kiri (rata kanan), kontrol di kanan, keterangan kecil di bawahnya. */
 export function Row({ label, hint, children }) {
@@ -17,12 +17,7 @@ export function Row({ label, hint, children }) {
 }
 
 export function Check({ checked, onChange, label, hint, disabled }) {
-  return (
-    <label className={`flex items-start gap-2 cursor-pointer pt-1.5 ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
-      <input type="checkbox" className="mt-0.5" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="text-[13px] text-[#181B23]">{label}{hint && <span className="block text-[12px] text-[#6B7684]">{hint}</span>}</span>
-    </label>
-  );
+  return <Switch className="pt-1.5" checked={checked} onChange={onChange} label={label} hint={hint} disabled={disabled} />;
 }
 
 export function Select({ value, onChange, options, className = "" }) {

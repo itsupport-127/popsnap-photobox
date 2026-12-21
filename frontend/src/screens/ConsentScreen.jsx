@@ -3,6 +3,7 @@ import appConfig from "../config/appConfig";
 import useCountdown from "../hooks/useCountdown";
 import useShape from "../hooks/useShape";
 import SesiDecor from "../components/SesiDecor";
+import { useTr } from "../i18n";
 
 const U = (n) => `calc(var(--u) * ${n})`;
 
@@ -21,6 +22,7 @@ const DEFAULT_TEXT = "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajan
  * Timer habis = Tidak (lebih aman untuk privasi).
  */
 export default function ConsentScreen({ dispatch }) {
+  const tr = useTr();
   const shape = useShape();
   const c = appConfig.settings?.general?.consent ?? {};
   const secs = c.seconds || 20;
@@ -30,7 +32,8 @@ export default function ConsentScreen({ dispatch }) {
 
   const CW = shape === "portrait" ? 1080 : shape === "square" ? 1200 : 1728;
   const CH = shape === "portrait" ? 1800 : shape === "square" ? 1200 : 1117;
-  const text = c.text || DEFAULT_TEXT;
+  const text = c.text || tr(DEFAULT_TEXT, { id: DEFAULT_TEXT, en: "Hi! May we share your photos on social media or display them in our store? Choose what you're comfortable with." });
+  const OPT_EN = { 3: "Both", 1: "Social media only", 2: "Notice board only", 0: "No" };
   const pw = shape === "landscape" ? 882 : 820, x0 = CW / 2 - pw / 2;
   // Huruf mengecil & kotak teks memanjang mengikuti panjang kalimat, supaya teks tidak pernah terpotong
   const trayW = pw - 104, padX = 50, len = text.length;
@@ -55,14 +58,14 @@ export default function ConsentScreen({ dispatch }) {
         <div className="pay-timer" role="timer" style={{ left: U(CW / 2 - 95), top: U(y0 - 100), width: U(190), height: U(54), fontSize: U(32) }}>{mm}.{ss}</div>
 
         <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
-        <div className="pay-title" style={{ left: U(x0 + 104), top: U(y0 + 43), width: U(pw - 207), height: U(67), fontSize: U(40) }}>{c.title || "IZIN FOTO"}</div>
+        <div className="pay-title" style={{ left: U(x0 + 104), top: U(y0 + 43), width: U(pw - 207), height: U(67), fontSize: U(40) }}>{c.title || tr("IZIN FOTO", { id: "IZIN FOTO", en: "PHOTO PERMISSION" })}</div>
         <div className="strip-tray" style={{ left: U(x0 + 52), top: U(y0 + 138), width: U(trayW), height: U(trayH), borderRadius: U(60), display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", padding: `0 ${U(padX)}` }}>
           <span style={{ fontSize: U(fs), fontWeight: 800, lineHeight: 1.25, color: "#000" }}>{text}</span>
         </div>
 
         {OPTIONS.map((o, i) => (
           <button key={o.value} type="button" className="strip-btn" onClick={() => answer(o.value)}
-            style={{ left: U(pos(i).left), top: U(pos(i).top), width: U(bw), height: U(bh), fontSize: U(row ? 34 : 38), background: o.bg, color: o.fg, padding: 0 }}>{o.label}</button>
+            style={{ left: U(pos(i).left), top: U(pos(i).top), width: U(bw), height: U(bh), fontSize: U(row ? 34 : 38), background: o.bg, color: o.fg, padding: 0 }}>{tr(o.label, { id: o.label, en: OPT_EN[o.value] })}</button>
         ))}
       </div>
     </div>

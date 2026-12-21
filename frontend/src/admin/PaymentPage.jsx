@@ -7,6 +7,7 @@ import { inputCls, Field, NumInput } from "./editorKit";
 import { Btn, Card, Notice, Page, Toggle, useSavedFlag } from "./ui";
 import { copyText } from "./clipboard";
 import PaymentLock, { PaymentPinCard } from "./PaymentLock";
+import { confirmBox } from "./feedback";
 
 export default function PaymentPage({ user }) {
   return <PaymentLock><PaymentPageInner user={user} /></PaymentLock>;
@@ -57,7 +58,7 @@ function AdminSections() {
   }
 
   async function regenerate() {
-    if (!confirm("Buat API key baru? Aplikasi kasir yang memakai key lama harus diperbarui.")) return;
+    if (!await confirmBox("Buat API key baru? Aplikasi kasir yang memakai key lama harus diperbarui.")) return;
     const r = await regeneratePosApiKey();
     setS((prev) => ({ ...prev, payment: { ...prev.payment, pos: { apiKey: r.apiKey } } }));
     setShowKey(true);

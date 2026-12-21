@@ -14,6 +14,7 @@ import StorageBanner from "./StorageBanner";
 import SettingsDisplay from "./settings/SettingsDisplay";
 import SettingsMedia from "./settings/SettingsMedia";
 import SettingsPrinting from "./settings/SettingsPrinting";
+import { confirmBox } from "./feedback";
 
 // Pengelompokan menurut urutan yang dilihat tamu. Tiap item = kartu pengaturan dari satu komponen (nilai yang tersimpan tidak berubah).
 const COMP = { general: SettingsGeneral, camera: SettingsCamera, display: SettingsDisplay, media: SettingsMedia, printing: SettingsPrinting };
@@ -53,7 +54,7 @@ export default function SettingsPage() {
   async function doSavePreset() {
     const n = presetName.trim();
     if (!n) return setPresetMsg("Isi nama preset dulu.");
-    if (presets.some((p) => p.name === n) && !window.confirm(`Preset "${n}" sudah ada. Timpa dengan pengaturan di layar ini?`)) return;
+    if (presets.some((p) => p.name === n) && !await confirmBox(`Preset "${n}" sudah ada. Timpa dengan pengaturan di layar ini?`)) return;
     try { await savePreset(n, buildExport(s)); setPresetMsg(`Preset "${n}" tersimpan.`); setPresetName(""); loadPresetList(); }
     catch (e) { setPresetMsg(e.message); }
   }
@@ -66,7 +67,7 @@ export default function SettingsPage() {
     } catch (e) { setPresetMsg(e.message); }
   }
   async function doDeletePreset(n) {
-    if (!window.confirm(`Hapus preset "${n}"?`)) return;
+    if (!await confirmBox(`Hapus preset "${n}"?`)) return;
     try { await deletePreset(n); loadPresetList(); setPresetMsg(`Preset "${n}" dihapus.`); } catch (e) { setPresetMsg(e.message); }
   }
   const [s, setS] = useState(null);

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Btn, Card, Notice, Page } from "./ui";
 import { getAdminSettings, saveAdminSettings, getCameraExposure, setCameraExposure } from "../services/settingsService";
 import { API_BASE } from "../services/settingsService";
+import { confirmBox } from "./feedback";
 
 const PROPS = [
   { key: "tv", label: "Shutter Speed" },
@@ -189,7 +190,7 @@ export default function CameraSettingsPage() {
                 <span className="text-[13px]">sampai</span>
                 <input type="time" className="border border-[#C7D0DA] rounded-lg px-2 py-1.5 text-[14px]" value={p.to} onChange={(e) => e.target.value && patchP(i, { to: e.target.value })} />
                 <Btn onClick={() => fillP(i)} disabled={busy || !info}>Pakai setelan kamera sekarang</Btn>
-                <Btn variant="danger" onClick={() => { if (window.confirm(`Hapus periode "${p.label}"?`)) saveSch({ ...sch, periods: sch.periods.filter((_, k) => k !== i) }); }}>Hapus</Btn>
+                <Btn variant="danger" onClick={async () => { if (await confirmBox(`Hapus periode "${p.label}"?`)) saveSch({ ...sch, periods: sch.periods.filter((_, k) => k !== i) }); }}>Hapus</Btn>
               </div>
               <div className="text-[12px] text-[#55606E] mt-2">Live: {sum(p.live)}<br />Foto: {sum(p.photo)}</div>
             </div>

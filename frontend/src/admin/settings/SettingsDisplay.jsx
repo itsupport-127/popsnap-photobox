@@ -101,6 +101,12 @@ export default function SettingsDisplay({ s, set, setError, only }) {
             </select>
           )}
         </Row>
+        <Row label="Bahasa Layar Tamu" hint="Semua tombol dan teks sistem di layar tamu mengikuti bahasa ini (diatur dari admin saja, tamu tidak bisa menggantinya). 'Tampilan lama' = teks seperti sekarang (tidak berubah).">
+          <Select value={d.language ?? "legacy"} onChange={(v) => set(["display", "language"], v)} className="max-w-[280px]" options={[["legacy", "Tampilan lama (tidak berubah)"], ["id", "Bahasa Indonesia"], ["en", "English"]]} />
+        </Row>
+        <Row label="Lihat Semua Template" hint="Tombol di layar pilih template: tamu bisa membuka semua template sekaligus (tidak terpotong) dan menyaring per kelompok. Muncul bila ada lebih dari 2 template.">
+          <Check checked={ss.templateShowAll !== false} onChange={(v) => set(["display", "startScreen", "templateShowAll"], v)} label="Tampilkan tombol 'Lihat semua'" />
+        </Row>
         <Row label="Start Session Trigger">
           <Check checked disabled label="Touch Screen / klik tombol mode" />
           <Check checked={ss.triggerKeys} onChange={(v) => set(["display", "startScreen", "triggerKeys"], v)} label="Tombol Spasi, S, Page Up, Page Down, F13" hint="Berguna untuk tombol fisik / remote presentasi." />

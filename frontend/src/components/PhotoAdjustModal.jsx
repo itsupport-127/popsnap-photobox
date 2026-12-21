@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
+import { useTr } from "../i18n";
 import FilteredImg from "./FilteredImg";
 import AdjustedPhoto from "./AdjustedPhoto";
 import { ADJ_MAX, clampAdjust, isNeutral, overflowFrac } from "../utils/photoAdjust";
@@ -11,6 +12,7 @@ import { ADJ_MAX, clampAdjust, isNeutral, overflowFrac } from "../utils/photoAdj
  * @param slots   [{ n, aspect, url, radius }]  slot yang punya foto (n = nomor slot)
  */
 export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, mirror, onChange, onClose }) {
+  const tr = useTr();
   const [cur, setCur] = useState(() => (slots.some((s) => s.n === startSlot) ? startSlot : slots[0]?.n));
   const slot = slots.find((s) => s.n === cur) ?? slots[0];
   const [photoAR, setPhotoAR] = useState(null);
@@ -85,9 +87,9 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
   const round = { width: 56, height: 56, borderRadius: "50%", border: "2px solid #000", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center" };
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center p-3" style={{ background: "rgba(0,0,0,.78)" }} role="dialog" aria-label="Zoom dan geser foto">
+    <div className="absolute inset-0 z-50 flex items-center justify-center p-3" style={{ background: "rgba(0,0,0,.78)" }} role="dialog" aria-label={tr("Zoom dan geser foto", { id: "Zoom dan geser foto", en: "Zoom and pan photo" })}>
       <div className="modal-card flex flex-col items-center gap-3 p-4" style={{ maxWidth: "94vw", maxHeight: "96vh", overflowY: "auto" }}>
-        <p className="display-h3" style={{ margin: 0 }}>Zoom &amp; geser foto</p>
+        <p className="display-h3" style={{ margin: 0 }}>{tr("Zoom & geser foto", { id: "Zoom & geser foto", en: "Zoom & pan photo" })}</p>
         {slots.length > 1 && (
           <div className="flex gap-2 flex-wrap justify-center">
             {slots.map((s) => (
@@ -110,20 +112,20 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
         </div>
         )}
         <button type="button" className={btn} style={{ background: full ? "#111" : "#fff", color: full ? "#fff" : "#000", padding: "8px 18px", fontSize: 16 }} onClick={() => setFull((v) => !v)}>
-          {full ? "Lihat hasil di slot" : "Lihat seluruh foto"}
+          {full ? tr("Lihat hasil di slot", { id: "Lihat hasil di slot", en: "See result in slot" }) : tr("Lihat seluruh foto", { id: "Lihat seluruh foto", en: "See whole photo" })}
         </button>
         <p style={{ margin: 0, fontSize: 15, color: "#55606E", textAlign: "center" }}>
-          {full ? "Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit" : a.z <= 1.005 && !canPan ? "Perbesar dulu untuk menggeser foto" : canPan ? "Geser foto dengan jari · cubit atau tombol +/− untuk zoom" : "Geser tidak diperlukan"}
+          {full ? tr("Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit", { id: "Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit", en: "The bright part (white frame) goes in the slot · the dark part is cropped · drag the frame with your finger, zoom with the +/− buttons or pinch" }) : a.z <= 1.005 && !canPan ? tr("Perbesar dulu untuk menggeser foto", { id: "Perbesar dulu untuk menggeser foto", en: "Zoom in first to move the photo" }) : canPan ? tr("Geser foto dengan jari · cubit atau tombol +/− untuk zoom", { id: "Geser foto dengan jari · cubit atau tombol +/− untuk zoom", en: "Drag the photo with your finger · pinch or use +/− to zoom" }) : tr("Geser tidak diperlukan", { id: "Geser tidak diperlukan", en: "No panning needed" })}
         </p>
         <div className="flex items-center gap-3 w-full" style={{ maxWidth: 420 }}>
-          <button type="button" aria-label="Perkecil" onClick={() => setZoom(live.current.z - 0.25, true)} style={round}><Minus size={26} /></button>
-          <input type="range" min={1} max={ADJ_MAX} step={0.01} value={a.z} aria-label="Zoom" onChange={(e) => setZoom(Number(e.target.value))} onPointerUp={() => commit(live.current)} onKeyUp={() => commit(live.current)} style={{ flex: 1, accentColor: "#E02843", height: 36 }} />
-          <button type="button" aria-label="Perbesar" onClick={() => setZoom(live.current.z + 0.25, true)} style={round}><Plus size={26} /></button>
+          <button type="button" aria-label={tr("Perkecil", { id: "Perkecil", en: "Zoom out" })} onClick={() => setZoom(live.current.z - 0.25, true)} style={round}><Minus size={26} /></button>
+          <input type="range" min={1} max={ADJ_MAX} step={0.01} value={a.z} aria-label={tr("Zoom", { id: "Zoom", en: "Zoom" })} onChange={(e) => setZoom(Number(e.target.value))} onPointerUp={() => commit(live.current)} onKeyUp={() => commit(live.current)} style={{ flex: 1, accentColor: "#E02843", height: 36 }} />
+          <button type="button" aria-label={tr("Perbesar", { id: "Perbesar", en: "Zoom in" })} onClick={() => setZoom(live.current.z + 0.25, true)} style={round}><Plus size={26} /></button>
           <span style={{ width: 52, textAlign: "right", fontWeight: 700 }}>{Math.round(a.z * 100)}%</span>
         </div>
         <div className="flex gap-3">
-          <button type="button" className={btn} style={{ background: "#fff" }} disabled={isNeutral(a)} onClick={() => { setA({ z: 1, tx: 0, ty: 0 }); onChange(cur, null); }}>Reset</button>
-          <button type="button" className={btn} style={{ background: "#E02843", color: "#fff" }} onClick={() => { commit(live.current); onClose(); }}>Selesai</button>
+          <button type="button" className={btn} style={{ background: "#fff" }} disabled={isNeutral(a)} onClick={() => { setA({ z: 1, tx: 0, ty: 0 }); onChange(cur, null); }}>{tr("Reset", { id: "Reset", en: "Reset" })}</button>
+          <button type="button" className={btn} style={{ background: "#E02843", color: "#fff" }} onClick={() => { commit(live.current); onClose(); }}>{tr("Selesai", { id: "Selesai", en: "Done" })}</button>
         </div>
       </div>
     </div>

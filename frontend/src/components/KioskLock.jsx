@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useKiosk } from "../hooks/useKiosk";
 import appConfig from "../config/appConfig";
 import { logout } from "../services/authService";
+import { useTr } from "../i18n";
 
 const DEFAULT_LOCK = { position: "top-right", style: "always", opacity: 30, hideAfterSeconds: 4, zoneSize: 96 };
 
@@ -23,6 +24,7 @@ const inCorner = (e, position, zone) => {
  * (Back, Next, Batal...) tetap bisa ditekan seperti biasa.
  */
 export default function KioskLock({ screenKey, inSession }) {
+  const tr = useTr();
   const navigate = useNavigate();
   const kiosk = useKiosk();
   const lock = { ...DEFAULT_LOCK, ...(appConfig.settings?.display?.lock ?? {}) };
@@ -80,11 +82,11 @@ export default function KioskLock({ screenKey, inSession }) {
       // Aplikasi .exe: setelah PIN benar, petugas memilih — buka dashboard admin ATAU tutup aplikasi
       if (window.electronAPI?.kiosk?.quit) setChoice(true);
       else goAdmin();
-    }, "PIN untuk membuka menu admin");
+    }, tr("PIN untuk membuka menu admin", { id: "PIN untuk membuka menu admin", en: "PIN to open the admin menu" }));
   }
 
   function goAdmin() {
-    if (inSession && !confirm("Ada sesi yang sedang berjalan. Membuka menu admin akan membatalkan sesi ini. Lanjutkan?")) return;
+    if (inSession && !confirm(tr("Ada sesi yang sedang berjalan. Membuka menu admin akan membatalkan sesi ini. Lanjutkan?", { id: "Ada sesi yang sedang berjalan. Membuka menu admin akan membatalkan sesi ini. Lanjutkan?", en: "A session is in progress. Opening the admin menu will cancel it. Continue?" }))) return;
     kiosk.exitFullscreen();
     navigate("/admin");
   }
@@ -101,7 +103,7 @@ export default function KioskLock({ screenKey, inSession }) {
     <button
       data-kiosk-control
       onClick={open}
-      aria-label="Menu admin"
+      aria-label={tr("Menu admin", { id: "Menu admin", en: "Admin menu" })}
       tabIndex={visible ? 0 : -1}
       style={{
         position: "fixed", zIndex: 90, width: 44, height: 44, ...pos,
@@ -117,13 +119,13 @@ export default function KioskLock({ screenKey, inSession }) {
     </button>
 
       {choice && (
-        <div role="dialog" aria-label="Menu petugas" style={{ position: "fixed", inset: 0, zIndex: 95, background: "rgba(0,0,0,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+        <div role="dialog" aria-label={tr("Menu petugas", { id: "Menu petugas", en: "Staff menu" })} style={{ position: "fixed", inset: 0, zIndex: 95, background: "rgba(0,0,0,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div style={{ background: "#fff", borderRadius: 24, padding: 28, width: "100%", maxWidth: 420, textAlign: "center", boxShadow: "0 12px 40px rgba(0,0,0,.4)" }}>
-            <p style={{ margin: "0 0 18px", fontSize: 22, fontWeight: 800, fontStyle: "italic", color: "#181B23" }}>Menu petugas</p>
+            <p style={{ margin: "0 0 18px", fontSize: 22, fontWeight: 800, fontStyle: "italic", color: "#181B23" }}>{tr("Menu petugas", { id: "Menu petugas", en: "Staff menu" })}</p>
             <div style={{ display: "grid", gap: 12 }}>
-              <button type="button" onClick={() => { setChoice(false); goAdmin(); }} style={{ padding: "14px 0", borderRadius: 999, border: "2px solid #000", background: "#FDB533", fontWeight: 800, fontSize: 18, color: "#3A2E00" }}>Buka dashboard admin</button>
-              <button type="button" onClick={() => window.electronAPI.kiosk.quit()} style={{ padding: "14px 0", borderRadius: 999, border: "2px solid #000", background: "#E02843", fontWeight: 800, fontSize: 18, color: "#fff" }}>Tutup aplikasi</button>
-              <button type="button" onClick={() => setChoice(false)} style={{ padding: "12px 0", borderRadius: 999, border: "2px solid #C7D0DA", background: "#fff", fontWeight: 700, fontSize: 16, color: "#55606E" }}>Batal</button>
+              <button type="button" onClick={() => { setChoice(false); goAdmin(); }} style={{ padding: "14px 0", borderRadius: 999, border: "2px solid #000", background: "#FDB533", fontWeight: 800, fontSize: 18, color: "#3A2E00" }}>{tr("Buka dashboard admin", { id: "Buka dashboard admin", en: "Open admin dashboard" })}</button>
+              <button type="button" onClick={() => window.electronAPI.kiosk.quit()} style={{ padding: "14px 0", borderRadius: 999, border: "2px solid #000", background: "#E02843", fontWeight: 800, fontSize: 18, color: "#fff" }}>{tr("Tutup aplikasi", { id: "Tutup aplikasi", en: "Close the app" })}</button>
+              <button type="button" onClick={() => setChoice(false)} style={{ padding: "12px 0", borderRadius: 999, border: "2px solid #C7D0DA", background: "#fff", fontWeight: 700, fontSize: 16, color: "#55606E" }}>{tr("Batal", { id: "Batal", en: "Cancel" })}</button>
             </div>
           </div>
         </div>

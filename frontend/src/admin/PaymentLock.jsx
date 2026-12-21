@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getPaymentPinStatus, verifyPaymentPin, lockPaymentMenu, setPaymentPin, clearPaymentPin } from "../services/settingsService";
 import { inputCls } from "./editorKit";
 import { Btn, Card, Notice, Page } from "./ui";
+import { confirmBox } from "./feedback";
 
 /**
  * Menu Pembayaran dikunci PIN khusus (kalau sudah dibuat). PIN diperiksa di server; kunci terbuka 10 menit lalu minta lagi.
@@ -84,7 +85,7 @@ export function PaymentPinCard() {
   }
   async function remove() {
     if (!cur) return setMsg({ t: "Isi PIN yang sekarang dulu.", err: true });
-    if (!window.confirm("Hapus PIN Pembayaran? Menu Pembayaran tidak akan dikunci lagi.")) return;
+    if (!await confirmBox("Hapus PIN Pembayaran? Menu Pembayaran tidak akan dikunci lagi.")) return;
     setBusy(true); setMsg(null);
     try { await clearPaymentPin({ current: cur }); setSet(false); setCur(""); setMsg({ t: "PIN Pembayaran dihapus." }); }
     catch (e) { setMsg({ t: e.message, err: true }); }

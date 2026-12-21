@@ -13,6 +13,7 @@
 // ==========================================================
 require("./appLog").install(process.env.POPSNAP_DATA || __dirname); // log ke file per tanggal (alat Log aplikasi di Remote)
 const express = require("express");
+const { AsyncLocalStorage } = require("node:async_hooks");
 const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
@@ -156,6 +157,10 @@ app.use((req, res, next) => {
   if (LOOPBACK.has(req.socket.remoteAddress)) return next();
   res.status(403).json({ error: "Hanya bisa diakses dari PC booth ini." });
 });
+// Permintaan dari PC booth sendiri (loopback) -> alamat gambar /uploads/ memakai "localhost", BUKAN IP LAN.
+// Kalau WiFi/LAN mati, IP LAN hilang dan gambar template/stiker/latar tidak bisa dimuat meski file ada di PC ini; localhost selalu hidup.
+const urlCtx = new AsyncLocalStorage();
+app.use((req, res, next) => urlCtx.run({ local: LOOPBACK.has(req.socket.remoteAddress) }, next));
 app.use((req, res, next) => { // perubahan template apa pun -> cermin ulang folder pustaka (jeda 3 dtk, digabung)
   if (req.method !== "GET" && req.path.startsWith("/api/templates")) res.on("finish", () => { if (res.statusCode < 400) library.schedule(); });
   next();
@@ -971,7 +976,7 @@ app.post("/api/templates/:id/assets", requirePerm("template.manage"), upload.sin
   const file = req.file;
   if (!file) return res.status(400).json({ error: "File gambar wajib diupload" });
   const finalName = saveUploadedFile(file);
-  res.json({ url: `/uploads/${finalName}`, fullUrl: `http://${config.publicHost}:${config.port}/uploads/${finalName}` });
+  res.json({ url: `/uploads/${finalName}`, fullUrl: toFullUrl(`/uploads/${finalName}`) });
 });
 
 function saveUploadedFile(file) {
@@ -1304,8 +1309,12 @@ function toFullUrl(pathOrUrl) {
   // udah dalam bentuk full URL (hasil dari GET sebelumnya) — tanpa cek ini,
   // domain bakal ke-tempel dobel tiap kali admin save ulang template yang
   // sudah pernah dibuka (jadi http://host:4000http://host:4000/uploads/...).
+  const base = urlCtx.getStore()?.local ? `http://localhost:${config.port}` : `http://${config.publicHost}:${config.port}`;
+  // URL /uploads/ yang tersimpan dengan IP lama (LAN berubah) / localhost ditulis ulang ke alamat yang benar untuk peminta ini.
+  const m = /^https?:\/\/(?:localhost|127\.0\.0\.1|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(\/uploads\/.*)$/.exec(pathOrUrl);
+  if (m) return base + m[1];
   if (/^https?:\/\//.test(pathOrUrl)) return pathOrUrl;
-  return `http://${config.publicHost}:${config.port}${pathOrUrl}`;
+  return base + pathOrUrl;
 }
 
 // ---------- PENGATURAN & STATUS ----------
@@ -1407,7 +1416,7 @@ app.get("/api/social/list", requirePerm("settings.manage"), (req, res) => {
     const f = findSessionFolder(r.id);
     if (socialSeen.get(r.id) !== String(r.social_consent)) { try { syncSocial(r.id); } catch { /* abaikan */ } } // melengkapi penanda folder untuk sesi lama (semua status izin), cukup sekali per perubahan izin
     const main = r.final_image_path || r.gif_path || r.video_path;
-    return { id: r.id, mode: r.mode, consent: r.social_consent, createdAt: r.created_at, previewUrl: main ? publicFileUrl(main) : null, isVideo: !r.final_image_path && !r.gif_path && !!r.video_path, folder: f ? f.dir : null };
+    return { id: r.id, mode: r.mode, consent: r.social_consent, createdAt: r.created_at, previewUrl: main ? toFullUrl(main) : null, isVideo: !r.final_image_path && !r.gif_path && !!r.video_path, folder: f ? f.dir : null };
   });
   res.json({ items, roots: [...SOCIAL_BITS.map((o) => o.dir), ...MARKER_DIRS.map((m) => m.dir)].map((dir) => ({ label: dir, path: path.join(outputDir(), dir) })) });
 });

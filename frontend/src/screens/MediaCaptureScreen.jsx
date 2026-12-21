@@ -6,6 +6,7 @@ import LiveView from "../components/LiveView";
 import CountdownOverlay from "../components/CountdownOverlay";
 import { dataUrlToImageData, encodeGif, boomerangOrder } from "../utils/gif";
 import { uploadMedia } from "../services/sessionService";
+import { useTr } from "../i18n";
 
 const TITLE = { gif: "GIF", boomerang: "Boomerang", video: "Video" };
 
@@ -16,6 +17,7 @@ const TITLE = { gif: "GIF", boomerang: "Boomerang", video: "Video" };
  *  - Video     : hitung mundur, rekam sampai durasi maksimal (atau tekan Stop). Format MP4 jika browser mendukung, kalau tidak WebM.
  */
 export default function MediaCaptureScreen({ session, dispatch }) {
+  const tr = useTr();
   const mode = session.mode;
   const s = appConfig.settings ?? {};
   const cap = s.display?.capture ?? {};
@@ -74,7 +76,7 @@ export default function MediaCaptureScreen({ session, dispatch }) {
   const [count, setCount] = useState(null);
   useEffect(() => {
     if (mode === "gif" || !camera.ready || confirmCancel || startedRef.current || stage !== "shoot") return;
-    if (camera.isDslr) { setError("Mode ini hanya untuk webcam / kamera USB (bukan DSLR)."); setStage("error"); return; }
+    if (camera.isDslr) { setError(tr("Mode ini hanya untuk webcam / kamera USB (bukan DSLR).", { id: "Mode ini hanya untuk webcam / kamera USB (bukan DSLR).", en: "This mode only works with a webcam / USB camera (not DSLR)." })); setStage("error"); return; }
     setCount((c) => (c === null ? cap.countdownFirst ?? 5 : c));
   }, [camera.ready, confirmCancel, stage, mode, camera.isDslr]);
 
@@ -116,14 +118,14 @@ export default function MediaCaptureScreen({ session, dispatch }) {
 
   function recordVideo() {
     const type = ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => window.MediaRecorder?.isTypeSupported?.(t));
-    if (!camera.stream || !type) { setError("Browser ini tidak mendukung perekaman video."); setStage("error"); return; }
+    if (!camera.stream || !type) { setError(tr("Browser ini tidak mendukung perekaman video.", { id: "Browser ini tidak mendukung perekaman video.", en: "This browser does not support video recording." })); setStage("error"); return; }
     const rec = new MediaRecorder(camera.stream, { mimeType: type, videoBitsPerSecond: 4_000_000 });
     chunksRef.current = [];
     rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
     rec.onstop = () => {
       clearInterval(tick);
       const blob = new Blob(chunksRef.current, { type: type.split(";")[0] });
-      if (!blob.size) { setError("Rekaman kosong."); setStage("error"); return; }
+      if (!blob.size) { setError(tr("Rekaman kosong.", { id: "Rekaman kosong.", en: "The recording is empty." })); setStage("error"); return; }
       finish(blob, "video", URL.createObjectURL(blob));
     };
     const max = s.video?.seconds ?? 15;
@@ -147,7 +149,7 @@ export default function MediaCaptureScreen({ session, dispatch }) {
     <div className="kiosk-screen kiosk-screen--dim h-full w-full flex flex-col relative">
       <div className="flex justify-between items-center px-3 sm:px-6 py-2 sm:py-4 gap-2">
         {cap.hideCancel || stage === "processing" ? <span className="w-20" /> : (
-          <button onClick={() => setConfirmCancel(true)} className="btn-pop btn-outline text-xs sm:text-base px-4 py-1 whitespace-nowrap">✕ Batal</button>
+          <button onClick={() => setConfirmCancel(true)} className="btn-pop btn-outline text-xs sm:text-base px-4 py-1 whitespace-nowrap">{tr("✕ Batal", { id: "✕ Batal", en: "✕ Cancel" })}</button>
         )}
         <span className="pill !text-base sm:!text-lg">{TITLE[mode]}{mode === "gif" ? ` ${Math.min(shotCount + 1, gifFrames)}/${gifFrames}` : ""}</span>
         <span className="w-20 flex justify-end text-sm font-mono">{stage === "recording" ? <span className="pill animate-pulse">● REC</span> : ""}</span>
@@ -157,20 +159,20 @@ export default function MediaCaptureScreen({ session, dispatch }) {
         <LiveView camera={camera} aspect={aspect} crop={cap.cropLiveview !== false} />
         {camera.error && <p className="absolute font-bold text-sm text-center px-4" style={{ color: "#FFD9DE" }}>{camera.error}</p>}
 
-        {mode === "gif" && seq.phase === "countdown" && <CountdownOverlay count={seq.count} label={`Foto ${shotCount + 1} dari ${gifFrames}`} />}
+        {mode === "gif" && seq.phase === "countdown" && <CountdownOverlay count={seq.count} label={tr("Foto {n} dari {total}", { id: "Foto {n} dari {total}", en: "Photo {n} of {total}" }, { n: shotCount + 1, total: gifFrames })} />}
         {mode === "gif" && seq.phase === "flash" && <div className="absolute inset-0 bg-white/90 flex items-center justify-center text-5xl">📸</div>}
-        {mode !== "gif" && count !== null && stage === "shoot" && <CountdownOverlay count={count} label={mode === "video" ? "Bersiap merekam" : "Bersiap, mulai bergerak!"} />}
+        {mode !== "gif" && count !== null && stage === "shoot" && <CountdownOverlay count={count} label={mode === "video" ? tr("Bersiap merekam", { id: "Bersiap merekam", en: "Get ready to record" }) : tr("Bersiap, mulai bergerak!", { id: "Bersiap, mulai bergerak!", en: "Get ready, start moving!" })} />}
 
         {stage === "processing" && (
           <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center gap-3">
             <div className="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin" />
-            <p className="text-lg">Memproses {TITLE[mode]}...</p>
+            <p className="text-lg">{tr("Memproses {title}...", { id: "Memproses {title}...", en: "Processing {title}..." }, { title: TITLE[mode] })}</p>
           </div>
         )}
         {stage === "error" && (
           <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center gap-4 p-6 text-center">
             <p className="font-bold text-lg" style={{ color: "#FFD9DE" }}>{error}</p>
-            <button onClick={() => dispatch({ type: "CANCEL_SESSION" })} className="btn-back">↩ Kembali ke Awal</button>
+            <button onClick={() => dispatch({ type: "CANCEL_SESSION" })} className="btn-back">{tr("↩ Kembali ke Awal", { id: "↩ Kembali ke Awal", en: "↩ Back to Start" })}</button>
           </div>
         )}
       </div>
@@ -191,11 +193,11 @@ export default function MediaCaptureScreen({ session, dispatch }) {
       {confirmCancel && (
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-20">
           <div className="modal-card p-6 max-w-sm w-full text-center">
-            <p className="display-h3 mb-2">Batalkan sesi?</p>
-            <p className="mb-5 text-sm text-[#55606E]">Pembayaran tidak dikembalikan otomatis.</p>
+            <p className="display-h3 mb-2">{tr("Batalkan sesi?", { id: "Batalkan sesi?", en: "Cancel session?" })}</p>
+            <p className="mb-5 text-sm text-[#55606E]">{tr("Pembayaran tidak dikembalikan otomatis.", { id: "Pembayaran tidak dikembalikan otomatis.", en: "Payment is not refunded automatically." })}</p>
             <div className="flex gap-3 justify-center">
-              <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">Lanjutkan</button>
-              <button onClick={() => { recorderRef.current?.stop?.(); dispatch({ type: "CANCEL_SESSION" }); }} className="btn-pop px-5 py-2.5">Ya, batalkan</button>
+              <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Lanjutkan", { id: "Lanjutkan", en: "Continue" })}</button>
+              <button onClick={() => { recorderRef.current?.stop?.(); dispatch({ type: "CANCEL_SESSION" }); }} className="btn-pop px-5 py-2.5">{tr("Ya, batalkan", { id: "Ya, batalkan", en: "Yes, cancel" })}</button>
             </div>
           </div>
         </div>

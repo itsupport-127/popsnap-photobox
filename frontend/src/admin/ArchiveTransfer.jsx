@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { listArchive, prepareArchiveExport, archiveDownloadUrl, importArchiveZip, deleteArchiveSessions, fmtBytes } from "../services/storageService";
 import askText from "./askText";
 import { Btn, Card } from "./ui";
+import { confirmBox } from "./feedback";
 
 const inp = "rounded border border-[#C7D0DA] px-2 py-1 text-[13px]";
 
@@ -49,7 +50,7 @@ export default function ArchiveTransfer() {
       const chk = await deleteArchiveSessions(chosen, false); // hitung dulu
       if (!chk.sessions) { setMsg(chk.active ? "Semua sesi yang dipilih baru saja aktif (< 20 menit), tidak dihapus." : "Tidak ada sesi yang bisa dihapus."); return; }
       const info = `${chk.sessions} sesi, ${chk.files} file, ${fmtBytes(chk.bytes)}${chk.active ? `\n${chk.active} sesi baru aktif akan dilewati.` : ""}`;
-      if (!confirm(`Hapus PERMANEN dari arsip?\n${info}\n\nFoto, hasil, GIF, dan video sesi itu hilang dari komputer ini dan tidak bisa dikembalikan. Salinan di folder event dan catatan transaksi tidak ikut terhapus.\n\nSudah ekspor ZIP sebagai cadangan?`)) return;
+      if (!await confirmBox(`Hapus PERMANEN dari arsip?\n${info}\n\nFoto, hasil, GIF, dan video sesi itu hilang dari komputer ini dan tidak bisa dikembalikan. Salinan di folder event dan catatan transaksi tidak ikut terhapus.\n\nSudah ekspor ZIP sebagai cadangan?`)) return;
       const word = ((await askText({ title: `Hapus ${chk.sessions} sesi?`, message: "Ketik HAPUS untuk melanjutkan.", okLabel: "Hapus" })) || "").trim().toUpperCase();
       if (word !== "HAPUS") return;
       const r = await deleteArchiveSessions(chosen, true);

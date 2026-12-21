@@ -19,6 +19,7 @@ import { printFinal, printingCfg, printerProblem, getPrintRoom, reportUnprinted 
 import { API_BASE } from "../services/settingsService";
 import { createPrintPayment, checkPaymentStatus, confirmCashPrint } from "../services/paymentService";
 import PinModal from "../components/PinModal";
+import { useTr } from "../i18n";
 import { createPortal } from "react-dom";
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
@@ -32,6 +33,7 @@ const U = (n) => `calc(var(--u) * ${n})`;
  * - "Final Screen Timeout" (0 = tidak otomatis), tombol Done bisa disembunyikan, posisi QR (kanan/kiri) & label diatur di Admin > Tampilan.
  */
 export default function ResultScreen({ session, dispatch }) {
+  const tr = useTr();
   const shape = useShape(); // portrait: kanvas 1080x1800 (hasil di atas, QR di bawah); square: 1200x1200 (berdampingan, lebih ringkas)
   const portrait = shape === "portrait";
   const P = (l, p, q = l) => (portrait ? p : shape === "square" ? q : l);
@@ -79,21 +81,21 @@ export default function ResultScreen({ session, dispatch }) {
   const [room, setRoom] = useState(null); // sisa lembar Add Print yang boleh dibeli (dari server)
   async function doPrint(copies, paid = 0) {
     setStep("main");
-    setPrintMsg({ t: "Mencetak…" });
+    setPrintMsg({ t: tr("Mencetak…", { id: "Mencetak…", en: "Printing…" }) });
     const r = await printFinal({ dataUrl: finalImage, sessionId: session.sessionId, copies, template: session.selectedTemplate });
     if (r.ok) {
       const short = Math.max(0, (r.requested ?? copies) - (r.printed ?? copies)); // terpotong batas cetak
       const owedNow = Math.min(paid, short); // yang dipotong paling dulu dianggap bagian yang dibayar (cetak otomatis gratis dicetak lebih dulu)
       if (paid > 0) setOwed(0); // terpotong karena BATAS: cetak ulang tidak ada gunanya, jadi tidak ada tombolnya (staf yang membantu)
       if (owedNow > 0) reportUnprinted({ sessionId: session.sessionId, copies: owedNow, reason: "quota" });
-      setPrintMsg(short > 0 ? { t: `Tercetak ${r.printed} dari ${r.requested} lembar (batas cetak tercapai). Hubungi CS.`, err: true, keep: owedNow > 0 } : { t: `Dikirim ke printer (${copies}x) ✓` });
+      setPrintMsg(short > 0 ? { t: tr("Tercetak {printed} dari {requested} lembar (batas cetak tercapai). Hubungi CS.", { id: "Tercetak {printed} dari {requested} lembar (batas cetak tercapai). Hubungi CS.", en: "Printed {printed} of {requested} sheets (print limit reached). Please contact staff." }, { printed: r.printed, requested: r.requested }), err: true, keep: owedNow > 0 } : { t: tr("Dikirim ke printer ({copies}x) ✓", { id: "Dikirim ke printer ({copies}x) ✓", en: "Sent to printer ({copies}x) ✓" }, { copies }) });
     } else if (paid > 0 && r.quota) {
       setOwed(0);
       reportUnprinted({ sessionId: session.sessionId, copies: paid, reason: "quota" });
-      setPrintMsg({ t: "Batas cetak tercapai. Hubungi CS untuk cetakan yang sudah dibayar.", err: true, keep: true });
+      setPrintMsg({ t: tr("Batas cetak tercapai. Hubungi CS untuk cetakan yang sudah dibayar.", { id: "Batas cetak tercapai. Hubungi CS untuk cetakan yang sudah dibayar.", en: "Print limit reached. Please contact staff about your paid prints." }), err: true, keep: true });
     } else if (paid > 0) {
       setOwed(paid); // printer gagal: yang sudah dibayar jangan hangus, tamu boleh coba lagi gratis
-      setPrintMsg({ t: `${r.error} Cetakan yang sudah dibayar bisa dicetak ulang dengan tombol di bawah.`, err: true, keep: true });
+      setPrintMsg({ t: tr("{error} Cetakan yang sudah dibayar bisa dicetak ulang dengan tombol di bawah.", { id: "{error} Cetakan yang sudah dibayar bisa dicetak ulang dengan tombol di bawah.", en: "{error} Your paid prints can be reprinted with the button below." }, { error: r.error }), err: true, keep: true });
     } else {
       setPrintMsg({ t: r.error, err: true }); // cetak gratis / uji coba: tidak mengubah status "belum tercetak" yang sudah ada
     }
@@ -116,7 +118,7 @@ export default function ResultScreen({ session, dispatch }) {
     if (!(pcfg.price > 0)) return doPrint(copies);
     if (printPayOpts.length === 2) { setChooseFor(copies); return; }
     if (printPayOpts[0] === "cash") { setCashFor(copies); return; }
-    if (printPayOpts.length === 0) { setPrintMsg({ t: "Pembayaran cetak sedang tidak tersedia. Hubungi CS.", err: true }); setTimeout(() => setPrintMsg(null), 5000); setStep("main"); return; }
+    if (printPayOpts.length === 0) { setPrintMsg({ t: tr("Pembayaran cetak sedang tidak tersedia. Hubungi CS.", { id: "Pembayaran cetak sedang tidak tersedia. Hubungi CS.", en: "Print payment is currently unavailable. Please contact staff." }), err: true }); setTimeout(() => setPrintMsg(null), 5000); setStep("main"); return; }
     return startQris(copies);
   }
   async function startQris(copies) {
@@ -135,7 +137,7 @@ export default function ResultScreen({ session, dispatch }) {
         if (st === "paid") { payRef.current++; setPay(null); return doPrint(copies, copies); } // doPrint kembali ke layar hasil
         if (st === "expired") break;
       }
-      if (payRef.current === ticket) setPay((p) => p && { ...p, error: "Waktu pembayaran habis." });
+      if (payRef.current === ticket) setPay((p) => p && { ...p, error: tr("Waktu pembayaran habis.", { id: "Waktu pembayaran habis.", en: "Payment time has expired." }) });
     } catch (e) {
       if (payRef.current === ticket) setPay((p) => p && { ...p, error: e.message });
     }
@@ -145,7 +147,7 @@ export default function ResultScreen({ session, dispatch }) {
   async function openAddPrint() {
     if (pcfg.price > 0) {
       const r = await getPrintRoom({ sessionId: session.sessionId });
-      if (r !== null && r < 1) { setPrintMsg({ t: "Batas cetak tercapai, cetak tambahan tidak tersedia." , err: true }); setTimeout(() => setPrintMsg(null), 5000); return; }
+      if (r !== null && r < 1) { setPrintMsg({ t: tr("Batas cetak tercapai, cetak tambahan tidak tersedia.", { id: "Batas cetak tercapai, cetak tambahan tidak tersedia.", en: "Print limit reached, extra prints are not available." }), err: true }); setTimeout(() => setPrintMsg(null), 5000); return; }
       setRoom(r);
     } else setRoom(null);
     setCopiesN(1); setStep("copies");
@@ -202,10 +204,10 @@ export default function ResultScreen({ session, dispatch }) {
               canvasWidth: template?.canvasWidth ?? 1200, canvasHeight: template?.canvasHeight ?? 1800,
               backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
               scale: tries[n], // kualitas selalu sama dengan render normal
-            }), n === 0 ? 45000 : 30000, "Render hasil terlalu lama");
+            }), n === 0 ? 45000 : 30000, tr("Render hasil terlalu lama", { id: "Render hasil terlalu lama", en: "Rendering took too long" }));
           } catch (e) { lastErr = e; diag("render-ulang", { percobaan: n + 1, skala: tries[n], err: e.message || String(e) }); }
         }
-        if (!composed && !cancelled) throw lastErr || new Error("Render hasil gagal");
+        if (!composed && !cancelled) throw lastErr || new Error(tr("Render hasil gagal", { id: "Render hasil gagal", en: "Rendering failed" }));
         if (cancelled) return;
         const cw = consumeComposeWarnings();
         setFinalImage(composed);
@@ -279,7 +281,7 @@ export default function ResultScreen({ session, dispatch }) {
         }
       } catch (err) {
         diag("hasil-gagal", err.message || String(err));
-        if (!cancelled) { setError(err.message || "Gagal menyiapkan hasil."); window.dispatchEvent(new CustomEvent("popsnap:result-error", { detail: err.message || "Gagal menyiapkan hasil." })); }
+        if (!cancelled) { setError(err.message || tr("Gagal menyiapkan hasil.", { id: "Gagal menyiapkan hasil.", en: "Failed to prepare your result." })); window.dispatchEvent(new CustomEvent("popsnap:result-error", { detail: err.message || "Gagal menyiapkan hasil." })); }
       } finally { if (!cancelled) setGenDone(true); }
     })();
     return () => { cancelled = true; };
@@ -292,7 +294,7 @@ export default function ResultScreen({ session, dispatch }) {
   // Live / GIF yang masih dibuat tampil sebagai tombol redup (menyusul) supaya tamu tahu keduanya akan ada, bukan "kadang tidak ada"
   const livePending = !live && animating && R.live;
   const gifPending = !gif && (animating || gifBusy) && R.gif && (session.photosForTemplate.filter((i) => i != null).length >= 2 || (R.gifAllTakes !== false && (session.shots ?? []).filter(Boolean).length >= 2));
-  const views = [["photo", "Foto"], ...(live ? [["live", "Live"]] : livePending ? [["live", "Live", true]] : []), ...(gif ? [["gif", "GIF"]] : gifPending ? [["gif", "GIF", true]] : [])];
+  const views = [["photo", tr("Foto", { id: "Foto", en: "Photo" })], ...(live ? [["live", "Live"]] : livePending ? [["live", "Live", true]] : []), ...(gif ? [["gif", "GIF"]] : gifPending ? [["gif", "GIF", true]] : [])];
   const activeView = views.some(([id]) => id === view) ? view : "photo";
   // Tampilan awal pilihan admin: pindah otomatis begitu tersedia, kecuali tamu sudah memilih sendiri
   useEffect(() => { if (!picked.current && (R.defaultView === "live" ? live : R.defaultView === "gif" ? gif : null)) setView(R.defaultView); // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,7 +314,7 @@ export default function ResultScreen({ session, dispatch }) {
     session.media?.kind === "video" ? (
       <video src={session.media.previewUrl} autoPlay loop muted playsInline controls style={{ ...fitStyle, borderRadius: 12 }} />
     ) : (
-      <img src={session.media?.previewUrl} alt="hasil" style={{ ...fitStyle, borderRadius: 12 }} />
+      <img src={session.media?.previewUrl} alt={tr("hasil", { id: "hasil", en: "result" })} style={{ ...fitStyle, borderRadius: 12 }} />
     )
   ) : activeView === "live" && live ? (
     live.kind === "video"
@@ -321,9 +323,9 @@ export default function ResultScreen({ session, dispatch }) {
   ) : activeView === "gif" && gif ? (
     <img src={gif.previewUrl} alt="GIF" style={fitStyle} />
   ) : finalImage ? (
-    <img src={finalImage} alt="hasil akhir" style={fitStyle} />
+    <img src={finalImage} alt={tr("hasil akhir", { id: "hasil akhir", en: "final result" })} style={fitStyle} />
   ) : (
-    <p style={{ color: "#9CA3AF", fontSize: U(28), textAlign: "center" }}>Merender hasil...</p>
+    <p style={{ color: "#9CA3AF", fontSize: U(28), textAlign: "center" }}>{tr("Merender hasil...", { id: "Merender hasil...", en: "Rendering your result..." })}</p>
   );
   // Foto: kotak 437x565, tepat di tengah kartu (foto 2:3 persis seperti desain, 378x565); mode lain boleh lebih besar
   const CW = P(1728, 1080, 1200); // lebar kanvas desain
@@ -375,7 +377,7 @@ export default function ResultScreen({ session, dispatch }) {
 
         {/* Judul */}
         {sharing.showLabels && !previewOnly && (
-          <div className="pay-title" style={{ left: U(P(X(858, 675), 202, PANEL.x + PANEL.w / 2 - 320)), top: U(P(164, 36, 250)), width: U(P(675, 675, 640)), height: U(P(67, 69)), fontSize: U(40) }}>SCAN HERE TO GET YOUR FILE</div>
+          <div className="pay-title" style={{ left: U(P(X(858, 675), 202, PANEL.x + PANEL.w / 2 - 320)), top: U(P(164, 36, 250)), width: U(P(675, 675, 640)), height: U(P(67, 69)), fontSize: U(40) }}>{tr("SCAN HERE TO GET YOUR FILE", { id: "PINDAI DI SINI UNTUK MENGAMBIL FILE ANDA", en: "SCAN HERE TO GET YOUR FILE" })}</div>
         )}
 
         {!previewOnly && (<>
@@ -385,17 +387,17 @@ export default function ResultScreen({ session, dispatch }) {
           {error ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: U(24), padding: `0 ${U(60)}` }}>
               <p style={{ margin: 0, fontWeight: 700, fontSize: U(30), color: "#B81C34" }}>{error}</p>
-              <button onClick={() => setAttempt((n) => n + 1)} className="strip-btn" style={{ width: U(260), height: U(64), fontSize: U(30) }}>Coba lagi</button>
+              <button onClick={() => setAttempt((n) => n + 1)} className="strip-btn" style={{ width: U(260), height: U(64), fontSize: U(30) }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
             </div>
           ) : hideQr ? (
-            <p style={{ margin: 0, fontWeight: 800, fontStyle: "italic", fontSize: U(38), color: "#55606E", padding: `0 ${U(60)}` }}>Waktu download sudah berakhir</p>
+            <p style={{ margin: 0, fontWeight: 800, fontStyle: "italic", fontSize: U(38), color: "#55606E", padding: `0 ${U(60)}` }}>{tr("Waktu download sudah berakhir", { id: "Waktu download sudah berakhir", en: "Download time has ended" })}</p>
           ) : qrUrl ? (
             <>
               <RoundedQR value={qrUrl} size={428} level="Q" rounded={sharing.qrStyle !== "square"} style={{ width: U(P(428, 380)), height: U(P(428, 380)) }} />
               {shareCode && <div style={{ fontFamily: '"Space Mono", monospace', fontWeight: 700, fontSize: U(P(34, 30)), letterSpacing: ".06em", color: "#181B23" }}>{shareCode}</div>}
             </>
           ) : (
-            <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", color: "#55606E" }}>Menyiapkan file...</p>
+            <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", color: "#55606E" }}>{tr("Menyiapkan file...", { id: "Menyiapkan file...", en: "Preparing your files..." })}</p>
           )}
         </div>
 
@@ -417,7 +419,7 @@ export default function ResultScreen({ session, dispatch }) {
         })()}
 
         {animating && (
-          <p style={{ left: U(previewOnly ? CW / 2 - 300 : PANEL.x), top: U(previewOnly ? belowY : P(1004, 1750, 1030)), margin: 0, fontSize: U(P(24, 22)), fontStyle: "italic", color: previewOnly ? "#fff" : "#55606E", width: U(previewOnly ? 600 : PANEL.w), textAlign: "center" }}>{previewOnly ? "Membuat video Live & GIF…" : "Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh."}</p>
+          <p style={{ left: U(previewOnly ? CW / 2 - 300 : PANEL.x), top: U(previewOnly ? belowY : P(1004, 1750, 1030)), margin: 0, fontSize: U(P(24, 22)), fontStyle: "italic", color: previewOnly ? "#fff" : "#55606E", width: U(previewOnly ? 600 : PANEL.w), textAlign: "center" }}>{previewOnly ? tr("Membuat video Live & GIF…", { id: "Membuat video Live & GIF…", en: "Making Live video & GIF…" }) : tr("Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", { id: "Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", en: "Making Live video & GIF… You can scan the QR now, files will follow on the download page." })}</p>
         )}
 
         {/* Tombol akhir (desain): Add Print (merah) + Finish (hijau) berdampingan di bawah QR */}
@@ -432,9 +434,9 @@ export default function ResultScreen({ session, dispatch }) {
           const x0 = cx - total / 2;
           return (<>
             {showAdd && <button type="button" className="strip-btn" onClick={() => (showRetry ? doPrint(owed, owed) : openAddPrint())}
-              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(showRetry ? fs - 8 : fs), background: "#E02843", color: "#fff" }}>{showRetry ? `Cetak ulang ${owed}×` : "Add Print"}</button>}
+              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(showRetry ? fs - 8 : fs), background: "#E02843", color: "#fff" }}>{showRetry ? tr("Cetak ulang {n}×", { id: "Cetak ulang {n}×", en: "Reprint {n}×" }, { n: owed }) : tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>}
             {showFin && <button type="button" className="strip-btn" onClick={() => dispatch({ type: "DONE" })}
-              style={{ left: U(x0 + (showAdd ? aw + gap : 0)), top: U(y), width: U(fw), height: U(bh), fontSize: U(fs), background: "#ABDBAB", color: "#565656" }}>Finish</button>}
+              style={{ left: U(x0 + (showAdd ? aw + gap : 0)), top: U(y), width: U(fw), height: U(bh), fontSize: U(fs), background: "#ABDBAB", color: "#565656" }}>{tr("Finish", { id: "Selesai", en: "Finish" })}</button>}
             {!printMsg && printWarn && <p style={{ left: U(cx - 300), top: U(y + bh + 14), width: U(600), margin: 0, textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: "#ffd0d0", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{printWarn}</p>}
             {staffWarn && <div role="status" style={{ position: "fixed", left: 10, bottom: 8, maxWidth: "60vw", fontSize: 13, color: "#ffe9a8", background: "rgba(0,0,0,.55)", padding: "4px 8px", borderRadius: 6, zIndex: 5, pointerEvents: "none" }}>⚠ Info staf: {staffWarn}</div>}
             {printMsg && <p style={{ left: U(cx - 300), top: U(y + bh + 14), width: U(600), margin: 0, textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: printMsg.err ? "#ffd0d0" : "#fff", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{printMsg.t}</p>}
@@ -449,7 +451,7 @@ export default function ResultScreen({ session, dispatch }) {
           const qrCx = PANEL.x + PANEL.w / 2, qrW = Math.min(820, 2 * (CW - qrCx) - 30, 2 * qrCx - 30), qrTop = P(885, 1676, 954) + P(69, 64) + 16;
           const slim = qrMode && shape !== "landscape";
           const OLD_OFF = "Koneksi internet sedang terputus. Foto Anda akan dikirim oleh tim kami lewat WhatsApp.";
-          const msg = offline ? (!sharing.offlineText || sharing.offlineText === OLD_OFF ? "Koneksi internet sedang terputus. Hasil foto akan kami kirim melalui WhatsApp." : sharing.offlineText) : (sharing.thanksText ?? "");
+          const msg = offline ? (!sharing.offlineText || sharing.offlineText === OLD_OFF ? tr("Koneksi internet sedang terputus. Hasil foto akan kami kirim melalui WhatsApp.", { id: "Koneksi internet sedang terputus. Hasil foto akan kami kirim melalui WhatsApp.", en: "The internet connection is down. We will send your photos via WhatsApp." }) : sharing.offlineText) : (sharing.thanksText ?? "");
           const msgEn = offline ? sharing.offlineTextEn : sharing.thanksTextEn;
           const shadow = "0 1px 3px rgba(0,0,0,.4)";
           return (
@@ -467,7 +469,7 @@ export default function ResultScreen({ session, dispatch }) {
         })()}
         {previewOnly && error && (
           <div style={{ left: U(CW / 2 - 300), top: U(belowY), width: U(600), textAlign: "center", color: "#fff", fontWeight: 700, fontSize: U(26) }}>
-            {error} <button onClick={() => setAttempt((n) => n + 1)} className="strip-btn" style={{ width: U(200), height: U(54), fontSize: U(26), marginLeft: U(12) }}>Coba lagi</button>
+            {error} <button onClick={() => setAttempt((n) => n + 1)} className="strip-btn" style={{ width: U(200), height: U(54), fontSize: U(26), marginLeft: U(12) }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
           </div>
         )}
         </>)}
@@ -481,15 +483,15 @@ export default function ResultScreen({ session, dispatch }) {
           const total = (pcfg.price || 0) * copiesN;
           return (<>
             <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
-            <div className="pay-title" style={{ left: U(x0 + (pw - (pw - 207)) / 2), top: U(y0 + 43), width: U(pw - 207), height: U(67), fontSize: U(40) }}>ADD PRINT</div>
+            <div className="pay-title" style={{ left: U(x0 + (pw - (pw - 207)) / 2), top: U(y0 + 43), width: U(pw - 207), height: U(67), fontSize: U(40) }}>{tr("ADD PRINT", { id: "TAMBAH CETAK", en: "ADD PRINT" })}</div>
             <div className="strip-tray" style={{ left: U(pillX), top: U(y0 + 138), width: U(pillW), height: U(120), borderRadius: U(60), display: "flex", alignItems: "center", justifyContent: "center", fontSize: U(110), fontWeight: 800, color: "#000" }}>{copiesN}</div>
-            <button type="button" className="strip-btn" aria-label="Kurangi" disabled={copiesN <= 1} onClick={() => setCopiesN((n) => Math.max(1, n - 1))} style={{ ...circle, left: U(pillX - 35), top: U(y0 + 168), opacity: copiesN <= 1 ? 0.55 : 1 }}>−</button>
-            <button type="button" className="strip-btn" aria-label="Tambah" disabled={copiesN >= maxN} onClick={() => setCopiesN((n) => Math.min(maxN, n + 1))} style={{ ...circle, left: U(pillX + pillW - 34), top: U(y0 + 168), opacity: copiesN >= maxN ? 0.55 : 1 }}>+</button>
+            <button type="button" className="strip-btn" aria-label={tr("Kurangi", { id: "Kurangi", en: "Decrease" })} disabled={copiesN <= 1} onClick={() => setCopiesN((n) => Math.max(1, n - 1))} style={{ ...circle, left: U(pillX - 35), top: U(y0 + 168), opacity: copiesN <= 1 ? 0.55 : 1 }}>−</button>
+            <button type="button" className="strip-btn" aria-label={tr("Tambah", { id: "Tambah", en: "Increase" })} disabled={copiesN >= maxN} onClick={() => setCopiesN((n) => Math.min(maxN, n + 1))} style={{ ...circle, left: U(pillX + pillW - 34), top: U(y0 + 168), opacity: copiesN >= maxN ? 0.55 : 1 }}>+</button>
             <p style={{ left: U(x0), top: U(y0 + 268), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>
-              {pcfg.price > 0 ? `${copiesN} lembar × Rp ${Number(pcfg.price).toLocaleString("id-ID")} = Rp ${Number(total).toLocaleString("id-ID")}` : "Gratis"}
+              {pcfg.price > 0 ? tr("{n} lembar × Rp {price} = Rp {total}", { id: "{n} lembar × Rp {price} = Rp {total}", en: "{n} sheets × Rp {price} = Rp {total}" }, { n: copiesN, price: Number(pcfg.price).toLocaleString("id-ID"), total: Number(total).toLocaleString("id-ID") }) : tr("Gratis", { id: "Gratis", en: "Free" })}
             </p>
-            <button type="button" className="strip-btn" onClick={() => addPrint(copiesN)} style={{ left: U(CW / 2 - 90), top: U(y0 + 368), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>NEXT</button>
-            <button type="button" onClick={() => setStep("main")} style={{ left: U(CW / 2 - 150), top: U(y0 + 368 + 63 + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>Kembali</button>
+            <button type="button" className="strip-btn" onClick={() => addPrint(copiesN)} style={{ left: U(CW / 2 - 90), top: U(y0 + 368), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
+            <button type="button" onClick={() => setStep("main")} style={{ left: U(CW / 2 - 150), top: U(y0 + 368 + 63 + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>{tr("Kembali", { id: "Kembali", en: "Back" })}</button>
           </>);
         })()}
 
@@ -499,19 +501,19 @@ export default function ResultScreen({ session, dispatch }) {
           const x0 = CW / 2 - pw / 2, y0 = CH / 2 - 197.5, total = (pcfg.price || 0) * chooseFor;
           return (<>
             <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
-            <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 30), width: U(pw - 104), height: U(67), fontSize: U(40) }}>CARA BAYAR</div>
-            <p style={{ left: U(x0), top: U(y0 + 108), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>{chooseFor} lembar = Rp {Number(total).toLocaleString("id-ID")}</p>
+            <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 30), width: U(pw - 104), height: U(67), fontSize: U(40) }}>{tr("CARA BAYAR", { id: "CARA BAYAR", en: "PAYMENT METHOD" })}</div>
+            <p style={{ left: U(x0), top: U(y0 + 108), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>{tr("{n} lembar = Rp {total}", { id: "{n} lembar = Rp {total}", en: "{n} sheets = Rp {total}" }, { n: chooseFor, total: Number(total).toLocaleString("id-ID") })}</p>
             <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); startQris(n); }} style={{ left: U(x0 + 60), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#E02843", color: "#fff" }}>QRIS</button>
-            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); setCashFor(n); }} style={{ left: U(x0 + pw / 2 + 30), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>TUNAI</button>
-            <button type="button" onClick={() => setChooseFor(null)} style={{ left: U(CW / 2 - 150), top: U(y0 + ph + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>Kembali</button>
+            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); setCashFor(n); }} style={{ left: U(x0 + pw / 2 + 30), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>{tr("TUNAI", { id: "TUNAI", en: "CASH" })}</button>
+            <button type="button" onClick={() => setChooseFor(null)} style={{ left: U(CW / 2 - 150), top: U(y0 + ph + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>{tr("Kembali", { id: "Kembali", en: "Back" })}</button>
           </>);
         })()}
 
         {/* ===== Add Print TUNAI: staf memasukkan PIN kasir sesudah menerima uang ===== */}
         {cashFor !== null && createPortal(
           <PinModal
-            title={`Tunai Rp ${Number((pcfg.price || 0) * cashFor).toLocaleString("id-ID")} untuk ${cashFor} lembar. Staf: masukkan PIN kasir setelah menerima uang`}
-            confirmLabel="Konfirmasi"
+            title={tr("Tunai Rp {amt} untuk {n} lembar. Staf: masukkan PIN kasir setelah menerima uang", { id: "Tunai Rp {amt} untuk {n} lembar. Staf: masukkan PIN kasir setelah menerima uang", en: "Cash Rp {amt} for {n} sheets. Staff: enter the cashier PIN after receiving the money" }, { amt: Number((pcfg.price || 0) * cashFor).toLocaleString("id-ID"), n: cashFor })}
+            confirmLabel={tr("Konfirmasi", { id: "Konfirmasi", en: "Confirm" })}
             idleCancelMs={120000}
             verify={async (pin) => { try { await confirmCashPrint({ copies: cashFor, sessionId: session.sessionId, pin }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }}
             onSuccess={() => { const n = cashFor; setCashFor(null); setStep("main"); doPrint(n, n); }}
@@ -523,7 +525,7 @@ export default function ResultScreen({ session, dispatch }) {
           const CH = P(1117, 1800, 1200), dy = CH / 2 - 558.5, px = CW / 2 - 324;
           const qrSize = 430;
           return (<>
-            <div className="pay-title" style={{ left: U(CW / 2 - 337.5), top: U(164 + dy), width: U(675), height: U(67), fontSize: U(40) }}>SCAN HERE TO PAY ADD PRINT</div>
+            <div className="pay-title" style={{ left: U(CW / 2 - 337.5), top: U(164 + dy), width: U(675), height: U(67), fontSize: U(40) }}>{tr("SCAN HERE TO PAY ADD PRINT", { id: "PINDAI DI SINI UNTUK BAYAR TAMBAH CETAK", en: "SCAN HERE TO PAY ADD PRINT" })}</div>
             <div className="strip-panel" style={{ left: U(px), top: U(257 + dy), width: U(648), height: U(596), borderRadius: 0 }} />
             <div className="strip-tray" style={{ left: U(px + 18), top: U(275 + dy), width: U(612), height: U(560), borderRadius: U(85), display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
               {pay.error ? (
@@ -533,13 +535,13 @@ export default function ResultScreen({ session, dispatch }) {
               ) : pay.qrString ? (
                 <div style={{ width: U(qrSize), height: U(qrSize) }}><QRCodeSVG value={pay.qrString} style={{ width: "100%", height: "100%" }} /></div>
               ) : (
-                <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", fontWeight: 700, color: "#55606E" }}>Menyiapkan QRIS…</p>
+                <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", fontWeight: 700, color: "#55606E" }}>{tr("Menyiapkan QRIS…", { id: "Menyiapkan QRIS…", en: "Preparing QRIS…" })}</p>
               )}
             </div>
-            <button type="button" className="strip-btn" onClick={() => { cancelPay(); setStep("copies"); }} style={{ left: U(CW / 2 - 330), top: U(885 + dy), width: U(297), height: U(69), fontSize: U(40), background: "#E02843", color: "#fff" }}>Add Print</button>
-            <button type="button" className="strip-btn" onClick={() => { cancelPay(); dispatch({ type: "DONE" }); }} style={{ left: U(CW / 2 + 70), top: U(885 + dy), width: U(260), height: U(69), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>Finish</button>
+            <button type="button" className="strip-btn" onClick={() => { cancelPay(); setStep("copies"); }} style={{ left: U(CW / 2 - 330), top: U(885 + dy), width: U(297), height: U(69), fontSize: U(40), background: "#E02843", color: "#fff" }}>{tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>
+            <button type="button" className="strip-btn" onClick={() => { cancelPay(); dispatch({ type: "DONE" }); }} style={{ left: U(CW / 2 + 70), top: U(885 + dy), width: U(260), height: U(69), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>{tr("Finish", { id: "Selesai", en: "Finish" })}</button>
             <p style={{ left: U(CW / 2 - Math.min(CW - 80, 1100) / 2), top: U(972 + dy), width: U(Math.min(CW - 80, 1100)), margin: 0, textAlign: "center", fontSize: U(26), fontStyle: "italic", fontWeight: 700, color: "#fff", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>
-              {pay.copies} salinan · Rp {Number(pay.amount).toLocaleString("id-ID")}{pay.error ? "" : ` · otomatis tercetak setelah lunas (${pay.left} dtk)`}
+              {tr("{n} salinan · Rp {amt}", { id: "{n} salinan · Rp {amt}", en: "{n} copies · Rp {amt}" }, { n: pay.copies, amt: Number(pay.amount).toLocaleString("id-ID") })}{pay.error ? "" : tr(" · otomatis tercetak setelah lunas ({left} dtk)", { id: " · otomatis tercetak setelah lunas ({left} dtk)", en: " · prints automatically once paid ({left} s)" }, { left: pay.left })}
             </p>
           </>);
         })()}

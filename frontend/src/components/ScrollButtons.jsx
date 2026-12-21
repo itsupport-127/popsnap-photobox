@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { ChevronUp, ChevronDown } from "lucide-react";
+import { useTr } from "../i18n";
 
 const U = (n) => `calc(var(--u) * ${n})`;
 
@@ -10,6 +11,7 @@ const U = (n) => `calc(var(--u) * ${n})`;
  * deps: ubah nilainya (mis. jumlah item) supaya status dihitung ulang.
  */
 export default function ScrollButtons({ scrollRef, up, down, track, size = 52, deps }) {
+  const tr = useTr();
   const [st, setSt] = useState({ canUp: false, canDown: false, thumb: 1, pos: 0 });
 
   useEffect(() => {
@@ -37,8 +39,8 @@ export default function ScrollButtons({ scrollRef, up, down, track, size = 52, d
   );
   return (
     <>
-      {btn(-1, up, st.canUp, ChevronUp, "Gulung ke atas")}
-      {btn(1, down, st.canDown, ChevronDown, "Gulung ke bawah")}
+      {btn(-1, up, st.canUp, ChevronUp, tr("Gulung ke atas", { id: "Gulung ke atas", en: "Scroll up" }))}
+      {btn(1, down, st.canDown, ChevronDown, tr("Gulung ke bawah", { id: "Gulung ke bawah", en: "Scroll down" }))}
       {track && (
         <div aria-hidden="true" style={{ left: U(track.left), top: U(track.top), width: U(8), height: U(track.height), borderRadius: 9999, background: "#D9D9D9", pointerEvents: "none" }}>
           <div style={{ position: "absolute", left: 0, width: "100%", borderRadius: 9999, background: "#E02843",

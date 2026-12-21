@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import appConfig from "../config/appConfig";
 import ReminderView, { builtinItems, fmtReminderTimer } from "../components/ReminderView";
+import { useTr } from "../i18n";
 
 /**
  * Layar pengingat — tampil SETELAH pembayaran dan SEBELUM sesi foto.
  * Lama tampil, teks, latar, logo, dan warna diatur di Admin > Pengaturan > Tampilan.
  */
 export default function ReminderScreen({ session, dispatch }) {
+  const tr = useTr();
   const s = appConfig.settings ?? {};
   const reminder = s.display?.reminder ?? { seconds: 8, items: [] };
   const { totalShots, maxRetakes } = appConfig.photoSession;
@@ -35,7 +37,7 @@ export default function ReminderScreen({ session, dispatch }) {
         items={items.length ? items : reminder.items}
         vars={vars}
         timerText={fmtReminderTimer(Math.max(0, left))}
-        hint={reminder.skippable ? "Ketuk layar untuk langsung mulai" : null}
+        hint={reminder.skippable ? tr("Ketuk layar untuk langsung mulai", { id: "Ketuk layar untuk langsung mulai", en: "Tap the screen to start now" }) : null}
       />
     </div>
   );

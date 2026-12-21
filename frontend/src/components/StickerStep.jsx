@@ -7,6 +7,7 @@ import { listStickers } from "../services/stickerService";
 import { trackPointerDrag } from "../utils/dragGesture";
 import ScrollButtons from "./ScrollButtons";
 import useShape from "../hooks/useShape";
+import { useTr } from "../i18n";
 
 // Satuan desain: 1 = 1px pada kanvas 1728x1117 (lihat .strip-screen di index.css)
 const U = (n) => `calc(var(--u) * ${n})`;
@@ -50,6 +51,7 @@ export function StickerStatic({ stickers = [] }) {
  *  - Kategori stiker (kalau admin membuatnya) tampil sebagai tab di atas daftar.
  */
 export default function StickerStep({ session, dispatch, photoAssignment, timerText, onBack, onFinish }) {
+  const tr = useTr();
   const shape = useShape();
   const L = LAYOUT[shape];
   const PREVIEW_BOX = L.preview, CELL = L.cell;
@@ -176,7 +178,7 @@ export default function StickerStep({ session, dispatch, photoAssignment, timerT
     <div className="kiosk-screen strip-screen h-full w-full overflow-hidden select-none" data-shape={shape}>
       <div className="absolute inset-0"><SesiDecor /></div>
       <div className="strip-stage">
-        <div className="pay-title" style={{ left: U(L.title.left), top: U(L.title.top), width: U(427), height: U(96), fontSize: U(60) }}>Add sticker</div>
+        <div className="pay-title" style={{ left: U(L.title.left), top: U(L.title.top), width: U(427), height: U(96), fontSize: U(60) }}>{tr("Add sticker", { id: "Tambah stiker", en: "Add sticker" })}</div>
         <div className="pay-timer" role="timer" style={{ left: U(L.timer.left), top: U(L.timer.top), width: U(161), height: U(40), fontSize: U(28) }}>{timerText}</div>
 
         {/* Kartu putih + garis pemisah */}
@@ -210,11 +212,11 @@ export default function StickerStep({ session, dispatch, photoAssignment, timerT
             {/* Tombol hapus & pegangan ukuran/putar: di lapisan tidak terpotong supaya tetap terlihat di tepi bingkai */}
             {stickers.filter((st) => st?.src && st.id === selected).map((st) => (
               <div key={`ctl-${st.id}`} style={{ position: "absolute", left: `${st.x}%`, top: `${st.y}%`, width: `${st.w}%`, aspectRatio: `${st.ar || 1}`, transform: `translate(-50%, -50%) rotate(${st.rot || 0}deg)`, pointerEvents: "none", zIndex: 9 }}>
-                <button type="button" aria-label="Hapus stiker" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); remove(st.id); }}
+                <button type="button" aria-label={tr("Hapus stiker", { id: "Hapus stiker", en: "Remove sticker" })} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); remove(st.id); }}
                   style={{ position: "absolute", left: 0, top: 0, width: U(36), height: U(36), transform: "translate(-50%, -50%)", borderRadius: "50%", background: "#E02843", border: "1px solid #000", display: "flex", alignItems: "center", justifyContent: "center", padding: 0, pointerEvents: "auto" }}>
                   <X color="#fff" strokeWidth={3.5} style={{ width: U(20), height: U(20) }} />
                 </button>
-                <div role="slider" aria-label="Ubah ukuran dan putar" onPointerDown={(e) => beginResize(e, st)}
+                <div role="slider" aria-label={tr("Ubah ukuran dan putar", { id: "Ubah ukuran dan putar", en: "Resize and rotate" })} onPointerDown={(e) => beginResize(e, st)}
                   style={{ position: "absolute", right: 0, bottom: 0, width: U(36), height: U(36), transform: "translate(50%, 50%)", borderRadius: "50%", background: "#fff", border: "2px solid #E02843", display: "flex", alignItems: "center", justifyContent: "center", cursor: "nwse-resize", touchAction: "none", pointerEvents: "auto" }}>
                   <RotateCw color="#E02843" strokeWidth={3} style={{ width: U(20), height: U(20) }} />
                 </div>
@@ -226,7 +228,7 @@ export default function StickerStep({ session, dispatch, photoAssignment, timerT
         {/* Tab kategori (hanya kalau admin membuat kategori) */}
         {showTabs && (
           <div style={{ left: U(L.tabs.left), top: U(tabTop), width: U(L.tabs.width), display: "flex", gap: U(10), flexWrap: "nowrap", overflowX: "auto", scrollbarWidth: "none" }}>
-            {[{ id: "all", label: "Semua" }, ...cats.map((c) => ({ id: c.id, label: c.label })), ...(lib?.uncategorized ? [{ id: "none", label: "Lainnya" }] : [])].map((c) => (
+            {[{ id: "all", label: tr("Semua", { id: "Semua", en: "All" }) }, ...cats.map((c) => ({ id: c.id, label: c.label })), ...(lib?.uncategorized ? [{ id: "none", label: tr("Lainnya", { id: "Lainnya", en: "Other" }) }] : [])].map((c) => (
               <button key={c.id} type="button" onClick={() => setCat(c.id)}
                 style={{ flex: "none", height: U(40), padding: `0 ${U(22)}`, borderRadius: 9999, border: "1px solid #000", fontSize: U(22), fontStyle: "italic", fontWeight: 700, background: cat === c.id ? "#E02843" : "#FFEAC5", color: cat === c.id ? "#fff" : "#000", whiteSpace: "nowrap" }}>
                 {c.label}
@@ -239,29 +241,29 @@ export default function StickerStep({ session, dispatch, photoAssignment, timerT
         <div ref={listRef} className="ed-list" style={{ touchAction: "pan-y", left: U(L.list.left), top: U(gridTop), width: U(L.list.width), height: U(L.list.bottom - gridTop), overflowY: "auto", overflowX: "hidden", scrollbarWidth: "none" }}>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${L.cols}, ${U(CELL)})`, columnGap: U(16), rowGap: U(20), padding: `${U(8)} ${U(16)}` }}>
             {shown.map((s) => (
-              <button key={s.id} type="button" title={s.name} aria-label={`Stiker ${s.name || ""}`} onClick={() => onTileClick(s)} onPointerDown={(e) => beginPaletteDrag(e, s)}
+              <button key={s.id} type="button" title={s.name} aria-label={tr("Stiker {name}", { id: "Stiker {name}", en: "Sticker {name}" }, { name: s.name || "" })} onClick={() => onTileClick(s)} onPointerDown={(e) => beginPaletteDrag(e, s)}
                 style={{ width: U(CELL), height: U(CELL), padding: U(4), border: 0, borderRadius: U(16), boxSizing: "border-box", touchAction: "none",
                   background: armed?.id === s.id ? "#FDE8EB" : "transparent", outline: armed?.id === s.id ? `${U(3)} solid #E02843` : "none" }}>
                 <img src={s.url} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} />
               </button>
             ))}
           </div>
-          {lib && shown.length === 0 && <p style={{ textAlign: "center", color: "#55606E", fontStyle: "italic", fontSize: U(26) }}>Belum ada stiker di kategori ini.</p>}
+          {lib && shown.length === 0 && <p style={{ textAlign: "center", color: "#55606E", fontStyle: "italic", fontSize: U(26) }}>{tr("Belum ada stiker di kategori ini.", { id: "Belum ada stiker di kategori ini.", en: "No stickers in this category yet." })}</p>}
         </div>
 
         <ScrollButtons scrollRef={listRef} deps={shown.length} size={46}
           up={{ left: L.scroll.x, top: gridTop }} down={{ left: L.scroll.x, top: L.scroll.downTop }} track={{ left: L.scroll.trackX, top: gridTop + 56, height: L.scroll.downTop - gridTop - 66 }} />
 
         <p style={{ left: U(L.hint.left), top: U(L.hint.top), width: U(L.hint.width), margin: 0, whiteSpace: "nowrap", fontSize: U(22), fontStyle: "italic", fontWeight: 600, color: "#55606E" }}>
-          {armed ? "Ketuk lokasi di foto untuk menaruh stiker" : "Seret stiker ke foto, atau ketuk stiker lalu ketuk lokasinya"}
+          {armed ? tr("Ketuk lokasi di foto untuk menaruh stiker", { id: "Ketuk lokasi di foto untuk menaruh stiker", en: "Tap a spot on the photo to place the sticker" }) : tr("Seret stiker ke foto, atau ketuk stiker lalu ketuk lokasinya", { id: "Seret stiker ke foto, atau ketuk stiker lalu ketuk lokasinya", en: "Drag a sticker onto the photo, or tap a sticker then tap a spot" })}
         </p>
 
         {/* Kembali (ke filter) & selesai */}
-        <button type="button" className="strip-btn" aria-label="Kembali" onClick={onBack}
+        <button type="button" className="strip-btn" aria-label={tr("Kembali", { id: "Kembali", en: "Back" })} onClick={onBack}
           style={{ left: U(L.back.left), top: U(L.back.top), width: U(97), height: U(97), padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <ChevronLeft color="#fff" strokeWidth={3.4} style={{ width: U(52), height: U(52) }} />
         </button>
-        <button type="button" className="strip-btn" aria-label="Selesai" onClick={onFinish}
+        <button type="button" className="strip-btn" aria-label={tr("Selesai", { id: "Selesai", en: "Done" })} onClick={onFinish}
           style={{ left: U(L.finish.left), top: U(L.finish.top), width: U(97), height: U(97), padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
           <Check color="#fff" strokeWidth={4} style={{ width: U(54), height: U(54) }} />
         </button>

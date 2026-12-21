@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { effectiveRotation } from "../utils/cameraRotation";
 import appConfig from "../config/appConfig";
+import { tr } from "../i18n";
 import { lookFilter } from "../utils/liveLook";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000";
@@ -82,7 +83,7 @@ export default function useCamera(orientation = "portrait", opts = {}) {
           else if (stalled && !hybrid && Date.now() - lastOpen > 6000) open(); // server melaporkan tidak ada frame baru: buka aliran baru
         } else {
           wasUp = false; if (hybrid) setDslrUp(false);
-          if (++fails >= 3) setError("Kamera DSLR belum terbaca. Cek Pengaturan > Kamera (penghubung kamera, kabel USB, kamera menyala).");
+          if (++fails >= 3) setError(tr("Kamera DSLR belum terbaca. Cek Pengaturan > Kamera (penghubung kamera, kabel USB, kamera menyala).", { id: "Kamera DSLR belum terbaca. Cek Pengaturan > Kamera (penghubung kamera, kabel USB, kamera menyala).", en: "DSLR camera not detected. Check Settings > Camera (camera connector, USB cable, camera powered on)." }));
         }
         await new Promise((r) => setTimeout(r, up ? 2500 : 1200));
       }
@@ -214,9 +215,9 @@ export default function useCamera(orientation = "portrait", opts = {}) {
       try {
         res = await fetch(`${API_BASE}/api/camera/dslr/capture`, { method: "POST", signal: ac.signal });
         data = await res.json().catch(() => ({}));
-      } catch (e) { throw new Error(e?.name === "AbortError" ? "Kamera tidak menjawab (timeout). Coba lagi." : e.message); }
+      } catch (e) { throw new Error(e?.name === "AbortError" ? tr("Kamera tidak menjawab (timeout). Coba lagi.", { id: "Kamera tidak menjawab (timeout). Coba lagi.", en: "The camera is not responding (timeout). Please try again." }) : e.message); }
       finally { clearTimeout(to); }
-      if (!res.ok || !data.image) throw new Error(data.error || "Gagal jepret dari kamera DSLR.");
+      if (!res.ok || !data.image) throw new Error(data.error || tr("Gagal jepret dari kamera DSLR.", { id: "Gagal jepret dari kamera DSLR.", en: "Failed to take a photo from the DSLR camera." }));
       return data.image;
     }
     const canvas = drawFrame(undefined, false, "shot");
