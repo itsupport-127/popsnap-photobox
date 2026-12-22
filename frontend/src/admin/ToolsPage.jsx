@@ -180,11 +180,11 @@ export default function ToolsPage() {
     const t = tpls.find((x) => x.id === tid);
     if (!t) { setRb((o) => ({ ...o, [key]: { err: "Pilih template dulu." } })); return; }
     // Folder yang sudah punya final.png: memilih template BERBEDA = ganti template (file lama diamankan di _asli, bisa dikembalikan); tanpa itu = hanya melengkapi yang kurang
-    const replaceMode = !opt.batch && !!s.hasFinal && !!pick[key] && pick[key] !== s.templateId;
+    const replaceMode = !opt.batch && !!s.hasFinal && ((!!pick[key] && pick[key] !== s.templateId) || (!!opt.force && !!s.templateId)); // opt.force = render ulang dengan template YANG SAMA (mis. hasil lama tanpa gambar template)
     const unknownTpl = !!s.hasFinal && !replaceMode && !s.templateId; // template sesi tidak tercatat: GIF dibuat polos dari semua foto
     let warnFoto = "";
     if (replaceMode && !s.idx) { const cnt = Math.max(1, photoSlotPlan(t.layers ?? []).count); if (s.shots.length > cnt) warnFoto = `\n\nPERHATIAN: sesi ini punya ${s.shots.length} foto, template baru ${cnt} slot, dan tidak ada catatan foto mana yang dipilih tamu. Dipakai ${cnt} foto pertama; periksa pratinjau dulu (kalau tamu pernah foto ulang, bisa berbeda dari hasil sebelumnya).`; }
-    if (replaceMode && !await confirmBox(`Ganti template sesi ini ke "${t.name}"?${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
+    if (replaceMode && !await confirmBox(`${opt.force ? `Render ulang sesi ini dengan template "${t.name}" (template sama)?` : `Ganti template sesi ini ke "${t.name}"?`}${warnFoto}\n\nfinal.png, print.jpg, dan GIF lama disimpan di folder "_asli" di dalam folder sesi dan bisa dikembalikan dengan tombol "Kembalikan ke template awal". Link/galeri yang sudah dikirim ke tamu tidak berubah.`)) return;
     setRb((o) => ({ ...o, [key]: { busy: true } }));
     try {
       const { url, extras, liveNote, count, videoUrl } = await renderSession({ s, t, replaceMode, unknownTpl, api: { photo: (f) => fetchUnfinishedPhoto(s.date, s.id, f), clip: (i) => fetchUnfinishedClip(s.date, s.id, i), settings: getAdminSettings } });
@@ -195,7 +195,7 @@ export default function ToolsPage() {
       if (unf?.manual) { await loadUnfinished(unf.manual); }
       else setUnf((u) => u && ({ ...u, sessions: u.sessions.map((x) => (x.date === s.date && x.id === s.id ? { ...x, hasFinal: true, templateId: replaceMode || !x.templateId ? t.id : x.templateId, replaced: x.replaced || replaceMode, has: { ...(x.has || {}), final: true, print: !!x.has?.print || madeSet.has("print.jpg"), gif: !!x.has?.gif || madeSet.has("session.gif"), gifplain: !!x.has?.gifplain || madeSet.has("gifplain.gif"), video: !!x.has?.video || madeSet.has("video.mp4"), live: !!x.has?.live || madeSet.has("live.gif") } } : x)) }));
       setRev((n) => n + 1);
-      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, made: r?.made || [], replaced: replaceMode, note: noteTxt } }));
+      setRb((o) => ({ ...o, [key]: { ok: true, folder: r?.folder, made: r?.made || [], replaced: replaceMode, forced: !!opt.force, note: noteTxt } }));
     } catch (e) { setRb((o) => ({ ...o, [key]: { err: e.message } })); }
   }
   async function cleanOldArchive() {
@@ -313,13 +313,16 @@ export default function ToolsPage() {
                 ) : (
                   <Btn onClick={() => rebuild(s)} disabled={!!st2?.busy || (s.hasFinal && miss.length === 0)}>{st2?.busy ? "Membuat…" : s.hasFinal ? (miss.length ? `Lengkapi yang kurang (${miss.join(", ")})` : "Semua file sudah lengkap") : "Buat ulang hasil"}</Btn>
                 )}
+                {!replaceMode && s.hasFinal && s.templateId && tpls.some((x) => x.id === s.templateId) && (
+                  <Btn onClick={() => rebuild(s, { force: true })} disabled={!!st2?.busy} title="Buat ulang final.png, print.jpg dan GIF dari foto asli dengan template ini. Untuk hasil lama yang tercetak tanpa gambar template. File lama disimpan di folder _asli.">{st2?.busy ? "Merender…" : "Render ulang (template sama)"}</Btn>
+                )}
                 {s.replaced && <Btn onClick={() => restore(s)} disabled={!!st2?.busy}>Kembalikan ke template awal{origId ? ` (${nameOf(origId)})` : ""}</Btn>}
               </div>
               {replaceMode && <p className="mt-1 text-[12px] text-[#55606E]">Pratinjau template baru ada di atas. File lama disimpan di folder "_asli" dan bisa dikembalikan. Link/galeri yang sudah dikirim ke tamu tidak berubah.</p>}
               {st2?.err && <p className="mt-2 text-[#B42318]">{st2.err}</p>}
               {st2?.ok && (
                 <div className="mt-2">
-                  <p className="text-[#067647]">{st2.restored ? "Dikembalikan ke template awal." : st2.replaced ? "Template diganti." : "Selesai."} {st2.made?.length ? <>File: <b>{st2.made.join(", ")}</b></> : "Tidak ada file baru (semua sudah lengkap)."}</p>
+                  <p className="text-[#067647]">{st2.restored ? "Dikembalikan ke template awal." : st2.forced ? "Dirender ulang dengan template yang sama." : st2.replaced ? "Template diganti." : "Selesai."} {st2.made?.length ? <>File: <b>{st2.made.join(", ")}</b></> : "Tidak ada file baru (semua sudah lengkap)."}</p>
                   {st2.note && <p className="text-[#B54708]">{st2.note}</p>}
                 </div>
               )}

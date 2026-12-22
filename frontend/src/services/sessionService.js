@@ -89,6 +89,19 @@ export function backupClip(sessionId, shotIdx, clip) {
 }
 
 /** Kirim hasil sesi FOTO (gambar akhir + semua foto mentah). Mengembalikan { downloadUrl, sessionId, uploadKey }. */
+function retryRawLater(bodies, sessionId, attempt = 1) {
+  if (attempt > 8) { console.error(`[upload] foto mentah sesi ${sessionId} tetap gagal setelah 8 percobaan ulang.`); return; }
+  setTimeout(async () => {
+    const left = [];
+    for (const body of bodies) {
+      try { const r = await fetch(`${API_BASE}/api/session/shots`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body.replace(/,"done":(true|false)\}$/, ',"done":false}') }); if (!r.ok) left.push(body); }
+      catch { left.push(body); }
+    }
+    if (left.length) retryRawLater(left, sessionId, attempt + 1);
+    else console.info(`[upload] foto mentah sesi ${sessionId} akhirnya terkirim (percobaan ulang ${attempt}).`);
+  }, 15000);
+}
+
 export async function uploadSession(session) {
   // Foto mentah ikut pilihan tamu: kalau memilih Mirror, file mentah yang diunduh juga terbalik seperti yang mereka lihat
   let shots = session.editorState?.mirror ? await Promise.all(session.shots.map(flipShot)) : session.shots;
@@ -118,7 +131,7 @@ export async function uploadSession(session) {
   if (!res.ok) throw new Error(data.error || `Gagal mengunggah hasil sesi (HTTP ${res.status}).`);
 
   const CHUNK = 12 * 1024 * 1024; // ~12 MB data URL per permintaan
-  let batch = [], size = 0, offset = 0, rawFailed = 0;
+  let batch = [], size = 0, offset = 0, rawFailed = 0; const failedBodies = [];
   const flush = async (last = false) => {
     if (!batch.length) return;
     const body = JSON.stringify({ sessionId: data.sessionId, key: data.uploadKey, offset, shots: batch, done: last && rawFailed === 0 });
@@ -127,7 +140,7 @@ export async function uploadSession(session) {
       try { const r = await fetch(`${API_BASE}/api/session/shots`, { method: "POST", headers: { "Content-Type": "application/json" }, body }); sent = r.ok; } catch { /* coba lagi */ }
       if (!sent) await new Promise((ok) => setTimeout(ok, 500 * (attempt + 1)));
     }
-    if (!sent) { rawFailed += batch.length; console.error(`[upload] ${batch.length} foto mentah GAGAL terkirim ke backend booth (sesi ${data.sessionId}). Hasil akhir tetap aman.`); }
+    if (!sent) { rawFailed += batch.length; failedBodies.push(body); console.error(`[upload] ${batch.length} foto mentah GAGAL terkirim ke backend booth (sesi ${data.sessionId}). Hasil akhir tetap aman.`); }
     offset += batch.length; batch = []; size = 0;
   };
   for (const shot of shots || []) {
@@ -135,6 +148,8 @@ export async function uploadSession(session) {
     batch.push(shot); size += String(shot).length;
   }
   await flush(true);
+  // Foto mentah yang gagal terkirim: dicoba lagi di latar (tiap 15 dtk, maks 8x) selama kunci unggah sesi masih berlaku. "done" dimatikan supaya salinan pengaman tetap ada.
+  if (failedBodies.length) retryRawLater(failedBodies, data.sessionId);
   // done=true hanya dikirim bila TIDAK ada kiriman yang gagal sebelumnya
   return rawFailed ? { ...data, rawFailed } : data; // rawFailed = jumlah foto mentah yang tidak sampai (hasil akhir tetap tersimpan)
 }
@@ -143,7 +158,18 @@ export async function uploadSession(session) {
  * Unggah GIF / boomerang / video (isi mentah). Tanpa `sessionId` = sesi baru (mode GIF/Boomerang/Video).
  * Dengan sessionId + uploadKey = tambahan GIF untuk sesi foto.
  */
-export async function uploadMedia(blob, kind, { sessionId, uploadKey, paymentMethod, orderNo, social } = {}) {
+/** Unggahan ke backend booth: ulangi sampai 3x (jeda 1 dtk, 2 dtk) kalau gagal sesaat (backend sibuk / jaringan lokal). */
+async function withRetry(fn, tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); } catch (e) { last = e; if (i < tries - 1) await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); }
+  }
+  throw last;
+}
+
+// Tanpa sessionId = membuat sesi BARU (mode GIF/Boomerang/Video): jangan diulang otomatis (bisa membuat sesi ganda kalau jawaban hilang)
+export function uploadMedia(...a) { return a[2]?.sessionId ? withRetry(() => uploadMediaOnce(...a)) : uploadMediaOnce(...a); }
+async function uploadMediaOnce(blob, kind, { sessionId, uploadKey, paymentMethod, orderNo, social } = {}) {
   const qs = new URLSearchParams({ kind });
   if (sessionId) { qs.set("sessionId", sessionId); qs.set("key", uploadKey ?? ""); }
   if (paymentMethod) qs.set("paymentMethod", paymentMethod);
@@ -160,7 +186,8 @@ export async function uploadMedia(blob, kind, { sessionId, uploadKey, paymentMet
 }
 
 /** Unggah klip mentah satu foto (Template Animasi). n = nomor foto mulai 1. */
-export async function uploadClip(blob, { sessionId, uploadKey, n }) {
+export function uploadClip(...a) { return withRetry(() => uploadClipOnce(...a)); }
+async function uploadClipOnce(blob, { sessionId, uploadKey, n }) {
   const qs = new URLSearchParams({ sessionId, key: uploadKey ?? "", n: String(n) });
   const res = await fetch(`${API_BASE}/api/session/clip?${qs}`, {
     method: "POST",
@@ -173,7 +200,8 @@ export async function uploadClip(blob, { sessionId, uploadKey, n }) {
 }
 
 /** Unggah video "Live" template (MP4 tidak didukung browser -> GIF bergerak). Disimpan sebagai klip nomor 0. */
-export async function uploadLive(blob, { sessionId, uploadKey }, extra = null) {
+export function uploadLive(...a) { return withRetry(() => uploadLiveOnce(...a)); }
+async function uploadLiveOnce(blob, { sessionId, uploadKey }, extra = null) {
   const qs = new URLSearchParams({ sessionId, key: uploadKey ?? "", ...(extra ? { extra } : { live: "1" }) });
   const res = await fetch(`${API_BASE}/api/session/clip?${qs}`, { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob });
   const data = await res.json().catch(() => ({}));

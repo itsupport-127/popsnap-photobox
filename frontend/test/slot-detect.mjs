@@ -1,6 +1,6 @@
 // node test/slot-detect.mjs : uji deteksi lubang foto pada gambar template sintetis
 import assert from "node:assert";
-import { detectHoles, mapToCanvas, growBox, twinNumbers, twinNumbersTB, twinChoices, slotInsertIndex, placeNewLayers } from "../src/admin/slotDetect.js";
+import { bleedSides, growBoxSides, detectHoles, mapToCanvas, growBox, twinNumbers, twinNumbersTB, twinChoices, slotInsertIndex, placeNewLayers } from "../src/admin/slotDetect.js";
 
 function img(w, h, fn) { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[(y * w + x) * 4 + 3] = fn(x, y) ? 0 : 255; return d; }
 const inRect = (r) => (x, y) => x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
@@ -142,3 +142,21 @@ console.log("ok  kembar atas-bawah (landscape bertumpuk), kiri-kanan tetap, 2x2 
   assert.strictEqual(twinNumbersTB(odd, 15), null, "ukuran beda bukan kembar");
 }
 console.log("ok  slot-detect: baris bergeser (test 7)");
+
+// 8) kolase 2x2 di kiri + 1 lubang tunggal di kanan (tinggi melintasi 2 baris): lubang tunggal = nomor TERAKHIR; di kiri = nomor PERTAMA
+{
+  const W8 = 1800, H8 = 1200;
+  const q = [[0, 0, 413, 600], [416, 0, 413, 600], [0, 602, 413, 598], [416, 602, 413, 598]], lone = [1120, 364, 380, 476];
+  let r8 = detectHoles(img(W8, H8, (x, y) => q.some((b) => inRect(b)(x, y)) || inRect(lone)(x, y)), W8, H8, { rotate: false });
+  assert.strictEqual(r8.length, 5);
+  assert(r8[4].xPct > 60 && r8[0].xPct < 1 && r8[3].xPct > 20 && r8[3].xPct < 30, "tunggal kanan = terakhir");
+  const lq = q.map(([x, y, w, h]) => [x + 1000, y, w, h]), lone2 = [100, 364, 380, 476];
+  r8 = detectHoles(img(W8 + 600, H8, (x, y) => lq.some((b) => inRect(b)(x, y)) || inRect(lone2)(x, y)), W8 + 600, H8, { rotate: false });
+  assert(r8[0].xPct < 10 && r8[1].xPct > 30, "tunggal kiri = pertama");
+  // bleed: celah sempit antar kotak dibatasi setengah celah; sisi bebas dapat bleed penuh
+  const bs = r8.slice(1).map((b) => ({ xPct: b.xPct, yPct: b.yPct, widthPct: b.widthPct, heightPct: b.heightPct }));
+  const sd = bleedSides(bs, 0.8, 0.8), g = growBoxSides(bs[0], sd[0]);
+  assert(g.xPct + g.widthPct <= bs[1].xPct + bs[1].widthPct, "tidak menumpuk");
+  assert(g.xPct + g.widthPct < bs[1].xPct + 0.01, "tidak menembus tetangga");
+}
+console.log("ok  slot-detect: lubang tunggal + bleed celah sempit (test 8)");

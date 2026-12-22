@@ -29,6 +29,8 @@ import { applyLut, loadLut } from "./lut";
  * @param {Array} params.layers - array layer, urutan index = urutan depan-belakang
  * @param {Array<string>} params.photos - dataURL foto terpilih. Foto ke-n mengisi slot dengan NOMOR foto terkecil ke-n
  *        (slot hasil Copy yang bernomor sama menampilkan foto yang sama) — lihat utils/templatePhotos.js
+ * @param {boolean} [params.strictImages=true] - true: gambar template/bingkai yang gagal dimuat menggagalkan render (supaya dicoba ulang).
+ *        false: gambar itu DILEWATI dan dicatat sebagai peringatan (consumeComposeWarnings) — dipakai sebagai upaya terakhir supaya tamu tetap dapat hasil.
  * @param {object} params.editorState - { filter, mirror } — cuma berlaku ke layer "photo-slot"
  * @returns {Promise<string>} dataURL hasil akhir (PNG)
  */
@@ -36,7 +38,7 @@ let composeWarnings = [];
 /** Peringatan dari composeImage terakhir (mis. filter gagal dimuat); dibaca sekali lalu dikosongkan. */
 export function consumeComposeWarnings() { const w = composeWarnings; composeWarnings = []; return w; }
 
-export async function composeImage({ canvasWidth, canvasHeight, layers = [], photos = [], editorState = { filter: "none", mirror: false }, backgroundColor = "#ffffff", scale = 1 }) {
+export async function composeImage({ canvasWidth, canvasHeight, layers = [], photos = [], editorState = { filter: "none", mirror: false }, backgroundColor = "#ffffff", scale = 1, strictImages = true }) {
   // scale = kelipatan resolusi hasil (2 -> 2400x3600 untuk template 1200x1800). Semua layer tetap digambar dalam satuan template
   // (posisi, ukuran, huruf, garis tepi ikut membesar), tapi FOTO diperkecil ke ukuran slot yang sebenarnya -> foto jauh lebih tajam.
   const sc = Math.max(1, Math.min(4, Number(scale) || 1), 1);
@@ -57,7 +59,7 @@ export async function composeImage({ canvasWidth, canvasHeight, layers = [], pho
     return photo ? loadImage(photo) : null;
   };
   const adjFor = (layer) => editorState.adjust?.[plan.indexByLayer.get(layer.id)];
-  for (const layer of layers) await drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px);
+  for (const layer of layers) await drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px, strictImages);
   await drawStickers(ctx, editorState, canvasWidth, canvasHeight);
 
   return canvas.toDataURL("image/png");
@@ -65,7 +67,7 @@ export async function composeImage({ canvasWidth, canvasHeight, layers = [], pho
 
 
 /** Render SATU layer (gambar / slot foto / shape / teks) ke ctx. `photoFor(layer)` -> gambar/canvas untuk slot foto (atau null). */
-async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px = 1) {
+async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, photoFor, adjFor, px = 1, strictImages = true) {
   if (layer.visible === false) return; // layer disembunyikan (ikon mata) di Template Editor
   const x = (layer.xPct / 100) * canvasWidth;
   const y = (layer.yPct / 100) * canvasHeight;
@@ -162,7 +164,10 @@ async function drawLayer(ctx, layer, canvasWidth, canvasHeight, editorState, pho
     console.error(`[composeImage] Gagal render layer ${layer.type} (${layer.id}):`, err.message);
     // Gambar template (bingkai / latar) yang gagal dimuat TIDAK boleh diam-diam hilang dari hasil: gagalkan render supaya dicoba lagi,
     // bukan mencetak foto tanpa bingkai. Layer lain (teks, foto, dll.) tetap dilewati seperti semula.
-    if (layer.type === "image" && layer.imageUrl) { ctx.restore(); throw err; }
+    if (layer.type === "image" && layer.imageUrl) {
+      if (strictImages) { ctx.restore(); err.templateImage = true; throw err; }
+      composeWarnings.push(`Gambar template "${layer.name || layer.id || "tanpa nama"}" tidak bisa dimuat (file hilang?), hasil tercetak TANPA gambar itu. Periksa template di Admin.`);
+    }
   }
 
   ctx.restore();
@@ -346,7 +351,7 @@ async function loadImage(src, timeoutMs = 30000) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
     try {
-      const u = i === 0 || /^(data|blob):/.test(src) ? src : src + (src.includes("?") ? "&" : "?") + "_r=" + i;
+      const u = i === 0 || /^(data|blob):/.test(src) || !src.includes("/uploads/") ? src : src + (src.includes("?") ? "&" : "?") + "_r=" + i;
       return await loadImageOnce(u, i === 0 ? timeoutMs : Math.min(timeoutMs, 15000));
     } catch (e) { lastErr = e; if (i < 2) await new Promise((r) => setTimeout(r, 400 * (i + 1))); }
   }

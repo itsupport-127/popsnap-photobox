@@ -11,7 +11,7 @@ import {
 import { can } from "../services/authService";
 import { API_BASE, getPublicSettings } from "../services/settingsService";
 import { guessPaperFromImage } from "./paperGuess";
-import { detectHoles, mapToCanvas, growBox, twinChoices, placeNewLayers } from "./slotDetect";
+import { detectHoles, mapToCanvas, growBox, bleedSides, growBoxSides, twinChoices, placeNewLayers } from "./slotDetect";
 import { LayerContent, LayerBox, layerBoxStyle, containerStyle, DEFAULT_SHADOW } from "../components/TemplatePreview";
 import { photoSlotPlan } from "../utils/templatePhotos";
 import TemplatePicker from "./TemplatePicker";
@@ -367,7 +367,9 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
         extraFrom = pickExtra;
       }
       const numOf = (i) => { const b = base(i); if (!wrapped || b <= maxShots) return b; return extraFrom === "seq" ? ((b - 1) % maxShots) + 1 : Math.min(Number(extraFrom), maxShots); };
-      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBox(mapToCanvas(hb, src), bleed, d.meta.canvasWidth, d.meta.canvasHeight, !!hb.rotation), rotation: hb.rotation || 0, type: "photo-slot", shapeKind: "rectangle", photoOrder: numOf(i), name: `Photo ${numOf(i)}` }));
+      const mapped = holes.map((hb) => mapToCanvas(hb, src));
+      const sides = bleedSides(mapped, (bleed / d.meta.canvasWidth) * 100, (bleed / d.meta.canvasHeight) * 100); // celah sempit antar lubang: bleed dibatasi supaya foto tetangga tidak menumpuk
+      const slots = holes.map((hb, i) => ({ ...baseBox(1, 1), ...growBoxSides(mapped[i], sides[i], !!hb.rotation), rotation: hb.rotation || 0, type: "photo-slot", shapeKind: "rectangle", photoOrder: numOf(i), name: `Photo ${numOf(i)}` }));
       mutateLayers((ls) => {
         const rest = ls.filter((l) => l.type !== "photo-slot");
         const at = Math.max(0, rest.findIndex((l) => l.id === src.id));

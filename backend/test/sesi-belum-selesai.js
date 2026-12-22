@@ -119,9 +119,19 @@ mk("TEST-1", { "tangkapan/foto-1.jpg": "A" });
     const kur = (await j("/api/session/unfinished?days=14", null, tok)).body.sessions.find((x) => x.id === "S-KURANG");
     assert.ok(kur && kur.hasFinal && kur.incomplete, "kurang GIF terdeteksi");
     fs.writeFileSync(path.join(OUT, today, "S-KURANG", "session.gif"), "GIF89a-z");
+    // gaya GIF bawaan "Keduanya": GIF polos juga wajib ada, baru dianggap utuh
+    assert.ok((await j("/api/session/unfinished?days=14", null, tok)).body.sessions.find((x) => x.id === "S-KURANG")?.incomplete, "kurang GIF polos terdeteksi");
+    fs.writeFileSync(path.join(OUT, today, "S-KURANG", "gifplain.gif"), "GIF89a-p");
+    // klip Live masih tersimpan tapi video belum ada -> kurang; setelah ada -> utuh
+    fs.mkdirSync(path.join(OUT, today, "S-KURANG", "tangkapan", "klip-1"), { recursive: true });
+    fs.writeFileSync(path.join(OUT, today, "S-KURANG", "tangkapan", "klip-1", "meta.json"), "{}");
+    assert.ok((await j("/api/session/unfinished?days=14", null, tok)).body.sessions.find((x) => x.id === "S-KURANG")?.incomplete, "kurang video Live terdeteksi");
+    fs.writeFileSync(path.join(OUT, today, "S-KURANG", "video.mp4"), "MP4");
     assert.ok(!(await j("/api/session/unfinished?days=14", null, tok)).body.sessions.some((x) => x.id === "S-KURANG"), "lengkap -> hilang dari daftar");
     // penyelesaian otomatis (kiosk): mati secara bawaan; kalau aktif hanya melengkapi, tidak pernah mengganti template
-    const kl = await fetch(B + "/api/kiosk/auto-complete/list"); assert.deepStrictEqual(await kl.json(), { enabled: false, sessions: [] }, "bawaan mati");
+    assert.strictEqual((await j("/api/settings", null, tok)).body.general.autoComplete, true, "bawaan: penyelesaian otomatis menyala");
+    await j("/api/settings", { general: { autoComplete: false } }, tok, "PUT");
+    const kl = await fetch(B + "/api/kiosk/auto-complete/list"); assert.deepStrictEqual(await kl.json(), { enabled: false, sessions: [] }, "saat dimatikan: kosong");
     assert.strictEqual((await fetch(B + "/api/kiosk/auto-complete/photo?date=" + today + "&id=S-HILANG&file=final.png")).status, 403, "foto ditolak saat mati");
     assert.strictEqual((await fetch(B + "/api/kiosk/auto-complete/rebuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today, id: "S-GANTI", replace: true, image: png }) })).status, 403, "rebuild ditolak saat mati");
     await j("/api/settings", { general: { autoComplete: true, autoCompleteIdleMin: 2 } }, tok, "PUT");

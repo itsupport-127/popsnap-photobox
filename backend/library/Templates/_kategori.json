@@ -4,39 +4,39 @@
   "rows": [
     {
       "id": "strip2",
-      "label": "2 Photo Strips",
+      "label": "Photo Strips",
       "sort": 0,
-      "subtitle": "you will get 2× photo strips",
-      "slot_fill": null,
       "icon": null,
-      "icon_white": 1
+      "icon_white": 1,
+      "subtitle": "you will get 2× photo strips",
+      "slot_fill": null
     },
     {
       "id": "print4r",
-      "label": "1 4R",
+      "label": "4R",
       "sort": 1,
-      "subtitle": null,
-      "slot_fill": null,
       "icon": null,
-      "icon_white": 1
+      "icon_white": 1,
+      "subtitle": "you will get 1x 4R",
+      "slot_fill": null
     },
     {
       "id": "custom",
       "label": "Custom",
       "sort": 2,
-      "subtitle": null,
-      "slot_fill": null,
       "icon": null,
-      "icon_white": 1
+      "icon_white": 1,
+      "subtitle": "you will get 1x custom template",
+      "slot_fill": null
     },
     {
       "id": "personalize",
-      "label": "Personalize Template",
+      "label": "Celebration Package",
       "sort": 3,
-      "subtitle": null,
-      "slot_fill": null,
       "icon": null,
-      "icon_white": 1
+      "icon_white": 1,
+      "subtitle": "you will get 1x celebration package template",
+      "slot_fill": null
     }
   ]
 }

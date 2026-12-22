@@ -33,7 +33,7 @@ const DEFAULTS = {
     mirrorDefault: "camera", // pilihan awal Mirror untuk tamu: camera (ikut Admin > Kamera > Mirror Image) | on | off
     mirrorChoice: true,    // false = tombol Mirror / No Mirror disembunyikan (tamu tidak bisa memilih, pakai pilihan awal)
     clipBackup: true,     // simpan klip live tiap foto ke disk saat jepret (supaya Video Live bisa dibuat ulang kalau aplikasi mati); dihapus saat sesi selesai normal
-    autoComplete: false,  // booth menganggur (layar awal, tanpa tamu) otomatis melengkapi hasil sesi yang belum jadi / GIF-nya kurang
+    autoComplete: true,  // booth menganggur (layar awal, tanpa tamu) otomatis melengkapi hasil sesi yang belum jadi / GIF-nya kurang
     autoCompleteIdleMin: 5, // menit menganggur sebelum mulai (1–60)
     eventFolder: true,    // salinan per event: <folder hasil>/_EVENT/<Nama event>/... (hard link, tanpa memakan ruang dobel)
     uploadsDays: 7,       // lama file di folder uploads (link QR / unduh) disimpan: hari; 0 = tak terbatas (tidak dihapus otomatis)
@@ -160,7 +160,7 @@ const DEFAULTS = {
   // ---- PENGATURAN MODE ----
   gif: { frames: 4, frameDelayMs: 600, width: 600 },
   // ---- HASIL AKHIR: tampilan apa saja yang dibuat & tombol di bawah template (Foto selalu ada) ----
-  result: { live: true, gif: true, defaultView: "photo", gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true, loadingOn: true, loadingMinSec: 3, loadingMaxSec: 20 }, // loading* = layar tunggu sebelum hasil // gifStyle: template | plain | both
+  result: { live: true, gif: true, defaultView: "photo", gifStyle: "both", gifHoldMs: 1800, gifAllTakes: true, loadingOn: true, loadingMinSec: 3, loadingMaxSec: 45 }, // loading* = layar tunggu sebelum hasil // gifStyle: template | plain | both
   // ---- TEMPLATE ANIMASI: tiap jepretan merekam klip pendek (siap-siap -> cekrek -> reaksi), lalu dipasang ke slot template jadi GIF gerak ----
   // Hanya berlaku untuk template yang saklar "Template animasi"-nya dinyalakan di Template Editor.
   animated: {
@@ -516,7 +516,7 @@ function update(patch) {
       gifAllTakes: bool(r.gifAllTakes, cr.gifAllTakes ?? true),
       loadingOn: bool(r.loadingOn, cr.loadingOn ?? true),
       loadingMinSec: num(r.loadingMinSec, 0, 15, cr.loadingMinSec ?? 3),
-      loadingMaxSec: Math.max(num(r.loadingMaxSec, 5, 90, cr.loadingMaxSec ?? 20), num(r.loadingMinSec, 0, 15, cr.loadingMinSec ?? 3)),
+      loadingMaxSec: Math.max(num(r.loadingMaxSec, 5, 90, cr.loadingMaxSec ?? 45), num(r.loadingMinSec, 0, 15, cr.loadingMinSec ?? 3)),
     };
   }
   if (isObj(p.animated)) {

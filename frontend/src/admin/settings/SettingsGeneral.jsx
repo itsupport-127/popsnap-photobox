@@ -159,7 +159,7 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
           {T("5. Check your photos & Retake", "Layar setelah semua foto diambil (tombol Retake & NEXT). Habis = lanjut ke Editor.", ["session", "timers", "review"], tm.review ?? 300, 10, 1800)}
           {T("6. Editor", "Pilih foto ke bingkai, filter, stiker. Habis = foto terisi otomatis lalu lanjut.", ["session", "timers", "editor"], tm.editor, 30, 1800)}
           {T("7. Layar tunggu hasil (minimal)", "Supaya layar tidak berkedip kalau hasil sudah siap cepat. 0-15.", ["result", "loadingMinSec"], rs.loadingMinSec ?? 3, 0, 15)}
-          {T("↳ Layar tunggu hasil (maksimal)", "Lewat batas ini hasil tetap tampil. 5-90.", ["result", "loadingMaxSec"], rs.loadingMaxSec ?? 20, 5, 90)}
+          {T("↳ Layar tunggu hasil (maksimal)", "Lewat batas ini hasil tetap tampil. 5-90. Disarankan 45 (PC lambat 60).", ["result", "loadingMaxSec"], rs.loadingMaxSec ?? 45, 5, 90)}
           {T("8. Layar Hasil / QR", "Habis = kembali ke layar Start. 0 = tidak otomatis.", ["session", "timers", "downloadQr"], tm.downloadQr, 0, 900)}
         </Card>);
       })()}
@@ -172,7 +172,7 @@ export default function SettingsGeneral({ s, set, pin, setPin, outputDir, only }
         <Row label="Folder hasil per event" hint="Saat ada event berjalan, hasil setiap sesi juga muncul di <folder hasil>\_EVENT\<Nama event>\<tanggal>_<sesi>\ supaya mudah diserahkan ke klien. Berupa tautan ke file yang sama (tidak memakan ruang dobel); arsip biasa per tanggal tidak berubah.">
           <Check checked={g.eventFolder !== false} onChange={(v) => set(["general", "eventFolder"], v)} label="Buat folder per event" />
         </Row>
-        <Row label="Lengkapi hasil otomatis saat booth menganggur" hint="Kalau ada sesi yang hasil akhirnya belum jadi (aplikasi mati / render gagal) atau GIF-nya belum ada, booth melengkapinya sendiri dari foto yang tersimpan — hanya saat layar awal tanpa tamu, dan berhenti begitu tamu mulai. Hanya melengkapi, tidak pernah mengganti template atau menimpa file. Memakai CPU booth: coba dulu di PC yang kuat.">
+        <Row label="Lengkapi hasil otomatis saat booth menganggur" hint="Kalau ada sesi yang hasil akhirnya belum jadi (aplikasi mati / render gagal) atau GIF / GIF polos / video Live-nya belum ada (3 hari terakhir), booth melengkapinya sendiri dari foto yang tersimpan — hanya saat layar awal tanpa tamu, dan berhenti begitu tamu mulai. Hanya melengkapi, tidak pernah mengganti template atau menimpa file. Disarankan MENYALA di semua studio (jaring pengaman supaya hasil utuh). Memakai CPU booth hanya saat menganggur; kalau terasa berat di PC lemah, naikkan menit menganggur.">
           <div className="flex flex-wrap items-center gap-3">
             <Check checked={g.autoComplete === true} onChange={(v) => set(["general", "autoComplete"], v)} label="Aktifkan" />
             {g.autoComplete === true && <div className="flex items-center gap-2 text-[13px]">mulai setelah menganggur <div className="w-20"><NumInput value={g.autoCompleteIdleMin ?? 5} min={1} onCommit={(v) => set(["general", "autoCompleteIdleMin"], Math.min(60, Math.max(1, v)))} /></div> menit</div>}

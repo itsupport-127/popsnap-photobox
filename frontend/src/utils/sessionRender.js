@@ -56,7 +56,7 @@ export async function renderSession({ s, t, replaceMode = false, unknownTpl = fa
   // GIF: ikut Pengaturan > GIF & Video > Hasil Akhir > "Gaya GIF" (sama dengan layar hasil): template = foto muncul satu per satu DI DALAM template
   // (session.gif), plain = hanya foto bergantian (session.gif), both = keduanya (session.gif di dalam template + gifplain.gif polos).
   // Template 1 slot: GIF polos dari semua jepretan (kalau ada >= 2 dan "GIF dari semua jepretan" tidak dimatikan).
-  let R = { gif: true, gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true }, G = {};
+  let R = { gif: true, gifStyle: "both", gifHoldMs: 1800, gifAllTakes: true }, G = {};
   try { const st = await api.settings(); R = { ...R, ...(st.result || {}) }; G = st.gif || {}; } catch { /* pakai bawaan */ }
   const gifW = G.width ?? 480, delay = G.frameDelayMs ?? 600;
   const fromAll = unknownTpl ? s.shots.length >= 2 : use.length < 2 && R.gifAllTakes !== false && s.shots.length >= 2;

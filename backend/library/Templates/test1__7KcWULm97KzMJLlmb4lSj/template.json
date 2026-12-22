@@ -1,0 +1,24 @@
+{
+  "format": "popsnap-library-template",
+  "version": 1,
+  "savedAt": "2026-12-21T09:35:16.857Z",
+  "row": {
+    "id": "7KcWULm97KzMJLlmb4lSj",
+    "name": "test1",
+    "category": "strip2",
+    "background_url": "",
+    "canvas_width": 1800,
+    "canvas_height": 1200,
+    "slots": "[]",
+    "created_at": "2026-12-21 09:35:08",
+    "price": 25000,
+    "foreground_url": null,
+    "layers": "[{\"id\":\"bf26f5e8-f84a-4260-ad2a-930e718dc6ca\",\"xPct\":0,\"yPct\":0,\"widthPct\":23.11111111111111,\"heightPct\":50,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":1,\"name\":\"Photo 1\"},{\"id\":\"a67aba29-a122-439f-a074-545b3343e61b\",\"xPct\":23.11111111111111,\"yPct\":0,\"widthPct\":23.533333333333335,\"heightPct\":50,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":2,\"name\":\"Photo 2\"},{\"id\":\"dfb2b6d5-81be-4aaf-a828-a5740fa82d8a\",\"xPct\":0,\"yPct\":50,\"widthPct\":23.11111111111111,\"heightPct\":50,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":3,\"name\":\"Photo 3\"},{\"id\":\"5d1a6c0f-6a25-409b-95b5-d99f194c56fb\",\"xPct\":23.11111111111111,\"yPct\":50,\"widthPct\":23.533333333333335,\"heightPct\":50,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":4,\"name\":\"Photo 4\"},{\"id\":\"255168c1-ea35-434d-b9da-aae8f9c37552\",\"xPct\":61.91111111111112,\"yPct\":29.49801324503311,\"widthPct\":22.288888888888884,\"heightPct\":41.003973509933786,\"rotation\":0,\"visible\":true,\"locked\":false,\"type\":\"photo-slot\",\"shapeKind\":\"rectangle\",\"photoOrder\":5,\"name\":\"Photo 5\"},{\"visible\":true,\"locked\":false,\"id\":\"Osn6FV66HedMkMHQQ_cwv\",\"type\":\"image\",\"name\":\"Background\",\"imageUrl\":\"/uploads/9b3cfefe006a2ce2b4da0c3f2140c9e1.png\",\"xPct\":0,\"yPct\":0,\"widthPct\":100,\"heightPct\":100,\"rotation\":0}]",
+    "background_color": "#ffffff",
+    "paper_size": "4x6",
+    "orientation": "landscape",
+    "dpi": 300,
+    "favorite": 0,
+    "animated": 0
+  }
+}

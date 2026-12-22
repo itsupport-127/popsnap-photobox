@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import TemplatePreview from "./TemplatePreview";
 import appConfig from "../config/appConfig";
 import { useTr } from "../i18n";
@@ -27,11 +28,12 @@ export default function TemplateGallery({ groups, selectedId, onPick, onClose, t
     background: active ? "#FDB533" : "#FFEAC5", color: "#181B23", border: "1px solid #000", borderRadius: 9999,
     fontWeight: 800, padding: "0.5em 1.1em", fontSize: "clamp(13px, 2.2vh, 24px)", whiteSpace: "nowrap", cursor: "pointer",
   });
-  return (
+  // Portal ke body: di layar "dalam kategori" galeri berada di dalam panggung (transform) sehingga fixed/inset-0 hanya selebar panggung -> bayangan & latar terpotong
+  return createPortal(
     <>
     <style>{CSS}</style>
-    <div className="absolute inset-0 z-40 flex items-center justify-center p-[3vmin] bg-black/[.14] tg-fade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true">
-      <div className="tg-pop flex flex-col w-full h-full max-w-[1500px] bg-white rounded-[3vmin] overflow-hidden" style={{ boxShadow: "0 1px 2px rgba(16,24,40,.10), 0 10px 24px -6px rgba(16,24,40,.30), 0 28px 56px -14px rgba(16,24,40,.30), 0 0 0 1px rgba(16,24,40,.06)" }}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-[2.5vmin] bg-black/[.18] tg-fade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true">
+      <div className="tg-pop flex flex-col w-full h-full max-w-[1800px] bg-white rounded-[3vmin] overflow-hidden" style={{ boxShadow: "0 0 0 1px rgba(16,24,40,.08), 0 0 22px rgba(16,24,40,.20), 0 14px 36px -4px rgba(16,24,40,.32), 0 0 0 1px rgba(16,24,40,.06)" }}>
         <div className="flex items-center gap-[1.5vmin] px-[3vmin] py-[2vmin] bg-[#FDB533] border-b border-black">
           <h2 className="font-extrabold text-[#181B23] shrink-0" style={{ fontSize: "clamp(16px, 3vh, 34px)" }}>{title}</h2>
           {multi && (
@@ -65,11 +67,12 @@ export default function TemplateGallery({ groups, selectedId, onPick, onClose, t
             </div>
           )}
         </div>
-        <div className="flex justify-center py-[1.8vmin] border-t border-[#D5DCE4] bg-[#F4F7FA]">
+        <div className="flex justify-center py-[2.6vmin] border-t border-[#D5DCE4] bg-[#F4F7FA]">
           <button type="button" onClick={onClose} className="rounded-full border border-black font-extrabold italic" style={{ background: "var(--red)", color: "rgb(var(--pop-on-pink))", padding: "0.6em 2.4em", fontSize: "clamp(14px, 2.6vh, 30px)" }}>{tr("TUTUP", { id: "TUTUP", en: "CLOSE" })}</button>
         </div>
       </div>
     </div>
-  </>
+  </>,
+    document.body
   );
 }

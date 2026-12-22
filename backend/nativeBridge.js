@@ -62,6 +62,20 @@ function normalizeJpeg(b) {
   return { buf: Buffer.concat([b.subarray(start), Buffer.from([0xff, 0xd9])]), noEoi: true };
 }
 
+/** Ukuran piksel JPEG dari penanda SOF (tanpa mengurai gambar). null kalau tidak ketemu. Dipakai untuk log ukuran live view. */
+function jpegSize(b) {
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { i += 2; continue; }
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
 class NativeBridge {
   constructor(brand) { this.brand = brand; this.proc = null; this.native = true; this.lines = []; this.reset(); }
   reset() {
@@ -129,6 +143,9 @@ class NativeBridge {
     const j = normalizeJpeg(raw);
     if (!j) { this.frameRejected++; return; } // bukan JPEG: jangan tampilkan (ini yang tampak sebagai layar pecah)
     if (j.noEoi && ++this.frameNoEoi === 1) this.log("INFO|frame live view tanpa penanda akhir JPEG (terpotong?) — diperbaiki otomatis");
+    // Catatan diagnosa HD: ukuran piksel frame live view (sekali per mulai live view) + rata-rata KB per frame (setelah 60 frame)
+    if (!this.lvSizeLogged) { this.lvSizeLogged = true; this.lvBytes = 0; this.lvCount = 0; try { const z = jpegSize(j.buf); this.log(`INFO|ukuran live view ${this.brand || ""} ${this.camera || ""}: ${z ? z.w + "x" + z.h : "tidak terbaca"} px, frame pertama ${Math.round(j.buf.length / 1024)} KB`); } catch { /* log saja, jangan ganggu live view */ } }
+    else if (this.lvCount !== null && this.lvCount < 60) { this.lvBytes += j.buf.length; if (++this.lvCount === 60) { this.log(`INFO|live view ${this.brand || ""}: rata-rata ${Math.round(this.lvBytes / 60 / 1024)} KB/frame (60 frame), ${this.bridgeFps || "?"} fps dari program kamera`); this.lvCount = null; } }
     this.frame = j.buf; this.frameSeq++; this.frameOk++; this.lvOn = true; this.lastFrameAt = Date.now();
     if (this.frameWaiters.length) for (const f of this.frameWaiters.splice(0)) f();
   }
@@ -149,8 +166,8 @@ class NativeBridge {
     if (/^READY/.test(line)) { this.ready = true; this.send("CONNECT"); }
     else if (/^CONNECTED\|/.test(line)) { this.syncBoost(true); this.connected = true; this.camera = line.slice(10).trim(); this.error = ""; }
     else if (/^DISCONNECTED/.test(line)) { this.connected = false; this.lvOn = false; this.expApplied = {}; this.expSkip = new Set(); this.profile = ""; }
-    else if (/^LIVEVIEW_STARTED/.test(line)) this.lvOn = true;
-    else if (/^LIVEVIEW_STOPPED/.test(line)) { this.lvOn = false; this.frame = null; }
+    else if (/^LIVEVIEW_STARTED/.test(line)) { this.lvOn = true; this.lvSizeLogged = false; }
+    else if (/^LIVEVIEW_STOPPED/.test(line)) { this.lvOn = false; this.frame = null; this.lvSizeLogged = false; }
     else if (/^FPS\|/.test(line)) this.bridgeFps = Number(line.slice(4)) || 0;
     else if (/^CAPTURE_OK/.test(line)) { const p = this.photo; this.photo = null; for (const w of this.waiters.splice(0)) p ? w.resolve(p) : w.reject(new Error("Foto kosong")); }
     else if (/^CAPTURE_FAILED\|/.test(line)) { this.lvOn = false; for (const w of this.waiters.splice(0)) w.reject(new Error(line.slice(15))); }
@@ -256,4 +273,4 @@ class NativeBridge {
   stop() { try { this.send("QUIT"); setTimeout(() => this.proc?.kill(), 1500); } catch { /* sudah mati */ } }
 }
 
-module.exports = { NativeBridge, findDir, EXE, EXE_BY_BRAND, normalizeJpeg };
+module.exports = { NativeBridge, findDir, EXE, EXE_BY_BRAND, normalizeJpeg, jpegSize };

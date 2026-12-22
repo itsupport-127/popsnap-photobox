@@ -44,7 +44,7 @@ export default function ResultScreen({ session, dispatch }) {
   const timeout = appConfig.timers.downloadQr || (previewOnly ? 30 : 0); // tanpa QR harus ada timer, kalau tidak layar tertahan selamanya
   // Mode "preview": akhir sesi hanya menampilkan hasil + tombol selesai + timer (tanpa QR). Timer habis = kembali ke layar awal. Mode "qr" (bawaan): QR + kode unduh.
   const isPhoto = session.mode === "photo";
-  const R = { live: true, gif: true, defaultView: "photo", gifStyle: "template", gifHoldMs: 1800, gifAllTakes: true, ...(s.result ?? {}) }; // Admin > GIF & Video > Hasil Akhir
+  const R = { live: true, gif: true, defaultView: "photo", gifStyle: "both", gifHoldMs: 1800, gifAllTakes: true, ...(s.result ?? {}) }; // Admin > GIF & Video > Hasil Akhir
   const picked = useRef(false); // tamu sudah memilih tab sendiri -> jangan dipindah otomatis
 
   const [hideQr, setHideQr] = useState(false);
@@ -176,7 +176,7 @@ export default function ResultScreen({ session, dispatch }) {
   useEffect(() => {
     if (!loadingOn) return undefined;
     const a = setTimeout(() => setMinPassed(true), Math.max(0, R.loadingMinSec ?? 3) * 1000);
-    const b = setTimeout(() => setMaxPassed(true), Math.max(5, R.loadingMaxSec ?? 20) * 1000);
+    const b = setTimeout(() => setMaxPassed(true), Math.max(5, R.loadingMaxSec ?? 45) * 1000);
     return () => { clearTimeout(a); clearTimeout(b); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadingOn]);
@@ -188,6 +188,7 @@ export default function ResultScreen({ session, dispatch }) {
     let cancelled = false;
     setError(null); setGenDone(false); setStaffWarn(null);
     (async () => {
+      const sum = { id: null, live: "belum", gif: "belum" }; // ringkasan untuk log: kenapa Live/GIF ada / tidak ada (dikirim di akhir sebagai "hasil-ringkas")
       try {
         const template = session.selectedTemplate;
         const chosen = session.photosForTemplate.map((i) => (i == null ? undefined : session.shots[i])); // slot kosong = undefined
@@ -197,7 +198,7 @@ export default function ResultScreen({ session, dispatch }) {
         // Foto sudah tersimpan di sesi -> kalau render gagal/lama, ULANGI render (maks 3x, kualitas SAMA, tidak diturunkan), jangan suruh foto ulang
         const baseScale = getQualityCfg().outScale;
         const tries = [baseScale, baseScale, baseScale];
-        let composed = null, lastErr = null;
+        let composed = null, lastErr = null, tplImgErr = false;
         for (let n = 0; n < tries.length && !composed && !cancelled; n++) {
           try {
             composed = await withTimeout(composeImage({
@@ -205,7 +206,19 @@ export default function ResultScreen({ session, dispatch }) {
               backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
               scale: tries[n], // kualitas selalu sama dengan render normal
             }), n === 0 ? 45000 : 30000, tr("Render hasil terlalu lama", { id: "Render hasil terlalu lama", en: "Rendering took too long" }));
-          } catch (e) { lastErr = e; diag("render-ulang", { percobaan: n + 1, skala: tries[n], err: e.message || String(e) }); }
+          } catch (e) { lastErr = e; if (e && e.templateImage) tplImgErr = true; diag("render-ulang", { percobaan: n + 1, skala: tries[n], err: e.message || String(e) }); }
+        }
+        // Upaya terakhir: kalau penyebabnya gambar template yang tidak bisa dimuat (file hilang), render SEKALI lagi dengan melewati gambar itu
+        // supaya tamu tetap dapat hasil; staf diberi peringatan (staffWarn). Kegagalan lain (mis. timeout) tetap jadi error + "Coba lagi".
+        if (!composed && !cancelled && tplImgErr) {
+          try {
+            composed = await withTimeout(composeImage({
+              canvasWidth: template?.canvasWidth ?? 1200, canvasHeight: template?.canvasHeight ?? 1800,
+              backgroundColor: template?.backgroundColor, layers: template?.layers ?? [], photos: chosen, editorState: session.editorState,
+              scale: baseScale, strictImages: false,
+            }), 30000, tr("Render hasil terlalu lama", { id: "Render hasil terlalu lama", en: "Rendering took too long" }));
+            diag("render-tanpa-gambar-rusak", { err: lastErr.message || String(lastErr) });
+          } catch (e) { lastErr = e; }
         }
         if (!composed && !cancelled) throw lastErr || new Error(tr("Render hasil gagal", { id: "Render hasil gagal", en: "Rendering failed" }));
         if (cancelled) return;
@@ -216,7 +229,7 @@ export default function ResultScreen({ session, dispatch }) {
         if (cancelled) return;
         if (up.offline) setOffline(true);
         const warns = [...cw];
-        if (up.rawFailed) warns.push(`${up.rawFailed} foto mentah gagal tersimpan (hasil akhir aman).`);
+        if (up.rawFailed) warns.push(`${up.rawFailed} foto mentah gagal terkirim, dicoba ulang otomatis (hasil akhir aman).`);
         setStaffWarn(warns.length ? warns.join(" ") : null);
         dispatch({ type: "SET_DOWNLOAD_URL", payload: { url: up.downloadUrl } });
         dispatch({ type: "MERGE", payload: { sessionId: up.sessionId, uploadKey: up.uploadKey } });
@@ -227,17 +240,23 @@ export default function ResultScreen({ session, dispatch }) {
         if (R.live) await whenClipsReady();
         const animated = !!(R.live && hasClips()); // Live = fitur sendiri: cukup dinyalakan di Hasil Akhir
         const wantLive = animated;
+        sum.live = wantLive ? "diminta" : !R.live ? "fitur Live dimatikan" : `tidak ada klip layak (klip: ${JSON.stringify(clipSummary())}, masih merekam: ${pendingCount()})`;
         // Petunjuk kalau tombol Live tidak muncul (lihat Console / log): fitur mati, template belum "animasi", atau klip tidak terekam
         diag("result", { live: !!R.live, gif: !!R.gif, foto: chosenPhotos.length, klip: clipSummary(), menungguKlip: pend0, masihMenunggu: pendingCount(), adaKlip: hasClips(), buatLive: wantLive, buatGif: R.gif && (chosenPhotos.length >= 2 || (R.gifAllTakes !== false && (session.shots ?? []).filter(Boolean).length >= 2)) });
         if (!wantLive) console.info("[result] Live tidak dibuat:", { hasilLiveAktif: !!R.live, adaKlip: hasClips() });
         if (up.shareUrl) setShareUrl(up.shareUrl);
 
         const ids = { sessionId: up.sessionId, uploadKey: up.uploadKey };
+        sum.id = up.sessionId;
+        // Catatan: GIF/Live TIDAK dibatalkan saat tamu menekan Done / layar kembali ke awal ("cancelled" hanya menjaga tampilan/state): dibuat & diunggah
+        // sampai selesai di latar supaya tidak hilang. Kegagalan -> dicoba ulang, lalu log + peringatan kecil untuk staf (kalau layar masih ada).
+        const warnStaff = (msg) => { if (!cancelled) setStaffWarn((w) => (w ? w + " " : "") + msg); };
         // GIF: foto-foto muncul satu per satu mengisi template (aktif untuk mode foto bila "Buat GIF" / template animasi menyala)
         // Template 1 slot: GIF di dalam template tidak berarti (cuma 1 foto) -> GIF polos dari SEMUA take (bila opsi admin menyala & take >= 2)
         const allTakes = (session.shots ?? []).filter(Boolean);
         const fromAllTakes = chosenPhotos.length < 2 && R.gifAllTakes !== false && allTakes.length >= 2;
         const wantGif = R.gif && (chosenPhotos.length >= 2 || fromAllTakes); // GIF = fitur sendiri (Hasil Akhir)
+        sum.gif = wantGif ? "diminta" : !R.gif ? "fitur GIF dimatikan" : `foto kurang dari 2 (template ${chosenPhotos.length} foto, semua take ${allTakes.length})`;
         const makeGif = async () => {
           setGifBusy(true);
           try {
@@ -247,11 +266,12 @@ export default function ResultScreen({ session, dispatch }) {
             const plain = async () => encodeGif(await Promise.all(plainSrc.map((u) => dataUrlToImageData(u, gifW))), delay);
             // "template" / "both": stop-motion di dalam template; "plain": foto saja. Yang pertama jadi GIF utama (tab GIF).
             const main = style === "plain" ? await plain() : await buildRevealGif({ template, chosen, editorState: session.editorState, width: Math.min(gifW, 600), delayMs: delay, holdMs: R.gifHoldMs });
-            if (!main || cancelled) return;
+            if (!main) return;
             const r = await uploadMedia(main, "gif", ids);
+            sum.gif = "OK";
             if (!cancelled) setGif({ previewUrl: URL.createObjectURL(main), url: r.downloadUrl });
-            if (style === "both" && !cancelled) { const pb = await plain(); await uploadLive(pb, ids, "gifplain").catch((e) => console.warn("[result] GIF polos gagal diunggah:", e.message)); }
-          } catch (err) { console.warn("[result] GIF gagal dibuat (foto tetap tersedia):", err.message); diag("gif-gagal", err.message); }
+            if (style === "both") { const pb = await plain(); await uploadLive(pb, ids, "gifplain").catch((e) => console.warn("[result] GIF polos gagal diunggah:", e.message)); }
+          } catch (err) { console.warn("[result] GIF gagal dibuat (foto tetap tersedia):", err.message); sum.gif = "gagal: " + (err.message || err); diag("gif-gagal", err.message); warnStaff("GIF gagal dibuat/diunggah (foto aman)."); }
           finally { if (!cancelled) setGifBusy(false); }
         };
         if (animated && wantLive) {
@@ -262,17 +282,19 @@ export default function ResultScreen({ session, dispatch }) {
             await buildAnimatedAssets({
               session, cfg: anim,
               onLive: async (out) => {
-                if (cancelled) return;
-                if (out.mp4) { setLive({ previewUrl: URL.createObjectURL(out.mp4), kind: "video" }); bg.push(uploadMedia(out.mp4, "video", ids).catch((e) => console.warn("[result] Video Live gagal diunggah:", e.message))); }
-                else if (out.gif) { setLive({ previewUrl: URL.createObjectURL(out.gif), kind: "img" }); bg.push(uploadLive(out.gif, ids).catch((e) => console.warn("[result] Live (GIF) gagal diunggah:", e.message))); }
+                const upFail = (what) => (e) => { sum.live = "gagal unggah: " + (e.message || e); console.warn(`[result] ${what} gagal diunggah:`, e.message); diag("live-unggah-gagal", e.message); warnStaff("Live gagal diunggah (foto aman)."); };
+                sum.live = "OK";
+                if (out.mp4) { if (!cancelled) setLive({ previewUrl: URL.createObjectURL(out.mp4), kind: "video" }); bg.push(uploadMedia(out.mp4, "video", ids).catch(upFail("Video Live"))); }
+                else if (out.gif) { if (!cancelled) setLive({ previewUrl: URL.createObjectURL(out.gif), kind: "img" }); bg.push(uploadLive(out.gif, ids).catch(upFail("Live (GIF)"))); }
                 if (wantGif) { gifTried = true; await makeGif(); } // GIF stop-motion menyusul tepat sesudah Live tampil
               },
               onClip: async (c) => { bg.push(uploadClip(c.blob, { ...ids, n: c.n }).catch((e) => console.warn("[result] klip gagal diunggah:", e.message))); },
             });
-            if (wantGif && !gifTried && !cancelled) await makeGif(); // tidak ada klip yang bisa dipakai -> tetap buat GIF
+            if (wantGif && !gifTried) await makeGif(); // tidak ada klip yang bisa dipakai -> tetap buat GIF
             await Promise.all(bg);
+            if (sum.live === "diminta") sum.live = "klip ada tetapi video Live tidak jadi";
           } catch (err) {
-            console.warn("[result] Animasi gagal dibuat (foto tetap tersedia):", err.message); diag("live-gagal", err.message);
+            console.warn("[result] Animasi gagal dibuat (foto tetap tersedia):", err.message); sum.live = "gagal dibuat: " + (err.message || err); diag("live-gagal", err.message);
           } finally { if (!cancelled) setAnimating(false); }
         } else if (animated) {
           if (wantGif) await makeGif(); // Live dimatikan admin: hanya GIF
@@ -282,7 +304,7 @@ export default function ResultScreen({ session, dispatch }) {
       } catch (err) {
         diag("hasil-gagal", err.message || String(err));
         if (!cancelled) { setError(err.message || tr("Gagal menyiapkan hasil.", { id: "Gagal menyiapkan hasil.", en: "Failed to prepare your result." })); window.dispatchEvent(new CustomEvent("popsnap:result-error", { detail: err.message || "Gagal menyiapkan hasil." })); }
-      } finally { if (!cancelled) setGenDone(true); }
+      } finally { diag("hasil-ringkas", sum); if (!cancelled) setGenDone(true); }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

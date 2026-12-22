@@ -71,7 +71,7 @@ export async function buildZipExport(doc, { favorite = false } = {}) {
     nativeLayers.push(copy);
   }
 
-  const preview = await composeImage({ canvasWidth: meta.canvasWidth, canvasHeight: meta.canvasHeight, layers, photos: [], backgroundColor: meta.backgroundColor });
+  const preview = await composeImage({ canvasWidth: meta.canvasWidth, canvasHeight: meta.canvasHeight, layers, photos: [], backgroundColor: meta.backgroundColor, strictImages: false });
   const previewBytes = Uint8Array.from(atob(preview.split(",")[1]), (c) => c.charCodeAt(0));
   const enc = new TextEncoder();
   const native = { format: FORMAT, version: 2, exportedAt: new Date().toISOString(), template: { ...meta }, favorite, layers: nativeLayers };
@@ -229,7 +229,7 @@ export async function printTestCopy(doc) {
   const plan = photoSlotPlan(layers);
   const dataUrl = await composeImage({
     canvasWidth: meta.canvasWidth, canvasHeight: meta.canvasHeight, layers,
-    photos: plan.numbers.map(samplePhoto), backgroundColor: meta.backgroundColor,
+    photos: plan.numbers.map(samplePhoto), backgroundColor: meta.backgroundColor, strictImages: false,
   });
   const wIn = (meta.canvasWidth / meta.dpi).toFixed(3), hIn = (meta.canvasHeight / meta.dpi).toFixed(3);
 

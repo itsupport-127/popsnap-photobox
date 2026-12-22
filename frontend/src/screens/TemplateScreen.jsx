@@ -37,7 +37,7 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
     const withItems = categories.filter((c) => (templatesByCategory?.[c.id] ?? []).length > 0);
     const cats = withItems.length ? withItems : categories;
     return (
-      <div className="kiosk-screen h-full w-full flex flex-col gap-4 items-center justify-center overflow-y-auto p-4">
+      <div className="kiosk-screen h-full w-full flex flex-col items-center justify-center overflow-y-auto p-4" style={{ gap: "clamp(20px, 3.7vh, 48px)" }}>
         <TemplateDecor />
         <h2 className="sr-only">{tr("Pilih Kelompok Template", { id: "Pilih Kelompok Template", en: "Choose a template group" })}</h2>
         <div className="type-row" style={cats.length === 1 ? { gridTemplateColumns: "var(--cw)" } : undefined}>

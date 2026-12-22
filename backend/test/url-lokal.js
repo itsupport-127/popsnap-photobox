@@ -17,6 +17,8 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "booth-url-")); process.env.P
     const urls = [t.thumbnailUrl, ...(t.layers || []).map((l) => l.imageUrl)].filter(Boolean);
     assert.ok(urls.length, "ada url gambar");
     for (const u of urls) assert.ok(u.startsWith(`http://localhost:${PORT}/uploads/`), "loopback -> localhost: " + u);
+    const viaProxy = (await (await fetch(B + "/api/templates", { headers: { "X-Forwarded-For": "203.0.113.9" } })).json()).find((x) => x.id === created.id);
+    for (const u of [viaProxy.thumbnailUrl, ...(viaProxy.layers || []).map((l) => l.imageUrl)].filter(Boolean)) assert.ok(u.startsWith("http://192.168.77.5:" + PORT + "/uploads/"), "lewat proxy -> IP LAN: " + u);
     console.log("ok  url gambar lokal: localhost untuk PC booth");
   } catch (e) { console.log("GAGAL", e.message); process.exitCode = 1; } finally { srv.kill(); }
 })();

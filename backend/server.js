@@ -160,7 +160,8 @@ app.use((req, res, next) => {
 // Permintaan dari PC booth sendiri (loopback) -> alamat gambar /uploads/ memakai "localhost", BUKAN IP LAN.
 // Kalau WiFi/LAN mati, IP LAN hilang dan gambar template/stiker/latar tidak bisa dimuat meski file ada di PC ini; localhost selalu hidup.
 const urlCtx = new AsyncLocalStorage();
-app.use((req, res, next) => urlCtx.run({ local: LOOPBACK.has(req.socket.remoteAddress) }, next));
+// Lewat proxy/tunnel di PC yang sama koneksinya tampak loopback padahal pemintanya orang luar: header forward = BUKAN lokal (dapat URL IP, bukan localhost)
+app.use((req, res, next) => urlCtx.run({ local: LOOPBACK.has(req.socket.remoteAddress) && !req.headers["x-forwarded-for"] && !req.headers["forwarded"] && !req.headers["x-real-ip"] }, next));
 app.use((req, res, next) => { // perubahan template apa pun -> cermin ulang folder pustaka (jeda 3 dtk, digabung)
   if (req.method !== "GET" && req.path.startsWith("/api/templates")) res.on("finish", () => { if (res.statusCode < 400) library.schedule(); });
   next();
@@ -2255,7 +2256,14 @@ function scanSessions(daysIn, manualIn) {
       // Mode otomatis juga memunculkan hasil yang KURANG LENGKAP (sudah ada final.png tapi GIF belum ada, padahal fitur GIF aktif) untuk 3 hari terakhir
       const gifOn = settingsStore.load().result?.gif !== false;
       const c3 = new Date(Date.now() - 3 * 864e5), cut3 = `${c3.getFullYear()}-${String(c3.getMonth() + 1).padStart(2, "0")}-${String(c3.getDate()).padStart(2, "0")}`;
-      const lacksGif = hasFinal && gifOn && shots.length >= 2 && d >= cut3 && !fs.existsSync(path.join(dir, "session.gif")) && !fs.existsSync(path.join(dir, "_asli"));
+      // "Utuh" = GIF (dan GIF polos bila gaya "Keduanya") ada untuk sesi >= 2 foto, dan video Live ada bila klip momennya masih tersimpan.
+      // Yang kurang dilengkapi otomatis saat booth menganggur (Pengaturan > Umum > Penyelesaian otomatis), tidak pernah menimpa/mengganti template.
+      const rcfg = settingsStore.load().result ?? {}, liveOn = rcfg.live !== false, bothGif = rcfg.gifStyle === "both";
+      const nm = (f) => fs.existsSync(path.join(dir, f));
+      let hasClipDir = false; try { hasClipDir = fs.readdirSync(path.join(dir, "tangkapan"), { withFileTypes: true }).some((e) => e.isDirectory() && /^klip-\d{1,2}$/.test(e.name) && fs.existsSync(path.join(dir, "tangkapan", e.name, "meta.json"))); } catch { /* tanpa klip */ }
+      const lacksGif = hasFinal && d >= cut3 && !nm("_asli") && (
+        (gifOn && shots.length >= 2 && (!nm("session.gif") || (bothGif && !nm("gifplain.gif")))) ||
+        (liveOn && hasClipDir && !nm("video.mp4") && !nm("live.gif") && !nm("live.webm")));
       if (hasFinal && !manualDate && !lacksGif) continue;
       let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(dir, "sesi.json"), "utf8")); } catch { /* tanpa catatan */ }
       let at = null; // aktivitas terakhir: folder sesi, catatan sesi.json, dan folder foto (berubah tiap foto baru masuk) -> sesi yang masih berjalan tidak dianggap macet

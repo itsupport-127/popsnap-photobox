@@ -68,7 +68,18 @@ export function detectHoles(data, w, h, opts = {}) {
     const row = rows.find((r) => Math.abs(r.cy - cy) < Math.max(hole.h, r.hh) * 0.4);
     if (row) { row.items.push(hole); row.cy = (row.cy * (row.items.length - 1) + cy) / row.items.length; row.hh = Math.max(row.hh, hole.h); } else rows.push({ cy, hh: hole.h, items: [hole] });
   }
-  return rows.flatMap((r) => r.items.sort((a, b) => a.x - b.x)).map((r) => {
+  let ordered = rows.flatMap((r) => r.items.sort((a, b) => a.x - b.x));
+  // Satu lubang "sendirian" (mis. 1 foto besar di sisi kanan, 4 foto kolase di sisi kiri): tingginya melintasi beberapa baris lubang lain dan
+  // lubang lain seluruhnya ada di satu sisinya. Jangan disisipkan di tengah urutan: nomor PERTAMA kalau di kiri, TERAKHIR kalau di kanan.
+  const lone = ordered.length >= 4 ? ordered.find((a) => {
+    const others = ordered.filter((o) => o !== a);
+    const left = others.every((o) => o.x + o.w <= a.x), right = others.every((o) => o.x >= a.x + a.w);
+    if (!left && !right) return false;
+    const spanned = new Set(others.filter((o) => o.y < a.y + a.h && o.y + o.h > a.y).map((o) => Math.round((o.y + o.h / 2) / Math.max(1, o.h))));
+    return spanned.size >= 2;
+  }) : null;
+  if (lone) { const rest = ordered.filter((o) => o !== lone); ordered = rest.every((o) => o.x + o.w <= lone.x) ? [...rest, lone] : [lone, ...rest]; }
+  return ordered.map((r) => {
     // Lubang miring: kotak = persegi panjang TANPA rotasi di pusat yang sama, lalu diputar `rotation` derajat (searah jarum jam, seperti CSS).
     const m = r.rect;
     const box = m ? { x: m.cx - m.w / 2, y: m.cy - m.h / 2, w: m.w, h: m.h } : r;
@@ -187,4 +198,34 @@ export function placeNewLayers(layers, items) {
   const slots = items.filter((l) => l.type === "photo-slot"), rest = items.filter((l) => l.type !== "photo-slot");
   const at = slotInsertIndex(layers);
   return [...layers.slice(0, at), ...slots, ...layers.slice(at), ...rest];
+}
+
+/** Lebar bleed per sisi untuk tiap kotak (persen kanvas): bleed penuh, tapi kalau ada kotak lain di dekatnya (celah sempit, mis. kolase 2x2 hanya
+ *  beda beberapa piksel) dibatasi setengah celah supaya foto tetangga tidak saling menumpuk. Mengembalikan [{l,r,t,b}] sejajar `boxes`. */
+export function bleedSides(boxes, bx, by) {
+  return boxes.map((a, i) => {
+    let l = bx, r = bx, t = by, b = by;
+    boxes.forEach((o, j) => {
+      if (i === j) return;
+      const vOver = o.yPct < a.yPct + a.heightPct && o.yPct + o.heightPct > a.yPct;
+      const hOver = o.xPct < a.xPct + a.widthPct && o.xPct + o.widthPct > a.xPct;
+      if (vOver) {
+        const gr = o.xPct - (a.xPct + a.widthPct); if (gr >= 0) r = Math.min(r, gr / 2);
+        const gl = a.xPct - (o.xPct + o.widthPct); if (gl >= 0) l = Math.min(l, gl / 2);
+      }
+      if (hOver) {
+        const gb = o.yPct - (a.yPct + a.heightPct); if (gb >= 0) b = Math.min(b, gb / 2);
+        const gt = a.yPct - (o.yPct + o.heightPct); if (gt >= 0) t = Math.min(t, gt / 2);
+      }
+    });
+    return { l, r, t, b };
+  });
+}
+
+/** Seperti growBox, tapi bleed per sisi (dari bleedSides). Tetap di dalam kanvas (kecuali kotak miring). */
+export function growBoxSides(box, sd, rotated = false) {
+  if (rotated) { const bx = (sd.l + sd.r) / 2, by = (sd.t + sd.b) / 2; return { xPct: box.xPct - bx, yPct: box.yPct - by, widthPct: box.widthPct + 2 * bx, heightPct: box.heightPct + 2 * by }; }
+  const x0 = Math.max(0, box.xPct - sd.l), y0 = Math.max(0, box.yPct - sd.t);
+  const x1 = Math.min(100, box.xPct + box.widthPct + sd.r), y1 = Math.min(100, box.yPct + box.heightPct + sd.b);
+  return { xPct: x0, yPct: y0, widthPct: x1 - x0, heightPct: y1 - y0 };
 }
