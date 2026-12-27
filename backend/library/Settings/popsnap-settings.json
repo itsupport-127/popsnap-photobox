@@ -1,7 +1,7 @@
 {
   "format": "popsnap-library-settings",
   "version": 1,
-  "savedAt": "2026-12-21T09:35:16.851Z",
+  "savedAt": "2026-12-27T19:07:37.822Z",
   "settings": {
     "event": {
       "name": "POPSNAP",
@@ -166,6 +166,7 @@
       "showNoFilter": true,
       "protectDetail": true,
       "outputScale": 2,
+      "samplePhoto": "",
       "sharpen": 25,
       "filters": [
         {

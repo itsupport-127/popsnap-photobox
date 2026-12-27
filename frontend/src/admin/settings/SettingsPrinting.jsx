@@ -212,9 +212,13 @@ export function Alignment({ s, set, which, label }) {
   );
 }
 
+/** Pembungkus: saat cetak dimatikan, isinya tidak bisa diklik / diubah (nilainya tetap tersimpan). */
+function Lock({ off, children }) { return <div inert={off} aria-disabled={off || undefined} className={off ? "opacity-45 select-none" : ""}>{children}</div>; }
+
 export default function SettingsPrinting({ s, set, only }) {
   const vis = (t) => !only || only.includes(t); // tampilkan hanya kartu yang diminta halaman Pengaturan (pengelompokan baru)
   const pr = s.printing;
+  const off = !pr.enabled;
   const [printers, setPrinters] = useState([]);
   const [err, setErr] = useState(null);
   const [share, setShare] = useState("");
@@ -248,6 +252,8 @@ export default function SettingsPrinting({ s, set, only }) {
       {vis("CETAK (PRINTING)") && (
       <Card title="CETAK (PRINTING)" hint="Mencetak hasil foto ke printer yang dikenal Windows. Bisa printer yang dicolok ke PC booth ini, atau printer PC lain yang di-share lewat jaringan.">
         <Row label="Aktifkan cetak"><Check checked={pr.enabled} onChange={(x) => set(["printing", "enabled"], x)} label="Aktifkan fitur cetak di booth" /></Row>
+        {off && <Notice tone="warn">Cetak sedang dimatikan, jadi semua pengaturan cetak di bawah dikunci (nilainya tetap tersimpan). Nyalakan "Aktifkan cetak" untuk mengubahnya.</Notice>}
+        <Lock off={off}>
         {err && <Notice tone="info">{err}</Notice>}
         <Row label="Printer utama" hint="Daftar diambil dari Windows. Printer dari PaperCut Mobility Print (client) otomatis muncul di sini setelah terpasang di Windows — tinggal pilih, tekan Segarkan kalau belum tampil.">
           <div className="flex gap-2 items-center">
@@ -265,15 +271,18 @@ export default function SettingsPrinting({ s, set, only }) {
         <Alignment s={s} set={set} which="main" label="PRINTER UTAMA" />
         <Row label="Printer kedua" hint="Dipakai bersama printer utama bila 'Cetak ke kedua printer' dicentang.">
           <div className="flex gap-2 items-center">
-            <Select className="max-w-md" value={pr.second.name} onChange={(v) => set(["printing", "second", "name"], v)} options={opts(pr.second.name)} />
-            <Btn onClick={() => set(["printing", "second", "name"], "")} disabled={!pr.second.name}>Hapus</Btn>
+            <Select className="max-w-md" value={pr.second.name} onChange={(v) => { set(["printing", "second", "name"], v); if (!v) set(["printing", "both"], false); }} options={opts(pr.second.name)} />
+            <Btn onClick={() => { set(["printing", "second", "name"], ""); set(["printing", "both"], false); }} disabled={!pr.second.name}>Hapus</Btn>
           </div>
         </Row>
         {pr.second.name && <Alignment s={s} set={set} which="second" label="PRINTER KEDUA" />}
+        </Lock>
       </Card>)}
 
       {vis("PERILAKU CETAK") && (
       <Card title="PERILAKU CETAK">
+        {off && <Notice tone="warn">Cetak dimatikan: pengaturan perilaku cetak dikunci.</Notice>}
+        <Lock off={off}>
         <Row label="Cetak otomatis" hint="Hasil langsung dicetak begitu sesi selesai, tanpa tamu menekan apa pun (sudah termasuk harga sesi)."><Check checked={pr.auto} onChange={(x) => set(["printing", "auto"], x)} label="Langsung cetak saat hasil keluar" /></Row>
         {pr.auto && <Row label="Salinan otomatis" hint="1–3 salinan."><N value={pr.autoCopies} min={1} onCommit={(x) => set(["printing", "autoCopies"], Math.min(3, x))} /></Row>}
         <Row label="Tombol Add Print" hint="Tamu bisa menambah cetakan di layar akhir. Boleh dinyalakan bersama atau tanpa cetak otomatis."><Check checked={pr.showButton} onChange={(x) => set(["printing", "showButton"], x)} label="Tampilkan tombol Add Print di akhir sesi" /></Row>
@@ -282,16 +291,18 @@ export default function SettingsPrinting({ s, set, only }) {
           <Select value={pr.lookupMode ?? "limited"} onChange={(x) => set(["printing", "lookupMode"], x)} options={[["limited", "Dibatasi hari"], ["forever", "Selama file hasil masih ada"]]} />
           {(pr.lookupMode ?? "limited") === "limited" && <span className="mt-2 block"><N value={pr.lookupDays ?? 7} min={1} onCommit={(x) => set(["printing", "lookupDays"], Math.min(3650, x))} /> <span className="text-[12px] text-[#55606E]">hari sejak sesi dibuat</span></span>}
         </Row>}
-        {pr.showButton && <Row label="Harga per lembar (Rp)" hint="Harga SATU lembar cetak tambahan; di layar tamu otomatis dikali jumlah lembar yang dipilih (mis. 3 lembar × Rp 5.000 = Rp 15.000). 0 = gratis (langsung cetak tanpa bayar). Lebih dari 0 = tamu scan QRIS dulu, lunas baru dicetak. Cara bayarnya diatur di bawah, tidak ikut mode pembayaran sesi (voucher / tanpa bayar tetap bisa Add Print berbayar)."><div className="flex items-center gap-3 flex-wrap"><div className="w-40"><NumInput value={pr.price} min={0} step={500} onCommit={(x) => set(["printing", "price"], Math.round(x))} /></div>{!(pr.price > 0) && <span className="text-[12px] font-bold text-[#B81C34]">Sekarang GRATIS: tamu langsung cetak tanpa bayar. Isi harga supaya muncul pembayaran QRIS.</span>}</div></Row>}
-        {pr.showButton && pr.price > 0 && <Row label="Cara bayar cetak" hint="Berlaku untuk Add Print berbayar di akhir sesi, TIDAK tergantung mode pembayaran sesi (voucher saja, tanpa bayar, otomatis, dll). QRIS butuh QRIS aktif & internet; kalau internet mati dan hanya QRIS, tombol disembunyikan. Tunai: tamu membayar ke staf, lalu staf memasukkan PIN kasir (PIN yang sama dengan keluar dari layar penuh) di booth. Transaksi tercatat 'cash' dan ikut ke aplikasi kasir.">
+        <Row label="Harga per lembar (Rp)" hint="Harga SATU lembar cetak tambahan; di layar tamu otomatis dikali jumlah lembar yang dipilih (mis. 3 lembar × Rp 5.000 = Rp 15.000). 0 = gratis (langsung cetak tanpa bayar). Lebih dari 0 = tamu scan QRIS dulu, lunas baru dicetak. Cara bayarnya diatur di bawah, tidak ikut mode pembayaran sesi (voucher / tanpa bayar tetap bisa Add Print berbayar)."><div className="flex items-center gap-3 flex-wrap"><div className="w-40"><NumInput value={pr.price} min={0} step={500} onCommit={(x) => set(["printing", "price"], Math.round(x))} /></div>{!(pr.price > 0) && <span className="text-[12px] font-bold text-[#B81C34]">Sekarang GRATIS: tamu langsung cetak tanpa bayar. Isi harga supaya muncul pembayaran QRIS.</span>}</div></Row>
+        {pr.price > 0 && <Row label="Cara bayar cetak" hint="Berlaku untuk Add Print berbayar di akhir sesi, TIDAK tergantung mode pembayaran sesi (voucher saja, tanpa bayar, otomatis, dll). QRIS butuh QRIS aktif & internet; kalau internet mati dan hanya QRIS, tombol disembunyikan. Tunai: tamu membayar ke staf, lalu staf memasukkan PIN kasir (PIN yang sama dengan keluar dari layar penuh) di booth. Transaksi tercatat 'cash' dan ikut ke aplikasi kasir.">
           <Select value={pr.payMethod ?? "qris"} onChange={(x) => set(["printing", "payMethod"], x)} options={[["qris", "QRIS saja"], ["cash", "Tunai saja (konfirmasi PIN kasir)"], ["both", "QRIS dan Tunai (tamu memilih)"]]} />
           {(pr.payMethod === "cash" || pr.payMethod === "both") && <span className="block text-[12px] font-bold text-[#B81C34] mt-1">Pastikan PIN kasir sudah diatur (Pengaturan Umum, bagian Keyboard &amp; PIN, kolom Security Pin). Tanpa PIN, konfirmasi tunai ditolak.</span>}
         </Row>}
         <Row label="Mode print di depan" hint="Tamu memilih jumlah cetak di layar bayar, lalu membayar SEKALI: harga sesi + (jumlah cetak × harga per lembar di atas). Selesai foto, cetak otomatis sesuai jumlah yang sudah dibayar. Berlaku untuk bayar QRIS dan mode Foto (bukan GIF/Boomerang/Video). Voucher kasir tidak ikut: cetaknya dibayar lewat tombol Add Print di akhir. Pilihan maksimal = 'Pilihan maks. salinan' di bawah (dikurangi cetak otomatis dan dibatasi 'limit per sesi' bila dinyalakan).">
-          <Check checked={!!pr.upfront} onChange={(x) => set(["printing", "upfront"], x)} label="Tamu memilih jumlah cetak di depan dan bayar sekaligus" />
+          <Check checked={!!pr.upfront} disabled={!pr.upfront && !(pr.price > 0)} onChange={(x) => set(["printing", "upfront"], x)} label="Tamu memilih jumlah cetak di depan dan bayar sekaligus" />
+          {!(pr.price > 0) && <span className="block text-[12px] text-[#6B7684] mt-1">Butuh "Harga per lembar" lebih dari 0, jadi belum bisa dinyalakan.</span>}
+          {pr.upfront && pr.auto && <span className="block text-[12px] text-[#6B7684] mt-1">Catatan: cetak otomatis ditambahkan ke jumlah cetak yang sudah dibayar tamu.</span>}
           {pr.upfront && !(pr.price > 0) && <span className="block text-[12px] font-bold text-[#B81C34] mt-1">Isi dulu "Harga per lembar" di atas (lebih dari 0). Kalau 0, layar pilih cetak tidak muncul.</span>}
         </Row>
-        <Row label="Cetak ke kedua printer"><Check checked={pr.both} disabled={!pr.second.name} onChange={(x) => set(["printing", "both"], x)} label="Cetak bergantian ke printer utama dan kedua" /></Row>
+        <Row label="Cetak ke kedua printer"><Check checked={pr.both && !!pr.second.name} disabled={!pr.second.name} onChange={(x) => set(["printing", "both"], x)} label="Cetak bergantian ke printer utama dan kedua" /></Row>
         <Row label="Putar otomatis"><Check checked={pr.autorotate} onChange={(x) => set(["printing", "autorotate"], x)} label="Orientasi kertas mengikuti orientasi template" /></Row>
         <Row label="Ukuran kertas" hint="Ukuran yang dikirim ke printer. Samakan dengan kertas yang terpasang (mis. 4x6 untuk 10x15 cm). 'Ikuti printer' memakai bawaan driver, yang kadang berbeda dari pilihan di Printing Preferences sehingga hasil terpotong atau ada tepi putih."><Select value={pr.paper ?? "auto"} onChange={(x) => set(["printing", "paper"], x)} options={[["auto", "Ikuti printer"], ["template", "Ikuti ukuran template (otomatis)"], ["2x6", "2x6 inci (strip)"], ["4x6", "4x6 inci (10x15 cm)"], ["5x7", "5x7 inci (13x18 cm)"], ["6x8", "6x8 inci (15x20 cm)"], ["8x10", "8x10 inci (20x25 cm)"], ["a5", "A5"], ["a4", "A4"]]} /></Row>
         <FitCheck pr={pr} />
@@ -308,6 +319,7 @@ export default function SettingsPrinting({ s, set, only }) {
         <Row label="Pilihan salinan" hint="Jumlah salinan maksimum yang bisa dipilih tamu setelah menekan PRINT (1–9)."><N value={pr.copies} min={1} onCommit={(x) => set(["printing", "copies"], Math.min(9, x))} /></Row>
         <Row label="Ketajaman cetak" hint="Mempertajam gambar akhir sebelum dicetak."><Select value={pr.sharpening} onChange={(x) => set(["printing", "sharpening"], x)} options={[["none", "Tidak ada"], ["low", "Rendah"], ["medium", "Sedang"], ["high", "Tinggi"]]} /></Row>
         <Row label="Cetak 2x6"><Check checked={pr.strip2x6} onChange={(x) => set(["printing", "strip2x6"], x)} label="Template strip 2x6 dicetak dobel berdampingan di kertas 4x6 (lalu dipotong jadi dua)" /></Row>
+        </Lock>
         <Notice tone="info">Cetak diam-diam (tanpa dialog) hanya jalan di aplikasi desktop POPSNAP. Tombol Simpan di bawah berlaku untuk semua pengaturan di tab ini.</Notice>
       </Card>)}
     </>

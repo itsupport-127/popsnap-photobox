@@ -32,7 +32,7 @@ export default function SettingsCamera({ s, set, only }) {
       const { next, changed } = applyImport({ camera: s.camera }, { ...parsed, settings: { camera: parsed.settings.camera } });
       if (!changed) { setProfMsg({ err: "Pengaturan kamera di berkas ini sama dengan yang sekarang." }); return; }
       set(["camera"], next.camera);
-      setProfMsg({ ok: `${changed} pengaturan kamera dimuat. Periksa, lalu tekan Save untuk menerapkan (Cancel untuk membatalkan). Hanya pengaturan kamera yang berubah; webcam / kamera DSLR PC ini tetap.` });
+      setProfMsg({ ok: `${changed} pengaturan kamera dimuat. Periksa, lalu tekan Simpan untuk menerapkan (Buang untuk membatalkan). Hanya pengaturan kamera yang berubah; webcam / kamera DSLR PC ini tetap.` });
     } catch (err) { setProfMsg({ err: err.message || "Berkas tidak bisa dibaca." }); }
   }
 

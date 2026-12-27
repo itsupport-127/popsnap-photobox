@@ -1032,7 +1032,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
       <div className="relative flex items-center gap-1 px-3 py-2 bg-[#FFFFFF] border-b border-[#D5DCE4] max-[1100px]:flex-wrap max-[1100px]:justify-center max-[1100px]:px-2 max-[1100px]:py-1">
         <ToolbarButton icon="plus" label="New Template" onClick={() => { if (!blockedNoSlot()) setModal("new"); }} />
         <ToolbarButton icon="copy" label="Save as New" onClick={handleSaveAsNew} disabled={!doc} />
-        <ToolbarButton icon="save" label={saveState === "saving" ? "Saving..." : "Save"} onClick={() => handleSave()} disabled={!doc || (!dirty && saveState !== "saving")} />
+        <ToolbarButton icon="save" label={saveState === "saving" ? "Menyimpan..." : "Simpan"} onClick={() => handleSave()} disabled={!doc || (!dirty && saveState !== "saving")} />
         <ToolbarButton icon="download" label="Import" onClick={handleImportClick} />
         <ToolbarButton icon="download" label="Import Folder" onClick={pickTemplateFolders} />
         <ToolbarButton icon="upload" label="Export" onClick={handleExport} disabled={!doc} />
@@ -1061,7 +1061,7 @@ export default function TemplateSlotEditor({ currentUser, onLogout }) {
 
       {doc && (
         <div className={`flex items-center justify-between gap-3 px-3 py-1 text-[12px] border-b ${needsSlot ? "bg-[#FDECEF] border-[#E02843] text-[#B81E36]" : "bg-[#F4F7FA] border-[#D5DCE4] text-[#55606E]"}`}>
-          <span>{needsSlot ? "⚠ Template ini belum punya foto. Klik “Photo From Booth” di panel kiri dulu — baru bisa keluar atau pindah template." : "Perubahan disimpan otomatis. Tombol Save untuk menyimpan sekarang."}</span>
+          <span>{needsSlot ? "⚠ Template ini belum punya foto. Klik “Photo From Booth” di panel kiri dulu — baru bisa keluar atau pindah template." : "Perubahan disimpan otomatis. Tombol Simpan untuk menyimpan sekarang."}</span>
           <span className="font-semibold">{saveState === "saving" ? "Menyimpan..." : dirty ? "Belum disimpan (auto-save sebentar lagi)" : "Tersimpan ✓"}</span>
         </div>
       )}

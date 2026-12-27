@@ -95,6 +95,7 @@ const DEFAULTS = {
     showNoFilter: true, // tombol "No Filter" (foto asli) di layar tamu
     protectDetail: true, // "Jaga detail": filter pilihan tamu tidak memotong bayangan/highlight di hasil cetak (frontend/src/utils/safeFilter.js)
     outputScale: 2,      // resolusi hasil akhir = kelipatan ukuran template (1-4). 2 -> template 1200x1800 jadi 2400x3600
+    samplePhoto: "",     // foto contoh pratinjau filter di halaman admin ("" = bawaan aplikasi)
     sharpen: 25,         // pertajam tipis (0-100, 0 = mati) setelah foto diperkecil ke slot template
     filters: [
       { id: "bw", label: "Black & White", enabled: true, p: { brightness: 100, contrast: 105, saturate: 100, grayscale: 100, sepia: 0, hue: 0, blur: 0 } },
@@ -593,6 +594,7 @@ function update(patch) {
       protectDetail: bool(p.editor.protectDetail, cur.editor?.protectDetail ?? true),
       sharpen: num(p.editor.sharpen, 0, 100, cur.editor?.sharpen ?? 25),
       outputScale: Math.round(num(p.editor.outputScale, 1, 4, cur.editor?.outputScale ?? 2)),
+      samplePhoto: upath(p.editor.samplePhoto, cur.editor?.samplePhoto ?? ""),
     };
   }
 

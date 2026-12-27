@@ -66,6 +66,27 @@ export default function StartPrint({ onClose }) {
     window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
   });
 
+  // Tempel kode: Ctrl+V (event paste) dan tombol "Tempel" (baca clipboard; di .exe lewat proses utama)
+  const applyPasted = (text) => {
+    const c = clean(String(text || "")).slice(0, 10);
+    if (!c) { setErr(tr("Teks yang ditempel bukan kode unduh.", { id: "Teks yang ditempel bukan kode unduh.", en: "The pasted text is not a download code." })); return; }
+    setErr(""); setCode(c);
+  };
+  async function pasteFromButton() {
+    try {
+      const raw = window.electronAPI?.kiosk?.readClipboard ? await window.electronAPI.kiosk.readClipboard() : await navigator.clipboard.readText();
+      applyPasted(raw);
+    } catch { setErr(tr("Tidak bisa membaca clipboard. Tekan Ctrl+V untuk menempel.", { id: "Tidak bisa membaca clipboard. Tekan Ctrl+V untuk menempel.", en: "Can't read the clipboard. Press Ctrl+V to paste." })); }
+  }
+  useEffect(() => {
+    const h = (e) => {
+      if (stepRef.current !== "code" || cashRef.current) return;
+      e.preventDefault(); e.stopPropagation();
+      applyPasted(e.clipboardData?.getData("text"));
+    };
+    window.addEventListener("paste", h, true); return () => window.removeEventListener("paste", h, true);
+  });
+
   async function lookup() {
     const c = clean(code);
     if (c.length !== 10) { setErr(tr("Kode unduh terdiri dari 10 huruf/angka.", { id: "Kode unduh terdiri dari 10 huruf/angka.", en: "The download code has 10 letters/numbers." })); return; }
@@ -136,7 +157,8 @@ export default function StartPrint({ onClose }) {
 
         {step === "code" && (<>
           <p className="mb-2 text-base">{tr("Masukkan ", { id: "Masukkan ", en: "Enter your " })}<b>{tr("kode unduh", { id: "kode unduh", en: "download code" })}</b>{tr(" (10 huruf/angka di layar hasil atau halaman unduh foto Anda).", { id: " (10 huruf/angka di layar hasil atau halaman unduh foto Anda).", en: " (10 letters/numbers on the result screen or your photo download page)." })}</p>
-          <div className="mb-2 border-2 border-[#C7D0DA] bg-white text-center text-3xl tracking-widest py-3 font-mono min-h-[64px]">{fmtCode(clean(code)) || <span className="text-[#9AA5B1]">{tr("KODE UNDUH", { id: "KODE UNDUH", en: "DOWNLOAD CODE" })}</span>}</div>
+          <div className="relative mb-2 border-2 border-[#C7D0DA] bg-white text-center text-3xl tracking-widest py-3 px-24 font-mono min-h-[64px]">{fmtCode(clean(code)) || <span className="text-[#9AA5B1]">{tr("KODE UNDUH", { id: "KODE UNDUH", en: "DOWNLOAD CODE" })}</span>}
+            <button type="button" onClick={pasteFromButton} className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-2 text-base font-bold tracking-normal font-sans bg-[#E8EEF4] hover:bg-[#DCE5EE]">📋 {tr("Tempel", { id: "Tempel", en: "Paste" })}</button></div>
           {err && <p className="mb-2 text-[#B81C34] font-bold">{err}</p>}
           <OnScreenKeyboard value={clean(code)} onChange={(v) => setCode(clean(v).slice(0, 10))} maxLength={10} keyW={56} keyH={52} keyGap={6} />
           <button type="button" onClick={lookup} disabled={clean(code).length !== 10} className={`${btn} mt-3 w-full bg-[#E02843] text-white disabled:opacity-40`}>{tr("Cari foto", { id: "Cari foto", en: "Find photo" })}</button>

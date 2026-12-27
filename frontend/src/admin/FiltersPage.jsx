@@ -1,7 +1,7 @@
 import useUnsavedGuard from "./useUnsavedGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { getAdminSettings, saveAdminSettings } from "../services/settingsService";
-import { Btn, Notice, Page, useSavedFlag } from "./ui";
+import { Notice, Page, SaveBar, useSavedFlag } from "./ui";
 import SettingsFilters from "./settings/SettingsFilters";
 
 /** Admin > Filter: daftar filter foto yang bisa dipilih tamu di layar Pilih & Edit Foto (menu sendiri, seperti Stiker). */
@@ -45,12 +45,7 @@ export default function FiltersPage() {
         {error && <Notice tone="error">{error}</Notice>}
         <SettingsFilters s={s} set={set} />
       </Page>
-      <div className="fixed bottom-0 left-0 right-0 bg-[#FFFFFF] border-t border-[#D5DCE4] px-6 py-3 flex items-center justify-end gap-3 z-20">
-        {saved && <span className="text-emerald-600 text-[13px]">Tersimpan ✓</span>}
-        {dirty && !saved && <span className="text-amber-600 text-[13px]">Ada perubahan yang belum disimpan</span>}
-        <Btn onClick={discard} disabled={!dirty || busy}>Cancel</Btn>
-        <Btn variant="primary" onClick={save} disabled={!dirty || busy}>{busy ? "Menyimpan..." : "Save"}</Btn>
-      </div>
+      <SaveBar dirty={dirty} saved={saved} busy={busy} onDiscard={discard} onSave={save} />
     </div>
   );
 }

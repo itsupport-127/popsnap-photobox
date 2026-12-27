@@ -5,7 +5,7 @@ import useUnsavedGuard from "./useUnsavedGuard";
 import React, { useEffect, useRef, useState } from "react";
 import { getAdminSettings, getStoreSettings, saveAdminSettings, saveStoreSettings, listPresets, getPreset, savePreset, deletePreset } from "../services/settingsService";
 import { useOverview } from "./AdminApp";
-import { Btn, Card, Notice, Page, useSavedFlag } from "./ui";
+import { Btn, Card, Notice, Page, SaveBar, useSavedFlag } from "./ui";
 import { Row } from "./settings/controls";
 import { Icon } from "./editorKit";
 import SettingsGeneral from "./settings/SettingsGeneral";
@@ -45,7 +45,7 @@ export default function SettingsPage() {
   const [q, setQ] = useState("");
   const bodyRef = useRef(null);
   const importRef = useRef(null);
-  // Preset pengaturan: simpan pengaturan di layar ini dengan nama, lalu terapkan kapan saja (diterapkan setelah Save)
+  // Preset pengaturan: simpan pengaturan di layar ini dengan nama, lalu terapkan kapan saja (diterapkan setelah Simpan)
   const [presetOpen, setPresetOpen] = useState(false);
   const [presets, setPresets] = useState([]);
   const [presetName, setPresetName] = useState("");
@@ -63,7 +63,7 @@ export default function SettingsPage() {
       const { next, changed } = applyImport(s, await getPreset(n));
       if (!changed) return setPresetMsg(`Pengaturan "${n}" sama dengan yang sekarang. Tidak ada yang berubah.`);
       setS(next); setError(null); setPresetOpen(false);
-      window.alert(`Preset "${n}": ${changed} pengaturan dimuat. Periksa lalu tekan Save untuk menerapkan (Cancel untuk membatalkan).`);
+      window.alert(`Preset "${n}": ${changed} pengaturan dimuat. Periksa lalu tekan Simpan untuk menerapkan (Buang untuk membatalkan).`);
     } catch (e) { setPresetMsg(e.message); }
   }
   async function doDeletePreset(n) {
@@ -176,7 +176,7 @@ export default function SettingsPage() {
       const { next, changed } = applyImport(s, parsed);
       if (!changed) { setError("Pengaturan di berkas ini sama dengan yang sekarang. Tidak ada yang berubah."); return; }
       setS(next); setError(null);
-      window.alert(`${changed} pengaturan dimuat dari berkas` + (uploaded ? `, ${uploaded} gambar ikut diunggah` : "") + `. Periksa lalu tekan Save untuk menerapkan (Cancel untuk membatalkan).` + (failed ? `\n\nPERHATIAN: ${failed} gambar tidak ada / gagal diunggah, bagian itu dikosongkan.` : ""));
+      window.alert(`${changed} pengaturan dimuat dari berkas` + (uploaded ? `, ${uploaded} gambar ikut diunggah` : "") + `. Periksa lalu tekan Simpan untuk menerapkan (Buang untuk membatalkan).` + (failed ? `\n\nPERHATIAN: ${failed} gambar tidak ada / gagal diunggah, bagian itu dikosongkan.` : ""));
     } catch (err) { setError(err.message || "Berkas tidak bisa dibaca."); }
     finally { setBusy(false); }
   }
@@ -190,7 +190,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-3">
             <h1 className="text-xl text-[#181B23]">Pengaturan</h1>
             <button type="button" onClick={exportSettings} className="text-[12px] text-[#4082AE] hover:underline" title="Unduh pengaturan booth ini sebagai berkas (tanpa data pembayaran, PIN, kamera & printer PC ini)">Ekspor</button>
-            <button type="button" onClick={() => importRef.current?.click()} className="text-[12px] text-[#4082AE] hover:underline" title="Muat pengaturan dari berkas ekspor PC lain (diterapkan setelah Save)">Impor</button>
+            <button type="button" onClick={() => importRef.current?.click()} className="text-[12px] text-[#4082AE] hover:underline" title="Muat pengaturan dari berkas ekspor PC lain (diterapkan setelah Simpan)">Impor</button>
             <input ref={importRef} type="file" accept="application/json,.json,application/zip,.zip" onChange={importSettings} className="hidden" aria-label="Berkas pengaturan" />
             <button type="button" onClick={() => { setPresetOpen((v) => !v); setPresetMsg(null); if (!presetOpen) loadPresetList(); }} className="text-[12px] text-[#4082AE] hover:underline" title="Simpan / terapkan paket pengaturan, mis. untuk event 1 slot atau 4 slot">Preset</button>
           </div>
@@ -202,7 +202,7 @@ export default function SettingsPage() {
         </div>
         {presetOpen && (
           <div className="mt-3 bg-white border border-[#C7D0DA] rounded-lg p-3 text-[13px] flex flex-col gap-2" data-testid="preset-panel">
-            <p className="text-[12px] text-[#55606E]">Preset = paket pengaturan (tanpa pembayaran, PIN, kamera & nama printer). Menyimpan memakai pengaturan yang sedang tampil di layar ini; menerapkan memuatnya ke layar lalu diterapkan setelah Save.</p>
+            <p className="text-[12px] text-[#55606E]">Preset = paket pengaturan (tanpa pembayaran, PIN, kamera & nama printer). Menyimpan memakai pengaturan yang sedang tampil di layar ini; menerapkan memuatnya ke layar lalu diterapkan setelah Simpan.</p>
             {presets.length === 0 ? <p className="text-[#6B7684]">Belum ada preset.</p> : presets.map((p) => (
               <div key={p.name} className="flex items-center gap-2">
                 <span className="flex-1 font-bold text-[#181B23]">{p.name}{p.savedAt ? <span className="font-normal text-[#6B7684]"> · {new Date(p.savedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span> : null}</span>
@@ -252,12 +252,7 @@ export default function SettingsPage() {
         <p data-nohits style={{ display: "none" }} className="text-[13px] text-[#6B7684]">Tidak ada pengaturan yang cocok dengan “{q}”.</p>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 bg-[#FFFFFF] border-t border-[#D5DCE4] px-6 py-3 flex items-center justify-end gap-3 z-20">
-        {saved && <span className="text-emerald-600 text-[13px]">Tersimpan ✓</span>}
-        {dirty && !saved && <span className="text-amber-600 text-[13px]">Ada perubahan yang belum disimpan</span>}
-        <Btn onClick={discard} disabled={!dirty || busy}>Cancel</Btn>
-        <Btn variant="primary" onClick={save} disabled={!dirty || busy}>{busy ? "Menyimpan..." : "Save"}</Btn>
-      </div>
+      <SaveBar dirty={dirty} saved={saved} busy={busy} onDiscard={discard} onSave={save} />
     </div>
   );
 }
