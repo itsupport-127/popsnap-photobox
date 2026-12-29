@@ -35,6 +35,8 @@ import { clearClips } from "../utils/clipStore";
 import useShape from "../hooks/useShape";
 import { autoLightPhoto } from "../utils/photoLight";
 import { diag } from "../services/diag";
+import PinModal from "../components/PinModal";
+import { canChangeFrame } from "../state/sessionMachine";
 import { backupShot, backupClip } from "../services/sessionService";
 
 
@@ -52,7 +54,7 @@ const fmtT = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}.${String
  *  - Timer sesi; kalau habis -> popup tambah waktu.
  *  - Tombol Batal (bisa disembunyikan), thumbnail (lokasi bisa diatur), crop live view sesuai slot pertama template.
  */
-export default function PhotoSessionScreen({ session, dispatch }) {
+export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0 }) {
   const tr = useTr();
   const shape = useShape(); // portrait 1080x1800 | square 1200x1200 | landscape 1728x1117
   const portrait = shape === "portrait";
@@ -83,11 +85,20 @@ export default function PhotoSessionScreen({ session, dispatch }) {
   const [showTimeoutPopup, setShowTimeoutPopup] = useState(false);
   const [extendedOnce, setExtendedOnce] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [frameAsk, setFrameAsk] = useState(false);   // konfirmasi "Ganti Bingkai"
+  const [emergency, setEmergency] = useState(null);  // null | "pin" (minta PIN staf) | "menu" (pilihan staf)
   // Sudah sampai halaman "Check your photos" sekali: sejak itu sesi tidak bisa dibatalkan lagi; Batal saat retake = kembali ke halaman check
   const reviewReached = !!session.reviewReached;
   const [previewIdx, setPreviewIdx] = useState(null); // nomor foto yang sedang dilihat besar (ketuk thumbnail)
+  const allowFrame = cap.frameChange !== false && frameChoices > 0 && canChangeFrame(session);
+  // Popup yang menahan sesi (ganti bingkai / menu darurat) menutup sendiri kalau ditinggal 60 detik, supaya hitung mundur sesi tidak tertahan selamanya
+  useEffect(() => {
+    if (!frameAsk && emergency !== "menu") return undefined;
+    const t = setTimeout(() => { setFrameAsk(false); setEmergency(null); }, 60000);
+    return () => clearTimeout(t);
+  }, [frameAsk, emergency]);
   const needed = session.shotIndex < totalShots;
-  const paused = showTimeoutPopup || confirmCancel || previewIdx !== null;
+  const paused = showTimeoutPopup || confirmCancel || frameAsk || emergency !== null || previewIdx !== null;
 
 
   // Mode ketuk: "all" = tiap foto diketuk; "first" = ketuk sekali di foto pertama (atau saat retake), sisanya otomatis
@@ -400,7 +411,10 @@ export default function PhotoSessionScreen({ session, dispatch }) {
         )}
 
         {/* Tombol batal (kiri atas) + hitung mundur sesi (kanan atas) */}
-        {!cap.hideCancel && !(reviewReached && retakeAt == null) && <button onClick={() => (reviewReached ? dispatch({ type: "CANCEL_RETAKE" }) : setConfirmCancel(true))} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("✕ Batal", { id: "✕ Batal", en: "✕ Cancel" })}</button>}
+        {/* Sebelum "Check your photos": tamu hanya melihat "Ganti Bingkai" (bila boleh); "Darurat" untuk kendala teknis dan butuh PIN staf. Saat retake dari halaman check, "Batal" = batal ulang foto. */}
+        {reviewReached && retakeAt != null && !cap.hideCancel && <button onClick={() => dispatch({ type: "CANCEL_RETAKE" })} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("✕ Batal", { id: "✕ Batal", en: "✕ Cancel" })}</button>}
+        {!reviewReached && allowFrame && <button onClick={() => setFrameAsk(true)} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("↺ Ganti Bingkai", { id: "↺ Ganti Bingkai", en: "↺ Change Frame" })}</button>}
+        {!reviewReached && !cap.hideCancel && <button onClick={() => setEmergency(appConfig.settings?.general?.pinSet ? "pin" : "menu")} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(allowFrame ? V(16 + 52 + 10, 24 + 52 + 10, 20 + 52 + 10) : V(16, 24, 20)), height: U(allowFrame ? 38 : 52), padding: `0 ${U(allowFrame ? 20 : 26)}`, fontSize: U(allowFrame ? 20 : 26), opacity: allowFrame ? 0.85 : 1 }}>{tr("⚠ Darurat", { id: "⚠ Darurat", en: "⚠ Emergency" })}</button>}
         <div className="pay-timer" role="timer" style={{ ...(warnTime ? { background: "#E02843", color: "#fff" } : null), left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
 
         {/* Baris bawah (desain): Take | logo | Retake */}
@@ -465,6 +479,37 @@ export default function PhotoSessionScreen({ session, dispatch }) {
             <div className="flex gap-3 sm:gap-4 justify-center">
               <button onClick={() => { setShowTimeoutPopup(false); dispatch({ type: "FORCE_TO_EDITOR" }); }} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">{tr("Tidak, lanjut", { id: "Tidak, lanjut", en: "No, continue" })}</button>
               <button onClick={() => { addSeconds(appConfig.timers.photoSessionExtend); setExtendedOnce(true); setShowTimeoutPopup(false); }} disabled={extendedOnce} className="btn-pop btn-flash px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base">{tr("Ya, tambah waktu", { id: "Ya, tambah waktu", en: "Yes, add time" })}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {frameAsk && (
+        <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
+          <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
+            <p className="display-h3 mb-2">{tr("Ganti bingkai?", { id: "Ganti bingkai?", en: "Change frame?" })}</p>
+            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", { id: "Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", en: "Your payment still counts, no need to pay again. Only once, and only to a frame at the same price." })}</p>
+            <div className="flex gap-3 justify-center">
+              <button onClick={() => setFrameAsk(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Tidak", { id: "Tidak", en: "No" })}</button>
+              <button onClick={() => { diag("frame-change", { sessionId: session.sessionId, from: session.selectedTemplate?.id, price: session.paidPrice }); setFrameAsk(false); dispatch({ type: "CHANGE_FRAME" }); }} className="btn-pop px-5 py-2.5">{tr("Ya, ganti", { id: "Ya, ganti", en: "Yes, change" })}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {emergency === "pin" && (
+        <PinModal title={tr("PIN staf untuk tombol Darurat", { id: "PIN staf untuk tombol Darurat", en: "Staff PIN for Emergency" })} confirmLabel={tr("Lanjut", { id: "Lanjut", en: "Continue" })} onSuccess={() => setEmergency("menu")} onCancel={() => setEmergency(null)} idleCancelMs={30000} />
+      )}
+
+      {emergency === "menu" && (
+        <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
+          <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
+            <p className="display-h3 mb-2">{tr("Darurat (khusus staf)", { id: "Darurat (khusus staf)", en: "Emergency (staff only)" })}</p>
+            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", { id: "Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", en: "Technical problem? Restart the photo session without paying again, or stop the session (payment is not refunded automatically)." })}</p>
+            <div className="flex flex-col gap-3">
+              <button onClick={() => { diag("emergency", { sessionId: session.sessionId, action: "restart", shots: session.shots.length }); setEmergency(null); dispatch({ type: "RESTART_SESSION" }); }} className="btn-pop px-5 py-2.5">{tr("Mulai ulang sesi (gratis)", { id: "Mulai ulang sesi (gratis)", en: "Restart session (free)" })}</button>
+              <button onClick={() => { diag("emergency", { sessionId: session.sessionId, action: "stop", shots: session.shots.length }); setEmergency(null); setConfirmCancel(true); }} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Hentikan sesi", { id: "Hentikan sesi", en: "Stop session" })}</button>
+              <button onClick={() => setEmergency(null)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Kembali", { id: "Kembali", en: "Back" })}</button>
             </div>
           </div>
         </div>

@@ -115,6 +115,17 @@ function KioskApp() {
     return { visibleTemplates: filtered, singleTemplate: null };
   }, [templatesByCategory, settings]);
 
+  // Ganti Bingkai: hanya template berharga sama dengan yang sudah dibayar yang ditampilkan
+  const frameTemplates = useMemo(() => {
+    const fc = session.frameChange;
+    if (!fc) return visibleTemplates;
+    const out = {};
+    for (const [cat, list] of Object.entries(visibleTemplates)) out[cat] = list.filter((t) => (Number(t.price) || 0) === fc.price);
+    return out;
+  }, [visibleTemplates, session.frameChange]);
+  // Ada template lain berharga sama? (tombol "Ganti Bingkai" hanya muncul kalau ada pilihan)
+  const frameChoices = useMemo(() => Object.values(visibleTemplates).flat().filter((t) => (Number(t.price) || 0) === (Number(session.paidPrice) || 0) && t.id !== session.selectedTemplate?.id).length, [visibleTemplates, session.paidPrice, session.selectedTemplate]);
+
   // Refresh ulang daftar template tiap kali konsumen MASUK ke layar pilih
   // template — jadi template baru yang diupload admin langsung kepakai tanpa
   // perlu restart/refresh app secara manual.
@@ -137,7 +148,7 @@ function KioskApp() {
       )}
 
       {(session.state === STATES.TEMPLATE_CATEGORY || session.state === STATES.TEMPLATE_SELECT) && (
-        <TemplateScreen session={session} dispatch={dispatch} templatesByCategory={visibleTemplates} />
+        <TemplateScreen session={session} dispatch={dispatch} templatesByCategory={frameTemplates} />
       )}
 
       {session.state === STATES.PAYMENT && (
@@ -152,7 +163,7 @@ function KioskApp() {
       {session.state === STATES.MEDIA_CAPTURE && <MediaCaptureScreen session={session} dispatch={dispatch} />}
 
       {session.state === STATES.PHOTO_SESSION && (
-        <PhotoSessionScreen session={session} dispatch={dispatch} />
+        <PhotoSessionScreen key={session.restartN || 0} session={session} dispatch={dispatch} frameChoices={frameChoices} />
       )}
 
       {session.state === STATES.EDITOR && (

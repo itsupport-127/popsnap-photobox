@@ -128,7 +128,7 @@ const DEFAULTS = {
       manualTrigger: true,         // true = tamu mengetuk layar/tombol dulu, baru hitung mundur -> jepret (tiap foto). false = pakai Automatic Sequence
       autoSequence: true,          // (hanya jika manualTrigger mati) hitung mundur -> jepret -> tampilkan -> foto berikutnya, otomatis
       countdownFirst: 5, countdownOthers: 3, displayPhotoSeconds: 2, pauseSeconds: 3, countdownColor: "#FFFFFF",
-      cropLiveview: true, hideCancel: false, showThumbnails: true, thumbnailLocation: "bottom",
+      cropLiveview: true, hideCancel: false, frameChange: true, showThumbnails: true, thumbnailLocation: "bottom",
       sayCheeseImage: "",
     },
     sharing: { mode: "qr", hideDone: false, iconsLocation: "right", showLabels: true, offline: "auto", offlineText: "Koneksi internet sedang terputus. Hasil foto akan kami kirim melalui WhatsApp.",
@@ -473,7 +473,7 @@ function update(patch) {
       displayPhotoSeconds: num(cp.displayPhotoSeconds, 0, 20, ccp.displayPhotoSeconds),
       pauseSeconds: num(cp.pauseSeconds, 0, 30, ccp.pauseSeconds),
       countdownColor: hex(cp.countdownColor, ccp.countdownColor),
-      cropLiveview: bool(cp.cropLiveview, ccp.cropLiveview), hideCancel: bool(cp.hideCancel, ccp.hideCancel),
+      cropLiveview: bool(cp.cropLiveview, ccp.cropLiveview), hideCancel: bool(cp.hideCancel, ccp.hideCancel), frameChange: bool(cp.frameChange, ccp.frameChange),
       showThumbnails: bool(cp.showThumbnails, ccp.showThumbnails),
       thumbnailLocation: pick(cp.thumbnailLocation, ["bottom", "top", "left", "right"], ccp.thumbnailLocation),
       sayCheeseImage: cp.sayCheeseImage === undefined ? ccp.sayCheeseImage : upath(cp.sayCheeseImage, ccp.sayCheeseImage),

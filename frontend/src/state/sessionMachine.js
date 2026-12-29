@@ -64,6 +64,10 @@ export function createInitialSession() {
     orientation: "portrait", // portrait | landscape
     sessionId: null,
     downloadUrl: null,
+    paidPrice: null,      // harga template yang sudah dibayar (dasar "Ganti Bingkai": hanya boleh pindah ke template berharga sama)
+    frameChange: null,    // sedang ganti bingkai: { price, prev, prevCategory } -> layar template hanya menampilkan harga yang sama, tidak bayar lagi
+    frameChanged: false,  // "Ganti Bingkai" sudah dipakai (maksimal 1x per pembayaran)
+    restartN: 0,          // naik tiap sesi foto diulang staf (Darurat > Mulai ulang) -> layar sesi foto dibuat baru
   };
 }
 
@@ -130,6 +134,12 @@ export function previousStep(s, step) {
   const plan = flowPlan(s);
   const i = plan.indexOf(step);
   return i > 0 ? plan[i - 1] : null;
+}
+
+/** "Ganti Bingkai" boleh? Sudah lunas, belum ada foto, belum pernah ganti, template dipilih tamu (bukan template tunggal dari admin). */
+export function canChangeFrame(s) {
+  return s.state === STATES.PHOTO_SESSION && s.mode === "photo" && !s.autoTemplate && s.paymentStatus === "paid" && !s.frameChanged && !s.frameChange
+    && s.shots.length === 0 && s.retakeAt == null && !s.reviewReached && s.paidPrice != null;
 }
 
 const captureState = (s) => (s.mode === "photo" ? STATES.PHOTO_SESSION : STATES.MEDIA_CAPTURE);
@@ -226,6 +236,8 @@ export function sessionReducer(session, action) {
     case "GO_TO_PAYMENT": // nama lama; sekarang = "template selesai, lanjut ke langkah berikutnya" (bisa bayar, atau langsung sesi kalau bayar dulu)
     case "TEMPLATE_DONE": {
       if (!session.selectedTemplate) return session; // guard: harus pilih template dulu
+      // Ganti bingkai: sudah bayar, izin & pengingat sudah lewat -> langsung kembali ke sesi foto (sesi foto dibuat baru: timer & hitung mundur dari awal)
+      if (session.frameChange) return { ...session, frameChange: null, shots: [], shotIndex: 0, photosForTemplate: [], restartN: (session.restartN || 0) + 1, state: captureState(session) };
       return advance(session, "template");
     }
 
@@ -242,6 +254,7 @@ export function sessionReducer(session, action) {
         ...session,
         paymentStatus: "paid",
         sessionId: action.payload?.sessionId ?? crypto.randomUUID(),
+        paidPrice: session.selectedTemplate ? Number(session.selectedTemplate.price) || 0 : flatPrice() ?? 0,
       };
       return advance(paid, "payment");
     }
@@ -260,6 +273,32 @@ export function sessionReducer(session, action) {
       };
     }
 
+    // ---------- GANTI BINGKAI / DARURAT (sesi foto) ----------
+    // Tamu salah pilih bingkai: SEBELUM foto pertama boleh kembali memilih template tanpa bayar lagi.
+    // Syarat: sudah lunas, belum pernah ganti (1x per pembayaran), harga template baru sama dengan yang dibayar.
+    case "CHANGE_FRAME": {
+      if (!canChangeFrame(session)) return session;
+      return {
+        ...session,
+        frameChange: { price: Number(session.paidPrice) || 0, prev: session.selectedTemplate, prevCategory: session.selectedCategory },
+        frameChanged: true,
+        selectedTemplate: null,
+        selectedCategory: null,
+        photosForTemplate: [],
+        state: STATES.TEMPLATE_CATEGORY,
+      };
+    }
+    case "FRAME_CHANGE_ABORT": { // tidak jadi ganti: kembali ke bingkai semula (jatah ganti tidak terpakai)
+      const fc = session.frameChange;
+      if (!fc) return session;
+      return { ...session, frameChange: null, frameChanged: false, selectedTemplate: fc.prev, selectedCategory: fc.prevCategory, orientation: fc.prev?.canvasWidth > fc.prev?.canvasHeight ? "landscape" : "portrait", restartN: (session.restartN || 0) + 1, state: captureState(session) };
+    }
+    // Staf (setelah PIN): ulang sesi foto dari awal, pembayaran & bingkai tetap -> tamu tidak bayar lagi.
+    case "RESTART_SESSION": {
+      if (session.state !== STATES.PHOTO_SESSION || session.paymentStatus !== "paid" || session.reviewReached) return session;
+      return { ...session, shots: [], shotIndex: 0, retakesUsed: 0, retakeAt: null, retakeBackup: null, reviewReached: false, photosForTemplate: [], restartN: (session.restartN || 0) + 1 };
+    }
+
     // ---------- CONSENT (izin sosmed) ----------
     case "CONSENT_DONE": return advance({ ...session, socialConsent: Number.isInteger(action.payload?.consent) ? action.payload.consent : null }, "consent");
 
@@ -274,6 +313,7 @@ export function sessionReducer(session, action) {
 
     // ---------- PHOTO_SESSION ----------
     case "CAPTURE_SHOT": {
+      if (session.state !== STATES.PHOTO_SESSION) return session; // foto yang baru selesai dijepret setelah layar pindah (mis. Ganti Bingkai) tidak boleh nyasar ke sesi lain
       // Foto hasil retake dimasukkan di POSISI yang sama dengan yang diulang; foto biasa ditambah di akhir.
       // Pindah ke editor tidak lagi otomatis di foto terakhir: layar sesi foto menampilkan pratinjau semua foto
       // (supaya bisa retake yang mana saja) lalu mengirim FORCE_TO_EDITOR.

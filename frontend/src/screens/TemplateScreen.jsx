@@ -40,6 +40,7 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
       <div className="kiosk-screen h-full w-full flex flex-col items-center justify-center overflow-y-auto p-4" style={{ gap: "clamp(20px, 3.7vh, 48px)" }}>
         <TemplateDecor />
         <h2 className="sr-only">{tr("Pilih Kelompok Template", { id: "Pilih Kelompok Template", en: "Choose a template group" })}</h2>
+        {session.frameChange && <p className="relative z-[1] text-white font-bold text-center" style={{ maxWidth: "min(90vw, 720px)", fontSize: "clamp(16px, 2.4vh, 26px)", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{tr("Ganti bingkai: pembayaran Anda tetap berlaku. Pilih bingkai dengan harga yang sama.", { id: "Ganti bingkai: pembayaran Anda tetap berlaku. Pilih bingkai dengan harga yang sama.", en: "Change frame: your payment still counts. Pick a frame at the same price." })}</p>}
         <div className="type-row" style={cats.length === 1 ? { gridTemplateColumns: "var(--cw)" } : undefined}>
           {cats.map((cat) => (
             <button
@@ -52,6 +53,7 @@ export default function TemplateScreen({ session, dispatch, templatesByCategory 
             </button>
           ))}
         </div>
+        {session.frameChange && <button type="button" onClick={() => dispatch({ type: "FRAME_CHANGE_ABORT" })} className="strip-btn-lite">{tr("↩ KEMBALI", { id: "↩ KEMBALI", en: "↩ BACK" })}</button>}
         {showAllOn && cats.some((c) => (templatesByCategory?.[c.id] ?? []).length > 2 || cats.length > 1) && (
           <button type="button" onClick={() => setGalleryOpen(true)} className="strip-btn-lite">{tr("LIHAT SEMUA TEMPLATE", { id: "LIHAT SEMUA TEMPLATE", en: "VIEW ALL TEMPLATES" })}</button>
         )}
@@ -171,7 +173,7 @@ function TemplateList({ session, dispatch, templates, category }) {
             onPick={(tpl) => { setGalleryOpen(false); dispatch({ type: "SELECT_TEMPLATE", payload: { template: tpl } }); }}
           />
         )}
-        <button onClick={() => dispatch({ type: "BACK_TO_CATEGORY" })} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
+        <button onClick={() => dispatch({ type: session.frameChange ? "FRAME_CHANGE_ABORT" : "BACK_TO_CATEGORY" })} className="strip-btn" style={{ left: U(L.back.left), top: U(L.back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
         {selectedTemplate && (
           <button onClick={() => dispatch({ type: "TEMPLATE_DONE" })} className="strip-btn strip-btn--next" style={{ left: U(L.next.left), top: U(L.next.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("NEXT →", { id: "LANJUT →", en: "NEXT →" })}</button>
         )}
