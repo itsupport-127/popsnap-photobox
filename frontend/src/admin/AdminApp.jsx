@@ -21,6 +21,7 @@ import ReadyCheckPage from "./ReadyCheckPage";
 import SocialPage from "./SocialPage";
 import RemotePage from "./RemotePage";
 import FlowPage from "./FlowPage";
+import ThemePage from "./ThemePage";
 import { Icon } from "./editorKit";
 import { StatusDot } from "./ui";
 import { installAlertToast } from "./feedback";
@@ -42,6 +43,7 @@ const NAV = [
   { to: "/admin/template", icon: "image", label: "Template", perm: ["template.manage"] },
   { to: "/admin/prices", icon: "wallet", label: "Harga", perm: ["template.manage"] },
   { to: "/admin/stickers", icon: "sticker", label: "Stiker", perm: ["template.manage"] },
+  { to: "/admin/theme", icon: "image", label: "Tema", perm: ["settings.manage"] },
   { to: "/admin/flow", icon: "refresh", label: "Alur", perm: ["settings.manage"] },
   { to: "/admin/filters", icon: "eye", label: "Filter", perm: ["settings.manage"] },
   { to: "/admin/check", icon: "wrench", label: "Cek Siap Buka", perm: ["settings.manage"] },
@@ -143,6 +145,7 @@ export default function AdminApp({ user: initialUser, onLogout }) {
                   <Route path="voucher" element={guard(<VoucherPage />, "voucher.manage")} />
                   <Route path="settings" element={guard(<SettingsPage />, "settings.manage")} />
                   <Route path="tools/camera" element={guard(<CameraSettingsPage />, "settings.manage")} />
+                  <Route path="theme" element={guard(<ThemePage />, "settings.manage")} />
                   <Route path="flow" element={guard(<FlowPage />, "settings.manage")} />
                   <Route path="remote" element={guard(<RemotePage />, "settings.manage")} />
                   <Route path="tools" element={guard(<ToolsPage />, "tools.maintenance")} />

@@ -1,6 +1,6 @@
 import appConfig from "../config/appConfig";
 import { setFilters } from "../utils/filters";
-import { applyTheme } from "../state/kioskSettings";
+import { applyLegacyColors, setTheme, refreshTheme } from "../state/theme";
 import { authHeader, handleAuthError, setPayUnlock } from "./authService";
 import { setBrand, refreshBrand } from "../state/brand";
 
@@ -29,7 +29,8 @@ export async function loadRuntimeConfig() {
   appConfig.cameraMode = s.camera.mode;
   appConfig.settings = s; // dibaca langsung oleh mesin state & hook kamera (bukan lewat React)
   setFilters(s.editor?.filters, s.editor);
-  applyTheme(s.display?.colors);
+  applyLegacyColors(s.display?.colors);
+  setTheme(s.display?.theme);
   setBrand(s.display?.brand);
   return s;
 }
@@ -39,7 +40,7 @@ export const getPublicSettings = () => request("/api/settings/public", { auth: f
 // ---------- Admin ----------
 
 export const getAdminSettings = () => request("/api/settings");
-export const saveAdminSettings = (patch) => request("/api/settings", { method: "PUT", body: patch }).then((r) => { refreshBrand(); return r; }); // logo / nama baru langsung dipakai
+export const saveAdminSettings = (patch) => request("/api/settings", { method: "PUT", body: patch }).then((r) => { refreshBrand(); refreshTheme(); return r; }); // logo / nama baru langsung dipakai
 // ---------- PIN khusus menu Pembayaran ----------
 export const getPaymentPinStatus = () => request("/api/payment-pin/status");
 export const verifyPaymentPin = (pin) => request("/api/payment-pin/verify", { method: "POST", body: { pin } }).then((r) => { if (r) setPayUnlock(r.token || ""); return r; });

@@ -1,4 +1,5 @@
 import React from "react";
+import ThemeArt, { useHasThemeArt } from "./ThemeArt";
 
 // Latar bertekstur (feTurbulence) dijadikan layer sendiri: digambar SEKALI, tidak dihitung ulang tiap ada perubahan di atasnya
 // (kursor ketik berkedip, tombol ditekan). Tanpa ini PC booth yang lemah bisa macet ±1 detik tiap ketikan/klik.
@@ -7,6 +8,8 @@ import decorHtml from "./welcomeDecorSvg";
 
 /** Latar layar Start (desain "Welcome_screen"): biru bertekstur + cahaya tengah + bintang & pita. */
 export default function WelcomeDecor() {
+  const themed = useHasThemeArt("decorWelcome", "decorWelcomePort");
+  if (themed) return <ThemeArt slot="decorWelcome" portSlot="decorWelcomePort" />;
   return (
     <svg style={LAYER_STYLE} className="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 1728 1117" preserveAspectRatio="xMidYMid slice" aria-hidden="true" dangerouslySetInnerHTML={{ __html: decorHtml }} />
   );

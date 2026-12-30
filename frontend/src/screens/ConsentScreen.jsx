@@ -10,9 +10,9 @@ const U = (n) => `calc(var(--u) * ${n})`;
 // Izin foto = bit: 1 = boleh dibagikan di sosmed, 2 = boleh dipajang di mading / toko. 3 = keduanya, 0 = tidak boleh.
 const OPTIONS = [
   { value: 3, label: "Keduanya", bg: "#ABDBAB", fg: "#3F4A3F" },
-  { value: 1, label: "Sosmed saja", bg: "#FDB939", fg: "#3A2E00" },
-  { value: 2, label: "Mading saja", bg: "#FFEAC5", fg: "#3A2E00" },
-  { value: 0, label: "Tidak", bg: "#E02843", fg: "#fff" },
+  { value: 1, label: "Sosmed saja", bg: "rgb(var(--pop-accent))", fg: "rgb(var(--pop-accent-ink))" },
+  { value: 2, label: "Mading saja", bg: "rgb(var(--pop-accent-soft))", fg: "rgb(var(--pop-accent-ink))" },
+  { value: 0, label: "Tidak", bg: "rgb(var(--pop-pink))", fg: "#fff" },
 ];
 const DEFAULT_TEXT = "Hai kak! Fotonya boleh kami bagikan di sosmed atau dipajang di mading toko? Pilih yang kakak nyaman ya.";
 

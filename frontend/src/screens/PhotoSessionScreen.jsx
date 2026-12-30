@@ -415,7 +415,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
         {reviewReached && retakeAt != null && !cap.hideCancel && <button onClick={() => dispatch({ type: "CANCEL_RETAKE" })} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("✕ Batal", { id: "✕ Batal", en: "✕ Cancel" })}</button>}
         {!reviewReached && allowFrame && <button onClick={() => setFrameAsk(true)} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(V(16, 24, 20)), height: U(52), padding: `0 ${U(26)}`, fontSize: U(26) }}>{tr("↺ Ganti Bingkai", { id: "↺ Ganti Bingkai", en: "↺ Change Frame" })}</button>}
         {!reviewReached && !cap.hideCancel && <button onClick={() => setEmergency(appConfig.settings?.general?.pinSet ? "pin" : "menu")} className="pay-mini" style={{ left: U(V(227, 60, 60)), top: U(allowFrame ? V(16 + 52 + 10, 24 + 52 + 10, 20 + 52 + 10) : V(16, 24, 20)), height: U(allowFrame ? 38 : 52), padding: `0 ${U(allowFrame ? 20 : 26)}`, fontSize: U(allowFrame ? 20 : 26), opacity: allowFrame ? 0.85 : 1 }}>{tr("⚠ Darurat", { id: "⚠ Darurat", en: "⚠ Emergency" })}</button>}
-        <div className="pay-timer" role="timer" style={{ ...(warnTime ? { background: "#E02843", color: "#fff" } : null), left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
+        <div className="pay-timer" role="timer" style={{ ...(warnTime ? { background: "rgb(var(--pop-pink))", color: "#fff" } : null), left: U(V(1341, 859, 979)), top: U(V(14, 24, 20)), width: U(161), height: U(56), fontSize: U(40) }}>{timerText}</div>
 
         {/* Baris bawah (desain): Take | logo | Retake */}
         <div className="pay-timer" style={{ left: U(V(228, 60, sqRv ? 40 : 60)), top: U(V(995, 1620, sqRv ? 1112 : 1100)), height: U(64), padding: `0 ${U(32)}`, fontSize: U(34), fontWeight: 700 }}>{tr("Take : {taken}/{total}", { id: "Foto : {taken}/{total}", en: "Take : {taken}/{total}" }, { taken, total: totalShots })}</div>
@@ -427,7 +427,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
 
         {/* Mirror / No Mirror: tamu memilih tampilan kamera & hasil fotonya (masih bisa diubah lagi di editor) */}
         <div role="group" aria-label={tr("Mirror", { id: "Cermin", en: "Mirror" })} style={{ display: appConfig.settings?.general?.mirrorChoice === false ? "none" : undefined, left: U(V(982, 422, sqRv ? 581 : 660)), top: U(V(999, 1716, sqRv ? 1116 : 1070)), width: U(236), height: U(56), borderRadius: U(28), background: "#DBDBDB", border: "1px solid #000", overflow: "hidden", zIndex: 3 }}>
-          <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(28), background: "#E02843", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(92), width: mirror ? U(104) : U(144) }} />
+          <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(28), background: "rgb(var(--pop-pink))", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(92), width: mirror ? U(104) : U(144) }} />
           {[[true, "Mirror", 0, 104], [false, "No Mirror", 92, 144]].map(([val, label, x, w]) => (
             <button key={label} type="button" aria-pressed={mirror === val} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: val } })}
               style={{ position: "absolute", left: U(x), width: U(w), top: 0, height: "100%", border: 0, background: "transparent", color: mirror === val ? "#fff" : "#333", fontSize: U(22), fontWeight: 700, fontStyle: "italic", zIndex: 1 }}>{val ? tr("Mirror", { id: "Cermin", en: "Mirror" }) : tr("No Mirror", { id: "Tanpa Cermin", en: "No Mirror" })}</button>
@@ -437,7 +437,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
         {/* Tombol potret bulat: di bawah bingkai kamera dengan jarak, tidak menimpa */}
         {!reviewing && (
           <button onClick={tap} disabled={!canTap || seq.phase === "countdown"} aria-label={tr("Potret", { id: "Potret", en: "Take photo" })} className={`sess-capture${canTap && waiting && BTN_HINT && (manual || seq.phase === "await") ? ` ${BTN_HINT}` : ""}`} style={{ left: U(V(809, 485, 520)), top: U(V(980, 1580, 1040)), width: U(110), height: U(110) }}>
-            <Camera aria-hidden="true" strokeWidth={2.2} color="#E02843" style={{ width: U(54), height: U(54) }} />
+            <Camera aria-hidden="true" strokeWidth={2.2} style={{ width: U(54), height: U(54), color: "rgb(var(--pop-pink))" }} />
           </button>
         )}
       </div>
@@ -454,7 +454,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
                 <ShotThumb src={slotShot(previewIdx)} mode={thumbMode} kind={kindOf(previewIdx)} slotAR={slotARat(previewIdx)} boxAR={arFor(previewIdx)} mirror={mirror} U={(n) => `${n * 2}px`} edge={3} onPhotoAR={setShotAR} alt={tr("foto {n}", { id: "foto {n}", en: "photo {n}" }, { n: previewIdx + 1 })} />
               </div>
             )}
-            <p className="text-sm text-[#55606E]">{retakesLeft > 0 ? tr("Sisa retake: {n}. Foto baru akan menggantikan foto ini.", { id: "Sisa retake: {n}. Foto baru akan menggantikan foto ini.", en: "Retakes left: {n}. The new photo will replace this one." }, { n: retakesLeft }) : tr("Batas retake sudah habis.", { id: "Batas retake sudah habis.", en: "No retakes left." })}</p>
+            <p className="text-sm text-pop-muted">{retakesLeft > 0 ? tr("Sisa retake: {n}. Foto baru akan menggantikan foto ini.", { id: "Sisa retake: {n}. Foto baru akan menggantikan foto ini.", en: "Retakes left: {n}. The new photo will replace this one." }, { n: retakesLeft }) : tr("Batas retake sudah habis.", { id: "Batas retake sudah habis.", en: "No retakes left." })}</p>
             <div className="flex gap-3">
               <button onClick={() => setPreviewIdx(null)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-6 py-2.5">{tr("Tutup", { id: "Tutup", en: "Close" })}</button>
               {retakesLeft > 0 && <button onClick={() => handleRetake(previewIdx)} className="btn-pop btn-flash px-6 py-2.5">{tr("↺ Retake foto ini", { id: "↺ Ulangi foto ini", en: "↺ Retake this photo" })}</button>}
@@ -465,7 +465,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
 
       {warnTime && (
         <div className="absolute left-0 right-0 z-20 flex justify-center pointer-events-none" style={{ top: "3%" }}>
-          <div className="animate-pulse" style={{ background: "#E02843", color: "#fff", fontWeight: 800, fontSize: "clamp(20px, 3.4vmin, 44px)", padding: "0.4em 1em", borderRadius: 999, border: "3px solid #fff", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
+          <div className="animate-pulse" style={{ background: "rgb(var(--pop-pink))", color: "#fff", fontWeight: 800, fontSize: "clamp(20px, 3.4vmin, 44px)", padding: "0.4em 1em", borderRadius: 999, border: "3px solid #fff", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}>
             {tr("Sisa waktu {n} detik — segera ambil foto!", { id: "Sisa waktu {n} detik — segera ambil foto!", en: "{n} seconds left — take your photo now!" }, { n: remaining })}
           </div>
         </div>
@@ -488,7 +488,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
           <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
             <p className="display-h3 mb-2">{tr("Ganti bingkai?", { id: "Ganti bingkai?", en: "Change frame?" })}</p>
-            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", { id: "Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", en: "Your payment still counts, no need to pay again. Only once, and only to a frame at the same price." })}</p>
+            <p className="mb-5 text-sm sm:text-base text-pop-muted">{tr("Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", { id: "Pembayaran Anda tetap berlaku, tidak perlu bayar lagi. Hanya bisa 1 kali dan hanya ke bingkai dengan harga yang sama.", en: "Your payment still counts, no need to pay again. Only once, and only to a frame at the same price." })}</p>
             <div className="flex gap-3 justify-center">
               <button onClick={() => setFrameAsk(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Tidak", { id: "Tidak", en: "No" })}</button>
               <button onClick={() => { diag("frame-change", { sessionId: session.sessionId, from: session.selectedTemplate?.id, price: session.paidPrice }); setFrameAsk(false); dispatch({ type: "CHANGE_FRAME" }); }} className="btn-pop px-5 py-2.5">{tr("Ya, ganti", { id: "Ya, ganti", en: "Yes, change" })}</button>
@@ -505,7 +505,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
           <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
             <p className="display-h3 mb-2">{tr("Darurat (khusus staf)", { id: "Darurat (khusus staf)", en: "Emergency (staff only)" })}</p>
-            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", { id: "Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", en: "Technical problem? Restart the photo session without paying again, or stop the session (payment is not refunded automatically)." })}</p>
+            <p className="mb-5 text-sm sm:text-base text-pop-muted">{tr("Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", { id: "Kendala teknis? Mulai ulang sesi foto tanpa bayar lagi, atau hentikan sesi (pembayaran tidak dikembalikan otomatis).", en: "Technical problem? Restart the photo session without paying again, or stop the session (payment is not refunded automatically)." })}</p>
             <div className="flex flex-col gap-3">
               <button onClick={() => { diag("emergency", { sessionId: session.sessionId, action: "restart", shots: session.shots.length }); setEmergency(null); dispatch({ type: "RESTART_SESSION" }); }} className="btn-pop px-5 py-2.5">{tr("Mulai ulang sesi (gratis)", { id: "Mulai ulang sesi (gratis)", en: "Restart session (free)" })}</button>
               <button onClick={() => { diag("emergency", { sessionId: session.sessionId, action: "stop", shots: session.shots.length }); setEmergency(null); setConfirmCancel(true); }} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Hentikan sesi", { id: "Hentikan sesi", en: "Stop session" })}</button>
@@ -519,7 +519,7 @@ export default function PhotoSessionScreen({ session, dispatch, frameChoices = 0
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-30">
           <div className="modal-card p-5 sm:p-8 max-w-sm w-full text-center">
             <p className="display-h3 mb-2">{tr("Batalkan sesi?", { id: "Batalkan sesi?", en: "Cancel session?" })}</p>
-            <p className="mb-5 text-sm sm:text-base text-[#55606E]">{tr("Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", { id: "Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", en: "Warning: all photos taken so far will be lost and cannot be recovered. Payment is also not refunded automatically." })}</p>
+            <p className="mb-5 text-sm sm:text-base text-pop-muted">{tr("Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", { id: "Peringatan: semua foto yang sudah diambil akan hilang dan tidak bisa dikembalikan. Pembayaran juga tidak dikembalikan otomatis.", en: "Warning: all photos taken so far will be lost and cannot be recovered. Payment is also not refunded automatically." })}</p>
             <div className="flex gap-3 justify-center">
               <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Lanjutkan", { id: "Lanjutkan", en: "Continue" })}</button>
               <button onClick={() => dispatch({ type: "CANCEL_SESSION" })} className="btn-pop px-5 py-2.5">{tr("Ya, batalkan", { id: "Ya, batalkan", en: "Yes, cancel" })}</button>

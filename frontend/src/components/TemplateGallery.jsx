@@ -25,7 +25,7 @@ export default function TemplateGallery({ groups, selectedId, onPick, onClose, t
   }, [groups, tab]);
   const free = !!appConfig.settings?.payment?.free;
   const pill = (active) => ({
-    background: active ? "#FDB533" : "#FFEAC5", color: "#181B23", border: "1px solid #000", borderRadius: 9999,
+    background: active ? "rgb(var(--pop-accent))" : "rgb(var(--pop-accent-soft))", color: "rgb(var(--pop-dark))", border: "1px solid #000", borderRadius: 9999,
     fontWeight: 800, padding: "0.5em 1.1em", fontSize: "clamp(13px, 2.2vh, 24px)", whiteSpace: "nowrap", cursor: "pointer",
   });
   // Portal ke body: di layar "dalam kategori" galeri berada di dalam panggung (transform) sehingga fixed/inset-0 hanya selebar panggung -> bayangan & latar terpotong
@@ -34,8 +34,8 @@ export default function TemplateGallery({ groups, selectedId, onPick, onClose, t
     <style>{CSS}</style>
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-[2.5vmin] bg-black/[.18] tg-fade" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true">
       <div className="tg-pop flex flex-col w-full h-full max-w-[1800px] bg-white rounded-[3vmin] overflow-hidden" style={{ boxShadow: "0 0 0 1px rgba(16,24,40,.08), 0 0 22px rgba(16,24,40,.20), 0 14px 36px -4px rgba(16,24,40,.32), 0 0 0 1px rgba(16,24,40,.06)" }}>
-        <div className="flex items-center gap-[1.5vmin] px-[3vmin] py-[2vmin] bg-[#FDB533] border-b border-black">
-          <h2 className="font-extrabold text-[#181B23] shrink-0" style={{ fontSize: "clamp(16px, 3vh, 34px)" }}>{title}</h2>
+        <div className="flex items-center gap-[1.5vmin] px-[3vmin] py-[2vmin] bg-pop-accent border-b border-black">
+          <h2 className="font-extrabold text-pop-dark shrink-0" style={{ fontSize: "clamp(16px, 3vh, 34px)" }}>{title}</h2>
           {multi && (
             <div className="flex gap-[1vmin] overflow-x-auto min-w-0 flex-1" style={{ scrollbarWidth: "none" }}>
               <button type="button" onClick={() => setTab("all")} style={pill(tab === "all")}>{tr("Semua", { id: "Semua", en: "All" })}</button>
@@ -60,7 +60,7 @@ export default function TemplateGallery({ groups, selectedId, onPick, onClose, t
                         outline: picked ? "0.6vmin solid var(--red)" : "none", outlineOffset: "0.6vmin", borderRadius: 10 }}>
                       <TemplatePreview template={t} className="w-full h-full" style={{ width: "100%" }} />
                     </button>
-                    {t.price > 0 && !free && <span className="mt-[1.4vmin] text-[#181B23]" style={{ fontFamily: '"Space Mono", monospace', fontWeight: 700, fontSize: "clamp(12px, 2vh, 22px)" }}>Rp {t.price.toLocaleString("id-ID")}</span>}
+                    {t.price > 0 && !free && <span className="mt-[1.4vmin] text-pop-dark" style={{ fontFamily: "var(--pop-font-mono)", fontWeight: 700, fontSize: "clamp(12px, 2vh, 22px)" }}>Rp {t.price.toLocaleString("id-ID")}</span>}
                   </div>
                 );
               })}

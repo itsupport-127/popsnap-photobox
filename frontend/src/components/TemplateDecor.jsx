@@ -1,4 +1,5 @@
 import React from "react";
+import ThemeArt, { useHasThemeArt } from "./ThemeArt";
 
 // Latar bertekstur (feTurbulence) dijadikan layer sendiri: digambar SEKALI, tidak dihitung ulang tiap ada perubahan di atasnya
 // (kursor ketik berkedip, tombol ditekan). Tanpa ini PC booth yang lemah bisa macet ±1 detik tiap ketikan/klik.
@@ -10,6 +11,8 @@ import decorHtml from "./templateDecorSvg";
 const NO_GLOW_HTML = decorHtml.replace(/<path[^>]*fill="url\(#paint2_radial_td\)"[^>]*\/>/, "");
 
 export default function TemplateDecor({ glow = true }) {
+  const themed = useHasThemeArt("decorTemplate", "decorTemplatePort");
+  if (themed) return <ThemeArt slot="decorTemplate" portSlot="decorTemplatePort" />;
   return (
     <svg style={LAYER_STYLE}
       className="absolute inset-0 w-full h-full pointer-events-none z-0"

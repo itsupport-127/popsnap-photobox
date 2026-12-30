@@ -361,7 +361,7 @@ function PrintChoice({ baseText, basePrice, unitPrice, max, remaining, onBack, o
   const CW = { landscape: 1728, portrait: 1080, square: 1200 }[shape], CH = { landscape: 1117, portrait: 1800, square: 1200 }[shape];
   const pw = portrait ? 820 : 882, ph = 400, x0 = CW / 2 - pw / 2, y0 = CH / 2 - 150;
   const pillW = pw - 303, pillX = x0 + (pw - pillW) / 2;
-  const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "#E02843", color: "#fff" };
+  const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "rgb(var(--pop-pink))", color: "#fff" };
   const extra = unitPrice * n, rp = (v) => `Rp ${Number(v).toLocaleString("id-ID")}`;
   const logo = { portrait: { left: 410, top: 90, width: 260 }, square: { left: 470, top: 70, width: 260 }, landscape: { left: 129, top: 98, width: 212 } }[shape];
   const back = { portrait: { left: 78, top: 1630 }, square: { left: 70, top: 1100 }, landscape: { left: 134, top: 955 } }[shape];
@@ -381,7 +381,7 @@ function PrintChoice({ baseText, basePrice, unitPrice, max, remaining, onBack, o
           {n === 0 ? tr("Tanpa cetak tambahan", { id: "Tanpa cetak tambahan", en: "No extra prints" }) : tr("{n} lembar × {u} = {e}", { id: "{n} lembar × {u} = {e}", en: "{n} sheet(s) × {u} = {e}" }, { n, u: rp(unitPrice), e: rp(extra) })}
           {basePrice > 0 && <><br />{tr("Total bayar: {t}", { id: "Total bayar: {t}", en: "Total to pay: {t}" }, { t: rp(basePrice + extra) })}</>}
         </p>
-        <button type="button" className="strip-btn" onClick={() => onNext(n)} style={{ left: U(CW / 2 - 90), top: U(y0 + ph + 40), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
+        <button type="button" className="strip-btn" onClick={() => onNext(n)} style={{ left: U(CW / 2 - 90), top: U(y0 + ph + 40), width: U(180), height: U(63), fontSize: U(36), background: "rgb(var(--pop-pink))", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
         <button onClick={onBack} className="strip-btn" style={{ left: U(back.left), top: U(back.top), width: U(192), height: U(63), fontSize: U(30) }}>{tr("BACK", { id: "KEMBALI", en: "BACK" })}</button>
       </div>
     </div>
@@ -452,7 +452,7 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
         </>
       ) : qrisError ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center" style={{ padding: `0 ${U(60)}`, gap: U(22) }}>
-          <p className="font-bold text-[#E02843]" style={{ fontSize: U(32), lineHeight: 1.25 }}>{tr("QRIS cashless tidak dapat digunakan saat ini.", { id: "QRIS cashless tidak dapat digunakan saat ini.", en: "Cashless QRIS is unavailable right now." })}<br />{tr("Silakan hubungi CS untuk bantuan pembayaran.", { id: "Silakan hubungi CS untuk bantuan pembayaran.", en: "Please contact staff for payment help." })}</p>
+          <p className="font-bold text-pop-pink" style={{ fontSize: U(32), lineHeight: 1.25 }}>{tr("QRIS cashless tidak dapat digunakan saat ini.", { id: "QRIS cashless tidak dapat digunakan saat ini.", en: "Cashless QRIS is unavailable right now." })}<br />{tr("Silakan hubungi CS untuk bantuan pembayaran.", { id: "Silakan hubungi CS untuk bantuan pembayaran.", en: "Please contact staff for payment help." })}</p>
           <p style={{ fontSize: U(20), color: "#8A94A3", margin: 0 }}>{qrisError}</p>
           <div className="flex" style={{ gap: U(16) }}>
             <button onClick={onRetry} className="strip-btn" style={{ width: U(180), height: U(60), fontSize: U(28), position: "static" }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
@@ -470,7 +470,7 @@ function PaymentQr({ qrisData, qrisError, paid, remaining, onBack, onRetry, onUs
           )}
         </div>
       ) : (
-        <p className="absolute inset-0 flex items-center justify-center italic font-bold text-[#55606E]" style={{ fontSize: U(34) }}>{tr("Menyiapkan QRIS...", { id: "Menyiapkan QRIS...", en: "Preparing QRIS..." })}</p>
+        <p className="absolute inset-0 flex items-center justify-center italic font-bold text-pop-muted" style={{ fontSize: U(34) }}>{tr("Menyiapkan QRIS...", { id: "Menyiapkan QRIS...", en: "Preparing QRIS..." })}</p>
       )}
     </PayFrame>
   );

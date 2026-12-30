@@ -94,7 +94,7 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
           <div className="flex gap-2 flex-wrap justify-center">
             {slots.map((s) => (
               <button key={s.n} type="button" onClick={() => setCur(s.n)} aria-pressed={s.n === cur}
-                style={{ width: 52, height: 52, borderRadius: "50%", border: "2px solid #000", fontWeight: 800, fontSize: 22, background: s.n === cur ? "#E02843" : "#fff", color: s.n === cur ? "#fff" : "#222" }}>{s.n + 1}</button>
+                style={{ width: 52, height: 52, borderRadius: "50%", border: "2px solid #000", fontWeight: 800, fontSize: 22, background: s.n === cur ? "rgb(var(--pop-pink))" : "#fff", color: s.n === cur ? "#fff" : "#222" }}>{s.n + 1}</button>
             ))}
           </div>
         )}
@@ -107,25 +107,25 @@ export default function PhotoAdjustModal({ slots, startSlot, adjust, filterId, m
           </div>
         ) : (
         <div ref={boxRef} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
-          style={{ position: "relative", overflow: "hidden", aspectRatio: String(AR), width: `min(86vw, calc(44vh * ${AR}))`, maxWidth: "100%", background: "#222", borderRadius: slot.radius || 0, border: "3px solid #E02843", touchAction: "none", cursor: canPan ? "grab" : "default", userSelect: "none" }}>
+          style={{ position: "relative", overflow: "hidden", aspectRatio: String(AR), width: `min(86vw, calc(44vh * ${AR}))`, maxWidth: "100%", background: "#222", borderRadius: slot.radius || 0, border: "3px solid rgb(var(--pop-pink))", touchAction: "none", cursor: canPan ? "grab" : "default", userSelect: "none" }}>
           <AdjustedPhoto url={slot.url} slotAR={AR} adj={a} radius={0} mirror={mirror} filterId={filterId} />
         </div>
         )}
         <button type="button" className={btn} style={{ background: full ? "#111" : "#fff", color: full ? "#fff" : "#000", padding: "8px 18px", fontSize: 16 }} onClick={() => setFull((v) => !v)}>
           {full ? tr("Lihat hasil di slot", { id: "Lihat hasil di slot", en: "See result in slot" }) : tr("Lihat seluruh foto", { id: "Lihat seluruh foto", en: "See whole photo" })}
         </button>
-        <p style={{ margin: 0, fontSize: 15, color: "#55606E", textAlign: "center" }}>
+        <p style={{ margin: 0, fontSize: 15, color: "rgb(var(--pop-muted))", textAlign: "center" }}>
           {full ? tr("Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit", { id: "Bagian terang (bingkai putih) masuk slot · bagian gelap terpotong · geser bingkai dengan jari, zoom dengan tombol +/− atau cubit", en: "The bright part (white frame) goes in the slot · the dark part is cropped · drag the frame with your finger, zoom with the +/− buttons or pinch" }) : a.z <= 1.005 && !canPan ? tr("Perbesar dulu untuk menggeser foto", { id: "Perbesar dulu untuk menggeser foto", en: "Zoom in first to move the photo" }) : canPan ? tr("Geser foto dengan jari · cubit atau tombol +/− untuk zoom", { id: "Geser foto dengan jari · cubit atau tombol +/− untuk zoom", en: "Drag the photo with your finger · pinch or use +/− to zoom" }) : tr("Geser tidak diperlukan", { id: "Geser tidak diperlukan", en: "No panning needed" })}
         </p>
         <div className="flex items-center gap-3 w-full" style={{ maxWidth: 420 }}>
           <button type="button" aria-label={tr("Perkecil", { id: "Perkecil", en: "Zoom out" })} onClick={() => setZoom(live.current.z - 0.25, true)} style={round}><Minus size={26} /></button>
-          <input type="range" min={1} max={ADJ_MAX} step={0.01} value={a.z} aria-label={tr("Zoom", { id: "Zoom", en: "Zoom" })} onChange={(e) => setZoom(Number(e.target.value))} onPointerUp={() => commit(live.current)} onKeyUp={() => commit(live.current)} style={{ flex: 1, accentColor: "#E02843", height: 36 }} />
+          <input type="range" min={1} max={ADJ_MAX} step={0.01} value={a.z} aria-label={tr("Zoom", { id: "Zoom", en: "Zoom" })} onChange={(e) => setZoom(Number(e.target.value))} onPointerUp={() => commit(live.current)} onKeyUp={() => commit(live.current)} style={{ flex: 1, accentColor: "rgb(var(--pop-pink))", height: 36 }} />
           <button type="button" aria-label={tr("Perbesar", { id: "Perbesar", en: "Zoom in" })} onClick={() => setZoom(live.current.z + 0.25, true)} style={round}><Plus size={26} /></button>
           <span style={{ width: 52, textAlign: "right", fontWeight: 700 }}>{Math.round(a.z * 100)}%</span>
         </div>
         <div className="flex gap-3">
           <button type="button" className={btn} style={{ background: "#fff" }} disabled={isNeutral(a)} onClick={() => { setA({ z: 1, tx: 0, ty: 0 }); onChange(cur, null); }}>{tr("Reset", { id: "Reset", en: "Reset" })}</button>
-          <button type="button" className={btn} style={{ background: "#E02843", color: "#fff" }} onClick={() => { commit(live.current); onClose(); }}>{tr("Selesai", { id: "Selesai", en: "Done" })}</button>
+          <button type="button" className={btn} style={{ background: "rgb(var(--pop-pink))", color: "#fff" }} onClick={() => { commit(live.current); onClose(); }}>{tr("Selesai", { id: "Selesai", en: "Done" })}</button>
         </div>
       </div>
     </div>

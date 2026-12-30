@@ -408,18 +408,18 @@ export default function ResultScreen({ session, dispatch }) {
         <div className="strip-tray" style={{ left: U(P(X(882, 612), 276, 538)), top: U(PANEL.y + 18), width: U(P(612, 528)), height: U(P(560, 488)), borderRadius: U(85), display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", gap: U(14) }}>
           {error ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: U(24), padding: `0 ${U(60)}` }}>
-              <p style={{ margin: 0, fontWeight: 700, fontSize: U(30), color: "#B81C34" }}>{error}</p>
+              <p style={{ margin: 0, fontWeight: 700, fontSize: U(30), color: "rgb(var(--pop-pink-deep))" }}>{error}</p>
               <button onClick={() => setAttempt((n) => n + 1)} className="strip-btn" style={{ width: U(260), height: U(64), fontSize: U(30) }}>{tr("Coba lagi", { id: "Coba lagi", en: "Try again" })}</button>
             </div>
           ) : hideQr ? (
-            <p style={{ margin: 0, fontWeight: 800, fontStyle: "italic", fontSize: U(38), color: "#55606E", padding: `0 ${U(60)}` }}>{tr("Waktu download sudah berakhir", { id: "Waktu download sudah berakhir", en: "Download time has ended" })}</p>
+            <p style={{ margin: 0, fontWeight: 800, fontStyle: "italic", fontSize: U(38), color: "rgb(var(--pop-muted))", padding: `0 ${U(60)}` }}>{tr("Waktu download sudah berakhir", { id: "Waktu download sudah berakhir", en: "Download time has ended" })}</p>
           ) : qrUrl ? (
             <>
               <RoundedQR value={qrUrl} size={428} level="Q" rounded={sharing.qrStyle !== "square"} style={{ width: U(P(428, 380)), height: U(P(428, 380)) }} />
-              {shareCode && <div style={{ fontFamily: '"Space Mono", monospace', fontWeight: 700, fontSize: U(P(34, 30)), letterSpacing: ".06em", color: "#181B23" }}>{shareCode}</div>}
+              {shareCode && <div style={{ fontFamily: "var(--pop-font-mono)", fontWeight: 700, fontSize: U(P(34, 30)), letterSpacing: ".06em", color: "rgb(var(--pop-dark))" }}>{shareCode}</div>}
             </>
           ) : (
-            <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", color: "#55606E" }}>{tr("Menyiapkan file...", { id: "Menyiapkan file...", en: "Preparing your files..." })}</p>
+            <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", color: "rgb(var(--pop-muted))" }}>{tr("Menyiapkan file...", { id: "Menyiapkan file...", en: "Preparing your files..." })}</p>
           )}
         </div>
 
@@ -431,7 +431,7 @@ export default function ResultScreen({ session, dispatch }) {
           const tabX = previewOnly ? rowX : (shape === "landscape" ? X(cardF.x, cardF.w) : cardF.x) + cardF.w / 2 - w / 2;
           return (
             <div style={{ left: U(tabX), top: U(cardF.y + cardF.h + 24), width: U(w), height: U(64), borderRadius: U(32), background: "#DBDBDB", overflow: "hidden" }}>
-              <div style={{ position: "absolute", top: 0, height: "100%", width: `${seg}%`, left: `${idx * seg}%`, borderRadius: U(32), background: "#E02843", transition: "left .2s ease" }} />
+              <div style={{ position: "absolute", top: 0, height: "100%", width: `${seg}%`, left: `${idx * seg}%`, borderRadius: U(32), background: "rgb(var(--pop-pink))", transition: "left .2s ease" }} />
               {views.map(([id, label, pending], i) => (
                 <button key={id} type="button" disabled={!!pending} onClick={() => { picked.current = true; setView(id); }}
                   style={{ opacity: pending ? 0.45 : 1, position: "absolute", top: 0, height: "100%", left: `${i * seg}%`, width: `${seg}%`, background: "transparent", border: 0, padding: 0, color: "#fff", fontStyle: "italic", fontWeight: 800, fontSize: U(30), display: "flex", alignItems: "center", justifyContent: "center", gap: U(8) }}>{React.createElement(ICONS[id], { "aria-hidden": true, strokeWidth: 2.2, style: { width: U(30), height: U(30) } })}{label}</button>
@@ -441,7 +441,7 @@ export default function ResultScreen({ session, dispatch }) {
         })()}
 
         {animating && (
-          <p style={{ left: U(previewOnly ? CW / 2 - 300 : PANEL.x), top: U(previewOnly ? belowY : P(1004, 1750, 1030)), margin: 0, fontSize: U(P(24, 22)), fontStyle: "italic", color: previewOnly ? "#fff" : "#55606E", width: U(previewOnly ? 600 : PANEL.w), textAlign: "center" }}>{previewOnly ? tr("Membuat video Live & GIF…", { id: "Membuat video Live & GIF…", en: "Making Live video & GIF…" }) : tr("Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", { id: "Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", en: "Making Live video & GIF… You can scan the QR now, files will follow on the download page." })}</p>
+          <p style={{ left: U(previewOnly ? CW / 2 - 300 : PANEL.x), top: U(previewOnly ? belowY : P(1004, 1750, 1030)), margin: 0, fontSize: U(P(24, 22)), fontStyle: "italic", color: previewOnly ? "#fff" : "rgb(var(--pop-muted))", width: U(previewOnly ? 600 : PANEL.w), textAlign: "center" }}>{previewOnly ? tr("Membuat video Live & GIF…", { id: "Membuat video Live & GIF…", en: "Making Live video & GIF…" }) : tr("Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", { id: "Membuat video Live & GIF… QR sudah bisa dipindai, file menyusul di halaman unduh.", en: "Making Live video & GIF… You can scan the QR now, files will follow on the download page." })}</p>
         )}
 
         {/* Tombol akhir (desain): Add Print (merah) + Finish (hijau) berdampingan di bawah QR */}
@@ -456,7 +456,7 @@ export default function ResultScreen({ session, dispatch }) {
           const x0 = cx - total / 2;
           return (<>
             {showAdd && <button type="button" className="strip-btn" onClick={() => (showRetry ? doPrint(owed, owed) : openAddPrint())}
-              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(showRetry ? fs - 8 : fs), background: "#E02843", color: "#fff" }}>{showRetry ? tr("Cetak ulang {n}×", { id: "Cetak ulang {n}×", en: "Reprint {n}×" }, { n: owed }) : tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>}
+              style={{ left: U(x0), top: U(y), width: U(aw), height: U(bh), fontSize: U(showRetry ? fs - 8 : fs), background: "rgb(var(--pop-pink))", color: "#fff" }}>{showRetry ? tr("Cetak ulang {n}×", { id: "Cetak ulang {n}×", en: "Reprint {n}×" }, { n: owed }) : tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>}
             {showFin && <button type="button" className="strip-btn" onClick={() => dispatch({ type: "DONE" })}
               style={{ left: U(x0 + (showAdd ? aw + gap : 0)), top: U(y), width: U(fw), height: U(bh), fontSize: U(fs), background: "#ABDBAB", color: "#565656" }}>{tr("Finish", { id: "Selesai", en: "Finish" })}</button>}
             {!printMsg && printWarn && <p style={{ left: U(cx - 300), top: U(y + bh + 14), width: U(600), margin: 0, textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: "#ffd0d0", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>{printWarn}</p>}
@@ -501,7 +501,7 @@ export default function ResultScreen({ session, dispatch }) {
           const CH = P(1117, 1800, 1200), pw = P(882, 820), ph = 321;
           const x0 = CW / 2 - pw / 2, y0 = CH / 2 - 197.5;
           const pillW = pw - 303, pillX = x0 + (pw - pillW) / 2, maxN = Math.max(1, Math.min(pcfg.copies || 1, room ?? 9));
-          const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "#E02843", color: "#fff" };
+          const circle = { position: "absolute", width: U(68), height: U(68), padding: 0, borderRadius: "50%", fontSize: U(60), lineHeight: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "rgb(var(--pop-pink))", color: "#fff" };
           const total = (pcfg.price || 0) * copiesN;
           return (<>
             <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
@@ -512,7 +512,7 @@ export default function ResultScreen({ session, dispatch }) {
             <p style={{ left: U(x0), top: U(y0 + 268), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>
               {pcfg.price > 0 ? tr("{n} lembar × Rp {price} = Rp {total}", { id: "{n} lembar × Rp {price} = Rp {total}", en: "{n} sheets × Rp {price} = Rp {total}" }, { n: copiesN, price: Number(pcfg.price).toLocaleString("id-ID"), total: Number(total).toLocaleString("id-ID") }) : tr("Gratis", { id: "Gratis", en: "Free" })}
             </p>
-            <button type="button" className="strip-btn" onClick={() => addPrint(copiesN)} style={{ left: U(CW / 2 - 90), top: U(y0 + 368), width: U(180), height: U(63), fontSize: U(36), background: "#E02843", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
+            <button type="button" className="strip-btn" onClick={() => addPrint(copiesN)} style={{ left: U(CW / 2 - 90), top: U(y0 + 368), width: U(180), height: U(63), fontSize: U(36), background: "rgb(var(--pop-pink))", color: "#fff" }}>{tr("NEXT", { id: "LANJUT", en: "NEXT" })}</button>
             <button type="button" onClick={() => setStep("main")} style={{ left: U(CW / 2 - 150), top: U(y0 + 368 + 63 + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>{tr("Kembali", { id: "Kembali", en: "Back" })}</button>
           </>);
         })()}
@@ -525,7 +525,7 @@ export default function ResultScreen({ session, dispatch }) {
             <div className="strip-panel" style={{ left: U(x0), top: U(y0), width: U(pw), height: U(ph), borderRadius: U(57) }} />
             <div className="pay-title" style={{ left: U(x0 + 52), top: U(y0 + 30), width: U(pw - 104), height: U(67), fontSize: U(40) }}>{tr("CARA BAYAR", { id: "CARA BAYAR", en: "PAYMENT METHOD" })}</div>
             <p style={{ left: U(x0), top: U(y0 + 108), width: U(pw), margin: 0, textAlign: "center", fontSize: U(30), fontStyle: "italic", fontWeight: 800, color: "#000" }}>{tr("{n} lembar = Rp {total}", { id: "{n} lembar = Rp {total}", en: "{n} sheets = Rp {total}" }, { n: chooseFor, total: Number(total).toLocaleString("id-ID") })}</p>
-            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); startQris(n); }} style={{ left: U(x0 + 60), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#E02843", color: "#fff" }}>QRIS</button>
+            <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); startQris(n); }} style={{ left: U(x0 + 60), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "rgb(var(--pop-pink))", color: "#fff" }}>QRIS</button>
             <button type="button" className="strip-btn" onClick={() => { const n = chooseFor; setChooseFor(null); setCashFor(n); }} style={{ left: U(x0 + pw / 2 + 30), top: U(y0 + 190), width: U(pw / 2 - 90), height: U(80), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>{tr("TUNAI", { id: "TUNAI", en: "CASH" })}</button>
             <button type="button" onClick={() => setChooseFor(null)} style={{ left: U(CW / 2 - 150), top: U(y0 + ph + 22), width: U(300), height: U(50), background: "transparent", border: 0, color: "#fff", fontSize: U(28), fontStyle: "italic", fontWeight: 700, textDecoration: "underline" }}>{tr("Kembali", { id: "Kembali", en: "Back" })}</button>
           </>);
@@ -551,16 +551,16 @@ export default function ResultScreen({ session, dispatch }) {
             <div className="strip-panel" style={{ left: U(px), top: U(257 + dy), width: U(648), height: U(596), borderRadius: 0 }} />
             <div className="strip-tray" style={{ left: U(px + 18), top: U(275 + dy), width: U(612), height: U(560), borderRadius: U(85), display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
               {pay.error ? (
-                <p style={{ margin: 0, padding: `0 ${U(70)}`, fontSize: U(32), fontWeight: 700, color: "#B81C34" }}>{pay.error}</p>
+                <p style={{ margin: 0, padding: `0 ${U(70)}`, fontSize: U(32), fontWeight: 700, color: "rgb(var(--pop-pink-deep))" }}>{pay.error}</p>
               ) : pay.qrImageUrl ? (
                 <img src={pay.qrImageUrl} alt="QRIS" style={{ width: U(qrSize), height: U(qrSize), objectFit: "contain" }} draggable={false} />
               ) : pay.qrString ? (
                 <div style={{ width: U(qrSize), height: U(qrSize) }}><QRCodeSVG value={pay.qrString} style={{ width: "100%", height: "100%" }} /></div>
               ) : (
-                <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", fontWeight: 700, color: "#55606E" }}>{tr("Menyiapkan QRIS…", { id: "Menyiapkan QRIS…", en: "Preparing QRIS…" })}</p>
+                <p style={{ margin: 0, fontSize: U(32), fontStyle: "italic", fontWeight: 700, color: "rgb(var(--pop-muted))" }}>{tr("Menyiapkan QRIS…", { id: "Menyiapkan QRIS…", en: "Preparing QRIS…" })}</p>
               )}
             </div>
-            <button type="button" className="strip-btn" onClick={() => { cancelPay(); setStep("copies"); }} style={{ left: U(CW / 2 - 330), top: U(885 + dy), width: U(297), height: U(69), fontSize: U(40), background: "#E02843", color: "#fff" }}>{tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>
+            <button type="button" className="strip-btn" onClick={() => { cancelPay(); setStep("copies"); }} style={{ left: U(CW / 2 - 330), top: U(885 + dy), width: U(297), height: U(69), fontSize: U(40), background: "rgb(var(--pop-pink))", color: "#fff" }}>{tr("Add Print", { id: "Tambah Cetak", en: "Add Print" })}</button>
             <button type="button" className="strip-btn" onClick={() => { cancelPay(); dispatch({ type: "DONE" }); }} style={{ left: U(CW / 2 + 70), top: U(885 + dy), width: U(260), height: U(69), fontSize: U(40), background: "#ABDBAB", color: "#565656" }}>{tr("Finish", { id: "Selesai", en: "Finish" })}</button>
             <p style={{ left: U(CW / 2 - Math.min(CW - 80, 1100) / 2), top: U(972 + dy), width: U(Math.min(CW - 80, 1100)), margin: 0, textAlign: "center", fontSize: U(26), fontStyle: "italic", fontWeight: 700, color: "#fff", textShadow: "0 1px 3px rgba(0,0,0,.4)" }}>
               {tr("{n} salinan · Rp {amt}", { id: "{n} salinan · Rp {amt}", en: "{n} copies · Rp {amt}" }, { n: pay.copies, amt: Number(pay.amount).toLocaleString("id-ID") })}{pay.error ? "" : tr(" · otomatis tercetak setelah lunas ({left} dtk)", { id: " · otomatis tercetak setelah lunas ({left} dtk)", en: " · prints automatically once paid ({left} s)" }, { left: pay.left })}

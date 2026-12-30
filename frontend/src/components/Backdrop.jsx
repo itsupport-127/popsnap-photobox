@@ -1,4 +1,5 @@
 import React from "react";
+import ThemeArt, { useHasThemeArt } from "./ThemeArt";
 
 // Latar bertekstur (feTurbulence) dijadikan layer sendiri: digambar SEKALI, tidak dihitung ulang tiap ada perubahan di atasnya
 // (kursor ketik berkedip, tombol ditekan). Tanpa ini PC booth yang lemah bisa macet ±1 detik tiap ketikan/klik.
@@ -9,6 +10,8 @@ const LAYER_STYLE = { willChange: "transform", contain: "strict" };
  * jadi seluruh aplikasi duduk di satu latar biru bertekstur. Diletakkan sekali di root kiosk.
  */
 export default function Backdrop() {
+  const themed = useHasThemeArt("bg", "bgPort");
+  if (themed) return <ThemeArt slot="bg" portSlot="bgPort" />; // latar dari tema menggantikan tekstur bawaan
   return (
     <svg style={LAYER_STYLE} className="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true">
       <defs>

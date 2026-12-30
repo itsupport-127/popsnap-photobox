@@ -202,7 +202,7 @@ export default function EditorScreen({ session, dispatch }) {
                   const hitStyle = {
                     position: "absolute", left: `${layer.xPct}%`, top: `${layer.yPct}%`, width: `${layer.widthPct}%`, height: `${layer.heightPct}%`,
                     transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined, touchAction: "none", cursor: shot != null ? "grab" : "default", boxSizing: "border-box",
-                    outline: isOver ? "4px solid #E02843" : selectedSlot === idx ? "3px solid #E02843" : drag ? "2px dashed rgba(255,255,255,.9)" : "none", outlineOffset: -3,
+                    outline: isOver ? "4px solid rgb(var(--pop-pink))" : selectedSlot === idx ? "3px solid rgb(var(--pop-pink))" : drag ? "2px dashed rgba(255,255,255,.9)" : "none", outlineOffset: -3,
                     background: isOver ? "rgba(224,40,67,.22)" : "transparent", zIndex: 5,
                   };
                   const onClick = () => { if (!suppressClick.current && shot != null) setSelectedSlot((s) => (s === idx ? null : idx)); };
@@ -247,12 +247,12 @@ export default function EditorScreen({ session, dispatch }) {
                   style={{
                     position: "relative", flex: "none", width: U(TILE.w), height: "auto", padding: 0, border: 0, borderRadius: U(8), overflow: "hidden", background: "#ddd", display: "block", lineHeight: 0,
                     touchAction: "none", opacity: drag?.shot === i ? 0.4 : dim ? 0.45 : 1,
-                    outline: selectedSlot === pos && used ? `${U(5)} solid #E02843` : used ? `${U(4)} solid #FDB533` : "none", outlineOffset: U(-4),
+                    outline: selectedSlot === pos && used ? `${U(5)} solid rgb(var(--pop-pink))` : used ? `${U(4)} solid rgb(var(--pop-accent))` : "none", outlineOffset: U(-4),
                   }}>
                   {/* Foto ditampilkan UTUH (tidak dipotong): tinggi mengikuti rasio asli hasil jepretan, sesuai pengaturan kamera/bingkai yang dipakai */}
                   <img src={shot} alt="" draggable={false} style={{ display: "block", width: "100%", height: "auto", aspectRatio: `auto ${TILE.w} / ${TILE.h}`, pointerEvents: "none", transform: mirror ? "scaleX(-1)" : undefined }} />
                   {used && (
-                    <span style={{ position: "absolute", top: U(8), left: U(8), width: U(40), height: U(40), borderRadius: "50%", background: "#FDB533", border: "1px solid #000", color: "#3A2E00", fontWeight: 800, fontSize: U(24), display: "flex", alignItems: "center", justifyContent: "center" }}>{pos + 1}</span>
+                    <span style={{ position: "absolute", top: U(8), left: U(8), width: U(40), height: U(40), borderRadius: "50%", background: "rgb(var(--pop-accent))", border: "1px solid #000", color: "rgb(var(--pop-accent-ink))", fontWeight: 800, fontSize: U(24), display: "flex", alignItems: "center", justifyContent: "center" }}>{pos + 1}</span>
                   )}
                 </button>
               );
@@ -269,7 +269,7 @@ export default function EditorScreen({ session, dispatch }) {
             <div style={{ left: 0, top: 0, width: "100%", height: "100%", pointerEvents: locked ? "none" : "auto", filter: locked ? `blur(${U(9)})` : "none", transition: "filter .25s ease" }} aria-hidden={locked}>
               {/* Mirror / No Mirror */}
               <div style={{ display: mirrorChoice ? undefined : "none", position: "absolute", left: U(L.mirror.left), top: U(L.mirror.top), width: U(464), height: U(80), borderRadius: U(40), background: "#DBDBDB", overflow: "hidden", transform: L.mirror.scale ? `scale(${L.mirror.scale})` : undefined, transformOrigin: "left top" }}>
-                <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(40), background: "#E02843", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(185), width: mirror ? U(196) : U(279) }} />
+                <div style={{ position: "absolute", top: 0, height: "100%", borderRadius: U(40), background: "rgb(var(--pop-pink))", transition: "left .2s ease, width .2s ease", left: mirror ? 0 : U(185), width: mirror ? U(196) : U(279) }} />
                 <button type="button" tabIndex={locked ? -1 : 0} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: true } })} style={toggleText(0, 196)}>{tr("Mirror", { id: "Mirror", en: "Mirror" })}</button>
                 <button type="button" tabIndex={locked ? -1 : 0} onClick={() => dispatch({ type: "SET_MIRROR", payload: { mirror: false } })} style={toggleText(185, 279)}>{tr("No Mirror", { id: "Tanpa Mirror", en: "No Mirror" })}</button>
               </div>
@@ -281,7 +281,7 @@ export default function EditorScreen({ session, dispatch }) {
                   <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: U(FTAB), display: "flex", alignItems: "center", gap: U(8), padding: `0 ${U(14)}`, overflowX: "auto", scrollbarWidth: "none", touchAction: "pan-x", zIndex: 2, background: "#F5F5F5" }}>
                     {[{ id: "all", label: tr("Semua", { id: "Semua", en: "All" }) }, ...filterCats.map((c) => ({ id: c, label: c })), ...(hasUncat ? [{ id: "none", label: tr("Lainnya", { id: "Lainnya", en: "Other" }) }] : [])].map((c) => (
                       <button key={c.id} type="button" tabIndex={locked ? -1 : 0} onClick={() => setFilterCat(c.id)}
-                        style={{ flex: "none", height: U(40), padding: `0 ${U(20)}`, borderRadius: 9999, border: "1px solid #000", fontSize: U(21), fontStyle: "italic", fontWeight: 700, background: curFilterCat === c.id ? "#E02843" : "#FFEAC5", color: curFilterCat === c.id ? "#fff" : "#000", whiteSpace: "nowrap" }}>{c.label}</button>
+                        style={{ flex: "none", height: U(40), padding: `0 ${U(20)}`, borderRadius: 9999, border: "1px solid #000", fontSize: U(21), fontStyle: "italic", fontWeight: 700, background: curFilterCat === c.id ? "rgb(var(--pop-pink))" : "rgb(var(--pop-accent-soft))", color: curFilterCat === c.id ? "#fff" : "#000", whiteSpace: "nowrap" }}>{c.label}</button>
                     ))}
                   </div>
                 )}
@@ -320,7 +320,7 @@ export default function EditorScreen({ session, dispatch }) {
           <button ref={trashRef} type="button" className="strip-btn" aria-label={tr("Hapus foto dari bingkai", { id: "Hapus foto dari bingkai", en: "Remove photo from frame" })}
             disabled={selectedSlot === null} onClick={() => selectedSlot !== null && removeSlot(selectedSlot)}
             style={{ left: U(L.trash.left), top: U(L.trash.top), width: U(98), height: U(98), padding: 0, display: "flex", alignItems: "center", justifyContent: "center",
-              opacity: selectedSlot === null && !drag ? 0.55 : 1, transform: drag?.overTrash ? "scale(1.25)" : undefined, background: drag?.overTrash ? "#B81C34" : undefined, transition: "transform .12s, opacity .15s" }}>
+              opacity: selectedSlot === null && !drag ? 0.55 : 1, transform: drag?.overTrash ? "scale(1.25)" : undefined, background: drag?.overTrash ? "rgb(var(--pop-pink-deep))" : undefined, transition: "transform .12s, opacity .15s" }}>
             <Trash2 color="#fff" strokeWidth={2.6} style={{ width: U(44), height: U(44) }} />
           </button>
         ) : (
@@ -340,7 +340,7 @@ export default function EditorScreen({ session, dispatch }) {
 
         {/* Petunjuk singkat langkah 1 */}
         {phase === "pick" && (
-          <p style={{ left: U(L.hint.left), top: U(L.hint.top), width: U(L.hint.width), textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: "#55606E", margin: 0 }}>
+          <p style={{ left: U(L.hint.left), top: U(L.hint.top), width: U(L.hint.width), textAlign: "center", fontSize: U(24), fontStyle: "italic", fontWeight: 700, color: "rgb(var(--pop-muted))", margin: 0 }}>
             {tr("{a}/{b} foto terpilih", { id: "{a}/{b} foto terpilih", en: "{a}/{b} photos selected" }, { a: filled, b: requiredSlots })}{full ? tr(" — seret untuk tukar, cubit dua jari untuk zoom", { id: " — seret untuk tukar, cubit dua jari untuk zoom", en: " — drag to swap, pinch with two fingers to zoom" }) : tr(" — ketuk atau seret foto ke bingkai", { id: " — ketuk atau seret foto ke bingkai", en: " — tap or drag a photo into the frame" })}
           </p>
         )}
@@ -361,7 +361,7 @@ export default function EditorScreen({ session, dispatch }) {
       {/* Foto yang sedang diseret */}
       {drag && (
         <img src={session.shots[drag.shot]} alt="" draggable={false}
-          style={{ position: "fixed", left: drag.x, top: drag.y, width: 110, height: "auto", maxHeight: 170, aspectRatio: "auto 3 / 2", objectFit: "contain", transform: `translate(-50%, -50%)${mirror ? " scaleX(-1)" : ""}`, borderRadius: 8, border: "3px solid #E02843", boxShadow: "0 6px 18px rgba(0,0,0,.35)", pointerEvents: "none", zIndex: 60, opacity: 0.92 }} />
+          style={{ position: "fixed", left: drag.x, top: drag.y, width: 110, height: "auto", maxHeight: 170, aspectRatio: "auto 3 / 2", objectFit: "contain", transform: `translate(-50%, -50%)${mirror ? " scaleX(-1)" : ""}`, borderRadius: 8, border: "3px solid rgb(var(--pop-pink))", boxShadow: "0 6px 18px rgba(0,0,0,.35)", pointerEvents: "none", zIndex: 60, opacity: 0.92 }} />
       )}
     </div>
   );

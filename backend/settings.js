@@ -6,6 +6,7 @@
 const crypto = require("crypto");
 const FLOW_STEPS = ["disclaimer", "template", "payment", "consent", "reminder"];
 const db = require("./db");
+const THEME_IDS = require("./themeSlots");
 
 const DEFAULTS = {
   event: { name: "POPSNAP", subtitle: "" },
@@ -114,6 +115,8 @@ const DEFAULTS = {
     colors: { background: "#181B23", primary: "#E02843", buttonText: "#FFFFFF", secondary: "#4082AE" }, // tema PopSnap: tinta / merah / putih / biru
     // Merek di dalam aplikasi: logo (gambar unggahan, "" = logo POPSNAP bawaan) dan nama (judul jendela, teks alternatif logo, header admin)
     brand: { logo: "", name: "POPSNAP" },
+    // Tema per event (Admin > Tema): nama, warna tambahan, font, dan gambar (alamat /uploads/...). Kosong = tampilan bawaan POPSNAP.
+    theme: { name: "", colors: {}, fonts: {}, images: {} },
     startScreen: {
       image: "", stretch: "cover", // cover | contain | fill | center
       templateChoice: "favorites", // favorites (hanya template favorit/live yang tampil; sisanya Draft) | single
@@ -452,6 +455,25 @@ function update(patch) {
       logo: br.logo === undefined ? cbr.logo : upath(br.logo, cbr.logo),
       name: br.name === undefined ? cbr.name : (str(br.name, 40, cbr.name).trim() || "POPSNAP"), // kosong = kembali ke POPSNAP
     };
+    if (d.theme !== undefined) {
+      const th = obj(d.theme), cth = cd.theme || { name: "", colors: {}, fonts: {}, images: {} };
+      const keep = (ids, src, cur, fn) => {
+        const o = {}; const s = obj(src);
+        for (const id of ids) {
+          const v = id in s ? fn(s[id], cur[id] ?? "") : (cur[id] ?? "");
+          if (v) o[id] = v;
+        }
+        return o;
+      };
+      const font = (v, dv) => { const u = upath(v, dv); return u === "" || /\.(woff2|woff|ttf|otf)$/i.test(u) ? u : dv; };
+      const image = (v, dv) => { const u = upath(v, dv); return u === "" || /\.(png|jpe?g|webp)$/i.test(u) ? u : dv; };
+      nd.theme = {
+        name: th.name === undefined ? (cth.name || "") : str(th.name, 40, cth.name || ""),
+        colors: keep(THEME_IDS.COLOR_IDS, th.colors, cth.colors || {}, (v, dv) => (v === "" ? "" : hex(v, dv))),
+        fonts: keep(THEME_IDS.FONT_IDS, th.fonts, cth.fonts || {}, font),
+        images: keep(THEME_IDS.SLOT_IDS, th.images, cth.images || {}, image),
+      };
+    }
     const ss = obj(d.startScreen), css = cd.startScreen;
     nd.startScreen = {
       image: ss.image === undefined ? css.image : upath(ss.image, css.image),

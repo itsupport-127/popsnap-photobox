@@ -1,4 +1,5 @@
 import { START_BUTTON_SVG } from "../assets/startButtonArt";
+import { useThemeImg } from "../state/theme";
 import React, { useEffect, useState } from "react";
 import { useKiosk } from "../hooks/useKiosk";
 import LiveView from "../components/LiveView";
@@ -32,6 +33,7 @@ import { useTr } from "../i18n";
 
 export default function WelcomeScreen({ dispatch, settings, camera, singleTemplate }) {
   const tr = useTr();
+  const startImg = useThemeImg("startButton"); // gambar tombol Mulai dari tema (kosong = seni bawaan)
   const kiosk = useKiosk();
   const d = settings?.display;
   const ss = d?.startScreen;
@@ -119,7 +121,9 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
         {/* Tombol START: seni asli dari desain (bintik, bayangan, huruf) — tombolnya tetap <button> sungguhan */}
         <button onClick={() => start("photo")} disabled={!ready} aria-label={tr("Mulai", { id: "Mulai", en: "Start" })} className="start-art disabled:opacity-50 disabled:pointer-events-none"
           style={{ left: U(P(682, 280, 340)), top: U(P(805, 1060, 730)), width: U(P(364, 520, 520)), height: U(P(97, 138, 138)) }}>
-          <span dangerouslySetInnerHTML={{ __html: START_BUTTON_SVG }} style={{ position: "absolute", left: U(P(-6, -8, -8)), top: U(P(-4, -6, -6)), width: U(P(378, 540, 540)), height: U(P(111, 158, 158)), pointerEvents: "none", display: "block", willChange: "transform" }} />
+          {startImg
+            ? <img src={startImg} alt="" draggable={false} style={{ position: "absolute", left: U(P(-6, -8, -8)), top: U(P(-4, -6, -6)), width: U(P(378, 540, 540)), height: U(P(111, 158, 158)), pointerEvents: "none", display: "block", objectFit: "contain" }} />
+            : <span dangerouslySetInnerHTML={{ __html: START_BUTTON_SVG }} style={{ position: "absolute", left: U(P(-6, -8, -8)), top: U(P(-4, -6, -6)), width: U(P(378, 540, 540)), height: U(P(111, 158, 158)), pointerEvents: "none", display: "block", willChange: "transform" }} />}
         </button>
 
         {diskFull && (
@@ -129,7 +133,7 @@ export default function WelcomeScreen({ dispatch, settings, camera, singleTempla
         {extraModes.length > 0 && (
           <div className="flex items-center justify-center" style={{ left: 0, width: "100%", top: U(P(930, 1260, 930)), gap: U(P(18, 24, 24)) }}>
             {extraModes.map((m) => (
-              <button key={m.id} onClick={() => start(m.id)} disabled={!ready} aria-label={m.label} className="strip-btn flex items-center disabled:opacity-50 disabled:pointer-events-none" style={{ height: U(P(68, 96, 84)), padding: `0 ${U(P(30, 42, 36))}`, gap: U(10), fontSize: U(P(28, 38, 34)), background: "#FDB533", color: "#3A2E00" }}>
+              <button key={m.id} onClick={() => start(m.id)} disabled={!ready} aria-label={m.label} className="strip-btn flex items-center disabled:opacity-50 disabled:pointer-events-none" style={{ height: U(P(68, 96, 84)), padding: `0 ${U(P(30, 42, 36))}`, gap: U(10), fontSize: U(P(28, 38, 34)), background: "rgb(var(--pop-accent))", color: "rgb(var(--pop-accent-ink))" }}>
                 <Icon path={m.path} size={`calc(var(--u) * 32)`} />
                 {showLabels && <span>{tr(m.label, { id: { BOOMERANG: "BOOMERANG", VIDEO: "VIDEO" }[m.label] || m.label, en: m.label })}</span>}
               </button>

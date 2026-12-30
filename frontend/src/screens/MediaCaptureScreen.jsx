@@ -194,7 +194,7 @@ export default function MediaCaptureScreen({ session, dispatch }) {
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-20">
           <div className="modal-card p-6 max-w-sm w-full text-center">
             <p className="display-h3 mb-2">{tr("Batalkan sesi?", { id: "Batalkan sesi?", en: "Cancel session?" })}</p>
-            <p className="mb-5 text-sm text-[#55606E]">{tr("Pembayaran tidak dikembalikan otomatis.", { id: "Pembayaran tidak dikembalikan otomatis.", en: "Payment is not refunded automatically." })}</p>
+            <p className="mb-5 text-sm text-pop-muted">{tr("Pembayaran tidak dikembalikan otomatis.", { id: "Pembayaran tidak dikembalikan otomatis.", en: "Payment is not refunded automatically." })}</p>
             <div className="flex gap-3 justify-center">
               <button onClick={() => setConfirmCancel(false)} className="btn-pop btn-outline !border-pop-dark !text-pop-dark px-5 py-2.5">{tr("Lanjutkan", { id: "Lanjutkan", en: "Continue" })}</button>
               <button onClick={() => { recorderRef.current?.stop?.(); dispatch({ type: "CANCEL_SESSION" }); }} className="btn-pop px-5 py-2.5">{tr("Ya, batalkan", { id: "Ya, batalkan", en: "Yes, cancel" })}</button>

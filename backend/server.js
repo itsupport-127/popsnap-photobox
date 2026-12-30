@@ -479,10 +479,14 @@ app.put("/api/store/settings", requirePerm("settings.manage"), (req, res) => {
 app.post("/api/settings/upload-asset", requirePerm("settings.manage"), upload.single("image"), (req, res) => {
   const file = req.file;
   if (!file) return res.status(400).json({ error: "File gambar wajib diunggah." });
-  const ext = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" }[file.mimetype];
-  if (!ext || file.size > 15 * 1024 * 1024) {
+  let ext = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif" }[file.mimetype];
+  // Font tema (Admin > Tema): .woff2 / .woff / .ttf / .otf, maksimal 4 MB. Dikenali dari ekstensi nama file.
+  const fontExt = (String(file.originalname || "").toLowerCase().match(/\.(woff2|woff|ttf|otf)$/) || [])[0];
+  const isFont = !ext && !!fontExt;
+  if (isFont) ext = fontExt;
+  if (!ext || file.size > (isFont ? 4 : 15) * 1024 * 1024) {
     fs.unlink(file.path, () => {});
-    return res.status(400).json({ error: "Gambar harus PNG / JPG / WEBP / GIF, maksimal 15 MB." });
+    return res.status(400).json({ error: isFont ? "Font maksimal 4 MB." : "Gambar harus PNG / JPG / WEBP / GIF, maksimal 15 MB (font: .woff2 / .woff / .ttf / .otf)." });
   }
   const finalName = `asset-${nanoid(12)}${ext}`;
   fs.renameSync(file.path, path.join(config.dataDir, "uploads", finalName));
