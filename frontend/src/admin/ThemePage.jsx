@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import useUnsavedGuard from "./useUnsavedGuard";
 import { getAdminSettings, saveAdminSettings, uploadSettingsAsset, cleanupAssets, API_BASE } from "../services/settingsService";
+import { defaultSlotAsset } from "../theme/defaults";
 import { Btn, Card, Notice, Page, SaveBar, useSavedFlag } from "./ui";
 import { toast } from "./feedback";
 import { THEME_COLORS, THEME_FONTS, THEME_SLOTS } from "../theme/slotMeta";
@@ -262,12 +263,13 @@ export default function ThemePage() {
             <div className="grid gap-3 sm:grid-cols-2">
               {THEME_SLOTS.filter((x) => x.group === g).map((sl) => {
                 const cur = sl.id === "logo" ? logo : theme.images[sl.id];
-                const shown = cur ? full(cur) : null;
+                const shown = cur ? full(cur) : defaultSlotAsset(sl.id);
                 const inf = info[sl.id];
                 return (
                   <div key={sl.id} className="border border-[#D5DCE4] rounded-[14px] p-2.5 flex gap-3">
-                    <div className="w-28 h-24 shrink-0 rounded-lg border border-[#D5DCE4] flex items-center justify-center overflow-hidden" style={{ background: "repeating-conic-gradient(#E8EEF4 0% 25%, #fff 0% 50%) 0 0 / 14px 14px" }}>
-                      {shown ? <img src={shown} alt={sl.label} className="max-w-full max-h-full object-contain" /> : <span className="text-[11px] text-[#8A94A1] text-center px-1">gambar bawaan (vektor)</span>}
+                    <div className="w-28 h-24 shrink-0 relative rounded-lg border border-[#D5DCE4] flex items-center justify-center overflow-hidden" style={{ background: "repeating-conic-gradient(#E8EEF4 0% 25%, #fff 0% 50%) 0 0 / 14px 14px" }}>
+                      {shown ? <img src={shown} alt={sl.label} className="max-w-full max-h-full object-contain" /> : <span className="text-[11px] text-[#8A94A1] text-center px-1">kosong</span>}
+                      {shown && !cur && <span className="absolute bottom-0.5 left-0.5 text-[9px] font-bold bg-black/60 text-white rounded px-1">bawaan</span>}
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col gap-1">
                       <div className="text-[13px] font-bold text-[#181B23] leading-tight">{sl.label}</div>
