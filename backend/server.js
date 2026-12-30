@@ -494,6 +494,22 @@ app.post("/api/settings/upload-asset", requirePerm("settings.manage"), upload.si
   res.json({ url: `/uploads/${finalName}`, fullUrl: toFullUrl(`/uploads/${finalName}`) });
 });
 
+/** Bersihkan berkas aset (asset-*) yang tidak dipakai pengaturan mana pun, mis. sisa impor tema yang dibuang. Hanya berkas lebih tua dari 30 menit. */
+app.post("/api/settings/cleanup-assets", requirePerm("settings.manage"), (req, res) => {
+  try {
+    const dir = path.join(config.dataDir, "uploads");
+    const used = JSON.stringify(settingsStore.load());
+    let removed = 0;
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^asset-[\w-]{12}\.(png|jpe?g|webp|gif|woff2|woff|ttf|otf)$/i.test(f) || used.includes(f)) continue;
+      const fp = path.join(dir, f);
+      if (Date.now() - fs.statSync(fp).mtimeMs < 30 * 60 * 1000) continue;
+      fs.unlinkSync(fp); removed++;
+    }
+    res.json({ removed });
+  } catch (e) { res.status(500).json({ error: "Gagal membersihkan." }); }
+});
+
 /** Folder arsip permanen: pilihan admin (Pengaturan > Umum > Data Directory), kalau kosong pakai OUTPUT_DIR / bawaan. */
 function outputDir() {
   const d = settingsStore.load().general?.dataDir;

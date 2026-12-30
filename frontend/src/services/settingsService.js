@@ -106,6 +106,8 @@ export async function uploadSettingsAsset(file) {
   if (!res.ok) throw new Error(data.error || "Gagal mengunggah gambar.");
   return data; // { url, fullUrl }
 }
+/** Bersihkan sisa berkas aset tema yang tidak dipakai (aman: hanya yang tidak dirujuk & lebih tua 30 menit). */
+export const cleanupAssets = () => fetch(`${API_BASE}/api/settings/cleanup-assets`, { method: "POST", headers: authHeader() }).catch(() => {});
 export const testExportDir = (dir) => request("/api/settings/test-export-dir", { method: "POST", body: { dir } });
 export async function verifyKioskPin(pin) {
   // Batas 10 dtk + tangkap error: dulu backend yang sibuk membuat tombol "Buka" menggantung (busy) tanpa akhir

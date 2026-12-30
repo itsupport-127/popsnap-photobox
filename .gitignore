@@ -96,3 +96,6 @@ backend/db/
 
 # ===== Hasil tes =====
 e2e/*.png
+
+# paket tema contoh (Admin > Tema > Unduh paket contoh) harus ikut repo
+!frontend/public/popsnap-paket-tema-contoh.zip

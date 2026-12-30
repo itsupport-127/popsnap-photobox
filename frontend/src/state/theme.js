@@ -61,9 +61,10 @@ const notify = () => { version++; subs.forEach((f) => f()); };
 /** Pasang tema dari pengaturan (display.theme). Hanya memberi tahu pelanggan kalau ada yang berubah. */
 export function setTheme(t) {
   const next = clean(t);
-  if (JSON.stringify(next) === JSON.stringify(state)) return;
+  const same = JSON.stringify(next) === JSON.stringify(state);
   state = next;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* abaikan */ }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* abaikan */ } // selalu tulis: pratinjau admin tidak menyimpan, jadi kiosk tidak berkedip ke tema lama
+  if (same) return;
   apply(); notify();
 }
 

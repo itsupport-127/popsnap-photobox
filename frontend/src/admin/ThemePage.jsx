@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import useUnsavedGuard from "./useUnsavedGuard";
-import { getAdminSettings, saveAdminSettings, uploadSettingsAsset, API_BASE } from "../services/settingsService";
+import { getAdminSettings, saveAdminSettings, uploadSettingsAsset, cleanupAssets, API_BASE } from "../services/settingsService";
 import { Btn, Card, Notice, Page, SaveBar, useSavedFlag } from "./ui";
 import { toast } from "./feedback";
 import { THEME_COLORS, THEME_FONTS, THEME_SLOTS } from "../theme/slotMeta";
@@ -18,6 +18,12 @@ function loadSize(url) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res(null); i.src = url; });
 }
 /** Cek gambar terhadap slot: rasio harus sama (toleransi 3%). Ukuran lebih kecil = peringatan ketajaman. */
+const RATIO_BAD = 0.1; // selisih rasio > 10% ditolak (3-10% hanya peringatan)
+const ratioOff = (slot, size) => Math.abs(size.w / size.h - slot.w / slot.h) / (slot.w / slot.h);
+async function bytesSize(data, x) { // ukuran piksel dari byte gambar, sebelum diunggah
+  try { const bmp = await createImageBitmap(new Blob([data], { type: MIME[x] })); const r = { w: bmp.width, h: bmp.height }; bmp.close?.(); return r; } catch { return null; }
+}
+const MAX_IMG = 5 * 1024 * 1024; // gambar tema maks 5 MB agar kiosk cepat memuat
 function check(slot, size, e) {
   if (!size) return { level: "bad", msg: "Gambar tidak bisa dibaca." };
   const r = size.w / size.h, want = slot.w / slot.h;
@@ -47,10 +53,13 @@ export default function ThemePage() {
   const logo = s?.display?.brand?.logo ?? "";
   const dirty = !!s && pick(s) !== original.current;
   useUnsavedGuard(dirty && !saved);
+  useEffect(() => { cleanupAssets(); }, []); // bersihkan sisa impor yang dulu dibuang
   useEffect(() => { if (s) previewTheme(theme, s.display?.colors); }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (fn) => setS((p) => { const n = JSON.parse(JSON.stringify(p)); n.display = n.display || {}; n.display.theme = n.display.theme || JSON.parse(JSON.stringify(EMPTY)); fn(n.display); return n; });
   const getColor = (c) => (c.legacy ? s?.display?.colors?.[c.legacy] : theme.colors[c.id]) || "";
+  const lum = (h) => { const n = parseInt((h || "#000000").slice(1), 16); const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+  const lightBg = lum(s?.display?.colors?.secondary) > 0.45 || lum(s?.display?.colors?.background) > 0.45;
   const setColor = (id, v) => patch((d) => {
     const c = THEME_COLORS.find((z) => z.id === id);
     if (c.legacy) { d.colors = d.colors || {}; d.colors[c.legacy] = v || c.def; return; }
@@ -69,6 +78,8 @@ export default function ThemePage() {
     try {
       const e = ext(file.name);
       if (!["png", "jpg", "jpeg", "webp"].includes(e)) throw new Error("Gambar harus PNG / JPG / WEBP.");
+      if (file.size > MAX_IMG) throw new Error(`Gambar ${(file.size / 1048576).toFixed(1)} MB terlalu besar (maks 5 MB). Kecilkan / kompres dulu.`);
+      { const sz = await bytesSize(file, e === "jpg" ? "jpeg" : e); if (sz && ratioOff(slot, sz) > RATIO_BAD) throw new Error(`Rasio ${sz.w}×${sz.h} jauh berbeda dari acuan ${slot.w}×${slot.h}; gambar ditolak supaya tidak melar/terpotong. Sesuaikan rasionya.`); }
       const up = await uploadSettingsAsset(file); if (!up) return;
       setImg(slot.id, up.url);
       const size = await loadSize(up.fullUrl || full(up.url));
@@ -99,7 +110,7 @@ export default function ThemePage() {
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
-  const discard = () => { const o = JSON.parse(original.current); patch((d) => { d.theme = o.theme; d.brand = d.brand || {}; d.brand.logo = o.logo; d.colors = d.colors || {}; LEG.forEach((c, i) => { if (o.leg[i]) d.colors[c.legacy] = o.leg[i]; }); }); setInfo({}); setReport(null); setError(null); };
+  const discard = () => { cleanupAssets(); const o = JSON.parse(original.current); patch((d) => { d.theme = o.theme; d.brand = d.brand || {}; d.brand.logo = o.logo; d.colors = d.colors || {}; LEG.forEach((c, i) => { if (o.leg[i]) d.colors[c.legacy] = o.leg[i]; }); }); setInfo({}); setReport(null); setError(null); };
   const resetAll = () => { if (!window.confirm("Kembalikan SEMUA ke tema Popsnap bawaan? (Belum tersimpan sampai Anda menekan Simpan.)")) return; patch((d) => { d.theme = JSON.parse(JSON.stringify(EMPTY)); d.brand = d.brand || {}; d.brand.logo = ""; d.colors = d.colors || {}; LEG.forEach((c) => { d.colors[c.legacy] = c.def; }); }); setInfo({}); };
 
   // ---- Ekspor / impor paket ----
@@ -141,7 +152,21 @@ export default function ThemePage() {
       }
       const slotByFile = Object.fromEntries(THEME_SLOTS.map((x) => [x.file, x]));
       const newInfo = {};
+      // Periksa dulu semua berkas SEBELUM mengunggah: yang terlalu besar / ganda dilewati dengan peringatan (tidak membatalkan seluruh impor).
+      const seen = new Set(), ok = [];
       for (const e of entries) {
+        if (e === tj || /readme/i.test(e.name) || ["md", "txt"].includes(ext(e.name))) continue;
+        const x = ext(e.name), b = baseName(e.name), isFont = /(^|\/)fonts\//i.test(e.name) || ["woff2", "woff", "ttf", "otf"].includes(x);
+        const known = isFont ? THEME_FONTS.some((z) => z.id === b) : (slotByFile[b] && ["png", "jpg", "jpeg", "webp"].includes(x));
+        if (!known) { rep.skipped.push(e.name); continue; }
+        const key = (isFont ? "f:" : "i:") + b;
+        if (seen.has(key)) { rep.warn.push(`${e.name}: nama ganda dalam zip, dilewati (yang pertama dipakai).`); continue; }
+        const lim = isFont ? 4 * 1024 * 1024 : MAX_IMG;
+        if (e.data.length > lim) { rep.warn.push(`${e.name}: ${(e.data.length / 1048576).toFixed(1)} MB melebihi batas ${isFont ? 4 : 5} MB, dilewati.`); continue; }
+        if (!isFont) { const sz = await bytesSize(e.data, x); if (sz && ratioOff(slotByFile[b], sz) > RATIO_BAD) { rep.warn.push(`${e.name}: rasio ${sz.w}×${sz.h} jauh berbeda dari acuan ${slotByFile[b].w}×${slotByFile[b].h}, dilewati.`); continue; } }
+        seen.add(key); ok.push(e);
+      }
+      for (const e of ok) {
         if (e === tj || /readme/i.test(e.name) || ["md", "txt"].includes(ext(e.name))) continue;
         const x = ext(e.name), b = baseName(e.name), inFonts = /(^|\/)fonts\//i.test(e.name);
         if (inFonts || ["woff2", "woff", "ttf", "otf"].includes(x)) {
@@ -193,6 +218,7 @@ export default function ThemePage() {
           </div>
         </Card>
 
+        {lightBg && <Notice tone="warn">Warna latar terlalu terang. Tulisan di kiosk berwarna putih sehingga bisa sulit dibaca. Pakai warna latar yang lebih gelap.</Notice>}
         <Card title="Warna" hint="Warna ini sama dengan Pengaturan > Tampilan (4 warna pertama). Perubahan langsung terlihat di halaman ini; tamu baru melihatnya setelah Simpan.">
           <div className="grid gap-3 sm:grid-cols-2">
             {THEME_COLORS.map((c) => {
