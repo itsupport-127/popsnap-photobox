@@ -73,6 +73,23 @@ function info() {
   let ev = null; try { const c = require("./events").current(); ev = c ? { name: c.name, since: c.started_at } : null; } catch { /* */ }
   return { sessionHealth: (() => { try { return sessionHealthFn ? sessionHealthFn() : null; } catch { return null; } })(), printQueue: (() => { try { return require("./printQueue").get(); } catch { return null; } })(), event: ev, camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
 }
+/**
+ * Deteksi kamera yang AMAN untuk heartbeat:
+ * - tidak menjalankan PowerShell saat ada tamu/sesi (PC lemah bisa patah): pakai hasil terakhir saja;
+ * - hasil bagus dipakai ulang 5 menit, hasil GAGAL hanya 1 menit (jangan menempel "belum terdeteksi");
+ * - menunggu maksimal 3 dtk, jadi heartbeat ke Remote tidak pernah tertahan lama.
+ */
+const CAM_OK_MS = 5 * 60 * 1000, CAM_FAIL_MS = 60 * 1000, CAM_WAIT_MS = 3000;
+async function detectSafe() {
+  const cd = require("./cameraDetect");
+  const last = cd.last();
+  const age = last && last.at ? Date.now() - Date.parse(last.at) : Infinity;
+  const fresh = last && age < (last.error ? CAM_FAIL_MS : CAM_OK_MS);
+  if (fresh || sessionActive()) return last;
+  let timer;
+  const timeout = new Promise((res) => { timer = setTimeout(() => res(last), CAM_WAIT_MS); });
+  try { return await Promise.race([cd.detect({ maxAgeMs: 0 }).catch(() => last), timeout]); } finally { clearTimeout(timer); }
+}
 const DRIVER_LABEL = { digicam: "digiCamControl", canon: "Canon SDK (EDSDK)", nikon: "Nikon SDK", sony: "Sony SDK", auto: "Otomatis" };
 /** Rincian kamera untuk halaman Remote: merek & tipe terdeteksi dari USB (bukan sekadar nama mode), penghubung, dan sumber live. */
 async function cameraInfo() {
@@ -82,7 +99,7 @@ async function cameraInfo() {
   const d = c.dslr || {};
   out.driverSetting = d.driver || (mode === "canon" || mode === "nikon" ? mode : "digicam");
   try {
-    const det = await require("./cameraDetect").detect({ maxAgeMs: 5 * 60 * 1000 }); // cache 5 menit: PowerShell tidak dijalankan tiap heartbeat
+    const det = await detectSafe();
     const cams = (det && det.cameras) || [];
     const pick = (det && det.pick) || null;
     const cam = (pick && cams.find((x) => x.name === pick.name)) || cams[0] || null;
@@ -277,4 +294,4 @@ function mount(app, requirePerm) {
 const sessionActive = () => frontAlive() && !!st.ui.screen && st.ui.screen !== "WELCOME";
 /** Layar kiosk hidup dan sedang di layar Start (tidak ada tamu). */
 const frontIdle = () => frontAlive() && st.ui.screen === "WELCOME";
-module.exports = { setSessionHealth, sessionActive, frontIdle, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _load: load, _save: save };
+module.exports = { setSessionHealth, sessionActive, frontIdle, frontAlive, pushFront: toFront, registerTool, mount, start, stop, status: publicConfig, _handle: handle, _cameraInfo: cameraInfo, _load: load, _save: save };
