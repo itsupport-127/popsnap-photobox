@@ -73,6 +73,30 @@ function info() {
   let ev = null; try { const c = require("./events").current(); ev = c ? { name: c.name, since: c.started_at } : null; } catch { /* */ }
   return { sessionHealth: (() => { try { return sessionHealthFn ? sessionHealthFn() : null; } catch { return null; } })(), printQueue: (() => { try { return require("./printQueue").get(); } catch { return null; } })(), event: ev, camera: cam, printer: s.printing?.enabled ? (s.printing.main?.name || "Printer bawaan") : "Cetak mati", paymentMode: s.payment?.mode, pendingSync: pending, disk: diskBrief(), uptimeMin: Math.round(process.uptime() / 60) };
 }
+const DRIVER_LABEL = { digicam: "digiCamControl", canon: "Canon SDK (EDSDK)", nikon: "Nikon SDK", sony: "Sony SDK", auto: "Otomatis" };
+/** Rincian kamera untuk halaman Remote: merek & tipe terdeteksi dari USB (bukan sekadar nama mode), penghubung, dan sumber live. */
+async function cameraInfo() {
+  const s = settingsStore.load(), c = s.camera || {}, mode = c.mode || "webcam";
+  const out = { mode, liveSource: c.liveSource === "webcam" ? "webcam" : "camera" };
+  if (mode === "webcam") return out;
+  const d = c.dslr || {};
+  out.driverSetting = d.driver || (mode === "canon" || mode === "nikon" ? mode : "digicam");
+  try {
+    const det = await require("./cameraDetect").detect({ maxAgeMs: 5 * 60 * 1000 }); // cache 5 menit: PowerShell tidak dijalankan tiap heartbeat
+    const cams = (det && det.cameras) || [];
+    const pick = (det && det.pick) || null;
+    const cam = (pick && cams.find((x) => x.name === pick.name)) || cams[0] || null;
+    if (cam) { out.brand = cam.brand; out.name = cam.name; if (cam.model || cam.zModel) out.model = cam.zModel || cam.model; }
+    if (cams.length) out.usb = cams.map((x) => x.name).slice(0, 4);
+    if (pick && out.driverSetting === "auto") out.driverUsed = pick.driver;
+    if (!cam && det && det.note) out.note = String(det.note).slice(0, 160);
+  } catch { /* deteksi gagal: tetap kirim yang ada */ }
+  return out;
+}
+function appInfo() {
+  const os = require("os");
+  return { version: APP_VERSION, os: `${os.type()} ${os.release()}`, host: os.hostname(), node: process.versions.node };
+}
 function txPayload() {
   let rows = []; try { rows = cloud.recent(60); } catch { /* */ }
   const slim = rows.map((r) => ({ order_no: r.order_no, mode: r.mode, method: r.method, template_name: r.template_name, category: r.category, voucher_code: r.voucher_code,
@@ -97,7 +121,10 @@ async function http(path, { method = "GET", body, timeout = 12000 } = {}) {
 
 async function hello() {
   const c = load();
-  const body = { version: APP_VERSION, ui: uiReport(c), today: today(), settings: flatSettings(), info: info() };
+  const inf = info();
+  try { inf.cameraInfo = await cameraInfo(); const ci = inf.cameraInfo; if (ci.mode === "dslr" || ci.mode === "canon" || ci.mode === "nikon") inf.camera = `${ci.name || "DSLR (belum terdeteksi)"} · ${DRIVER_LABEL[ci.driverUsed || ci.driverSetting] || ci.driverSetting}${ci.driverUsed && ci.driverSetting === "auto" ? " (otomatis)" : ""}${ci.liveSource === "webcam" ? " · live via webcam/capture card" : ""}`; } catch { /* tetap pakai label lama */ }
+  try { inf.app = appInfo(); } catch { /* */ }
+  const body = { version: APP_VERSION, ui: uiReport(c), today: today(), settings: flatSettings(), info: inf };
   const tx = txPayload(); if (tx) body.tx = tx.tx;
   const d = await http("/api/agent/hello", { method: "POST", body });
   if (tx) { st.lastTxSig = tx.sig; if (tx.full) st.lastTxFullAt = Date.now(); }
